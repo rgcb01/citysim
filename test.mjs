@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {fresh,place,stats,tick} from './simulation.mjs';
+const s=fresh();
+for(const [x,y,k] of [[11,12,'home'],[13,12,'power'],[12,11,'water'],[12,13,'recycle'],[13,13,'incinerator']])assert.equal(place(s,x,y,k),null);
+assert.equal(stats(s).waste,60);
+assert.notEqual(place(s,12,13,'bulldoze'),null);
+assert.notEqual(place(s,2,2,'mine'),null);
+for(let i=0;i<10;i++)tick(s);
+assert.equal(s.pop,12);
+assert.equal(place(s,3,3,'shop'),null);
+assert.equal(stats(s).offline,1);
+console.log('Simulation smoke tests passed');
