@@ -11,3 +11,5 @@
 #inspector:not([hidden]){display:block;min-height:115px;z-index:10}#inspect-status{line-height:1.5}#inspect-rows:empty{display:none}
 
 .employment{margin-top:10px}.employment p{margin:4px 0;font-size:12px}
+
+#traffic-summary{font-size:11px;color:#667b69}

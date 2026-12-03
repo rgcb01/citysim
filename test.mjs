@@ -104,3 +104,18 @@ const upgraded=migrate(legacy);assert.equal(upgraded.version,4);assert.equal(upg
 assert.equal(migrate(JSON.parse(JSON.stringify(commute))).citizens.length,commute.pop);
 assert(inspectTile(commute,12,13).rows.some(([k])=>k==="Residents"));
 console.log("Persistent citizens, capacity, road routing, disconnection and migration passed");
+
+import {commuterPool,carPosition,trafficFrame,MAX_VISIBLE_CARS} from './traffic.mjs';
+const travelCitizen={id:1,job:id(16,13),route:[12,13,14,15,16].map(x=>id(x,12))};
+const pool=commuterPool({citizens:[travelCitizen,{id:2,job:3,route:[5]},{id:3,job:null,route:null}]});
+assert.equal(pool.total,1);assert.equal(pool.selected.length,1);
+let out=false,back=false,dwell=false;
+for(let t=0;t<15;t+=.05){const p=carPosition(travelCitizen,t);if(!p){dwell=true;continue;}assert(p.from!==p.to);assert(travelCitizen.route.includes(p.from)&&travelCitizen.route.includes(p.to));assert(p.x>=12.5&&p.x<=16.5);assert(Math.abs(p.y-12.5)<=.151);if(p.outbound)out=true;else back=true;}
+assert(out&&back&&dwell);
+assert.deepEqual(trafficFrame(pool,2),trafficFrame(pool,2));
+const many=commuterPool({citizens:Array.from({length:200},(_,i)=>({...travelCitizen,id:i+1}))});
+assert.equal(many.total,200);assert.equal(many.selected.length,MAX_VISIBLE_CARS);
+assert.equal(new Set(many.selected.map(c=>c.id)).size,MAX_VISIBLE_CARS);
+assert.equal(commuterPool({citizens:[]}).selected.length,0);
+assert.equal(carPosition({id:1,route:[1,4]},0),null);
+console.log("Vehicle path interpolation, both commute directions, dwell and render cap passed");

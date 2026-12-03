@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.4.0, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.4.1, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -14,4 +14,4 @@ In Settings → Pages select GitHub Actions, then run CitySim Pages. The workflo
 
 M0: initial city loop and modules. M1: procedural terrain and seeds. M2: roads and zoning (implemented). M3: citizens and traffic. M4: modular buildings. M5: public services. M6: natural resources. M7: production chains. M8: physical logistics. M9: economy. M10: industrial specialization. M11: regions and trade.
 
-M3.1–M3.2: residents now have persistent IDs, housing assignments, a working-age proxy (half the population), capacity-limited employment and shortest connected-road commutes. Existing jobs are retained when reachable; new workers select the closest available job. Road edits recalculate assignments. Production uses assigned labor. Population growth remains aggregate; animated vehicles, traffic congestion, individual schedules and education are later phases.
+M3.1–M3.2: residents now have persistent IDs, housing assignments, a working-age proxy (half the population), capacity-limited employment and shortest connected-road commutes. Existing jobs are retained when reachable; new workers select the closest available job. Road edits recalculate assignments. Production uses assigned labor. Population growth remains aggregate; M3.3 adds animated cars on assigned road routes, outbound/return travel with short dwell periods and a 96-car rendering budget. The visual commute clock respects pause and speed; it is not yet an authoritative daily schedule or congestion model. Trips sharing a single access tile do not spawn cars. Traffic collision, route load, daily routines and education are later phases.
