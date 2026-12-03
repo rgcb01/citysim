@@ -158,7 +158,7 @@ try{
  await page.locator('#close-inspector').click();
  const clock=await page.locator('#city-clock').textContent();
  assert.match(await page.locator('#employment-summary').textContent(),/workers employed/);
- assert.match(await page.locator('#citizen-economy-summary').textContent(),/low.*middle.*high income/);assert.match(await page.locator('#citizen-finance-summary').textContent(),/Savings/);assert.match(await page.locator('#household-summary').textContent(),/households/);
+ assert.match(await page.locator('#citizen-economy-summary').textContent(),/low.*middle.*high income/);assert.match(await page.locator('#citizen-finance-summary').textContent(),/Savings/);assert.match(await page.locator('#household-summary').textContent(),/households/);assert.match(await page.locator('#labor-summary').textContent(),/operational.*technical.*professional/);assert.match(await page.locator('#qualification-summary').textContent(),/Qualified workers/);
  assert.match(await page.locator('#traffic-summary').textContent(),/on the road/);
  assert.match(await page.locator('#congestion-summary').textContent(),/expected work efficiency/);
  await page.waitForTimeout(400);assert.equal(await page.locator('#city-clock').textContent(),clock);
@@ -169,7 +169,7 @@ try{
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
  assert.equal(saved.inventoryVersion,1);assert(saved.tiles[id(15,13)].inventory);
  assert.equal(saved.tiles[id(15,13)].kind,'processor');assert.equal(saved.tiles[id(15,13)].owner,id(14,13));
- assert(saved.citizens.every(c=>Number.isFinite(c.savings)&&Number.isFinite(c.averageIncome)&&Number.isInteger(c.householdId)));
+ assert(saved.citizens.every(c=>Number.isFinite(c.savings)&&Number.isFinite(c.averageIncome)&&Number.isInteger(c.householdId)&&Number.isInteger(c.qualification)));
  assert(saved.citizens.length>0);assert(saved.minute>=420);assert(saved.citizens.some(c=>c.job!==null));
  await page.reload();
  await page.locator('[data-tool=inspect]').waitFor();

@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.10.1';
-import {generateTerrain} from './terrain.mjs?v=0.10.1';
+import {commuterPool,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.10.2';
+import {generateTerrain} from './terrain.mjs?v=0.10.2';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
 const resources={stone:{name:"Stone",minimum:25},coal:{name:"Coal",minimum:25},iron:{name:"Iron ore",minimum:25},oil:{name:"Crude oil",minimum:25},crops:{name:"Crops",minimum:25},timber:{name:"Timber",minimum:25}};
@@ -720,9 +720,52 @@ function roadRoute(s,from,to){
 }
 // Personal balances are deliberately separate from the municipal budget.
 const citizenEconomyRules={startingSavings:15,basicExpenses:5,middleIncome:8,middleSavings:35,highIncome:16,highSavings:120};
+const laborRoles=["operational","technical","professional"];
+function normalizeQualification(c){
+ // Seeded immigrant skills until education and regional migration exist.
+ const initial=(Math.floor((c.id||1)/2)%10+10)%10;
+ c.qualification=Number.isInteger(c.qualification)?Math.max(0,Math.min(2,c.qualification)):initial===9?2:initial>=6?1:0;
+ c.experience=Number.isFinite(c.experience)?Math.max(0,Math.floor(c.experience)):0;
+ c.lastJobChangeDay=Number.isFinite(c.lastJobChangeDay)?Math.floor(c.lastJobChangeDay):-3;
+ if(!laborRoles.includes(c.jobRole))c.jobRole=null;
+ return c;
+}
+function jobRoles(kind){
+ const b=catalog[kind],n=b?.jobs||0;
+ let technical=0,professional=0;
+ if(b?.urban==="industrial"&&b.quality>1){technical=b.quality===2?.35:.50;professional=b.quality===3?.25:0;}
+ else if(b?.urban==="commercial"){
+  if(!b.retail){technical=.35;professional=b.quality===3?.50:.30;}
+  else if(b.quality>1)technical=.20;
+ }else if(b?.recipe&&["tools","machinery"].includes(b.recipe)){technical=.35;professional=.15;}
+ else if(b?.health){technical=.25;professional=.25;}
+ else if(b?.power||b?.water)technical=.25;
+ const p=Math.floor(n*professional),t=Math.floor(n*technical);
+ return {operational:n-p-t,technical:t,professional:p};
+}
+function roleWage(kind,role){
+ const base=jobWage(kind);return Math.round(base*(role==="professional"?1.4:role==="technical"?1.2:1));
+}
+function laborMarket(s,roads=reachable(s)){
+ const rows=new Map(),qualifications={operational:0,technical:0,professional:0};
+ const totals=Object.fromEntries(laborRoles.map(role=>[role,{positions:0,filled:0,vacant:0}]));
+ for(let k=0;k<s.tiles.length;k++){
+  const kind=s.tiles[k].kind,b=catalog[kind];if(!b?.jobs||!active(s,k,roads))continue;
+  const roles=jobRoles(kind),filled={operational:0,technical:0,professional:0};rows.set(k,{roles,filled});
+ }
+ for(const c of s.citizens||[]){
+  if(!c.worker)continue;
+  const q=Number.isInteger(c.qualification)?Math.max(0,Math.min(2,c.qualification)):0;qualifications[laborRoles[q]]++;
+  const row=rows.get(c.job),role=c.jobRole;
+  if(row&&c.route?.length&&laborRoles.includes(role)&&laborRoles.indexOf(role)<=q&&row.filled[role]<row.roles[role])row.filled[role]++;
+ }
+ for(const row of rows.values())for(const role of laborRoles){totals[role].positions+=row.roles[role];totals[role].filled+=row.filled[role];}
+ for(const role of laborRoles)totals[role].vacant=totals[role].positions-totals[role].filled;
+ return {qualifications,totals,rows};
+}
 function normalizeCitizenEconomy(c){
  const integer=(v,fallback)=>Number.isFinite(v)?Math.max(0,Math.min(1e9,Math.floor(v))):fallback;
- c.savings=integer(c.savings,citizenEconomyRules.startingSavings);
+ normalizeQualification(c);c.savings=integer(c.savings,citizenEconomyRules.startingSavings);
  c.wage=integer(c.wage,0);c.income=integer(c.income,0);c.expenses=integer(c.expenses,0);
  c.unmetExpenses=integer(c.unmetExpenses,0);
  c.averageIncome=Number.isFinite(c.averageIncome)?Math.round(Math.max(0,Math.min(1e9,c.averageIncome))*100)/100:0;
@@ -811,8 +854,9 @@ function settleCitizenEconomy(s,a=stats(s),productivity=1){
  const factor=Number.isFinite(productivity)?Math.max(0,Math.min(1,productivity)):1;
  for(const c of list){
   const k=c.job,b=s.tiles[k],valid=c.worker&&Number.isInteger(k)&&c.route?.length&&b&&active(s,k,roads);
-  c.wage=valid?Math.floor(jobWage(b.kind)*(a.utilities.cells.get(k)?.service||0)*factor*(.5+.5*urbanCondition(s.tiles[moduleOwner(s,k)??k])/100)):0;
+  c.wage=valid?Math.floor(roleWage(b.kind,c.jobRole)*(a.utilities.cells.get(k)?.service||0)*factor*(.5+.5*urbanCondition(s.tiles[moduleOwner(s,k)??k])/100)):0;
   c.income=c.wage;
+  if(c.wage>0&&c.jobRole){c.experience++;if(c.qualification===0&&c.experience>=10)c.qualification=1;}
  }
  // Share wages only within the persistent household.
  for(const group of groups.values()){
@@ -845,7 +889,7 @@ function settleCitizenEconomy(s,a=stats(s),productivity=1){
 }
 function syncCitizens(s,cityStats=null){
  const roads=reachable(s),homes=new Map(),jobs=new Map();
- for(let k=0;k<s.tiles.length;k++){const b=catalog[s.tiles[k].kind];if(!b||(!b.people&&!b.jobs)||!active(s,k,roads))continue;const access=accessRoads(s,k,roads);if(!access.length)continue;if(b.people)homes.set(k,{capacity:b.people,used:0,units:housingUnits(s.tiles[k].kind),occupiedUnits:0,access});if(b.jobs)jobs.set(k,{capacity:b.jobs,used:0,access});}
+ for(let k=0;k<s.tiles.length;k++){const b=catalog[s.tiles[k].kind];if(!b||(!b.people&&!b.jobs)||!active(s,k,roads))continue;const access=accessRoads(s,k,roads);if(!access.length)continue;if(b.people)homes.set(k,{capacity:b.people,used:0,units:housingUnits(s.tiles[k].kind),occupiedUnits:0,access});if(b.jobs)jobs.set(k,{capacity:b.jobs,used:0,roles:jobRoles(s.tiles[k].kind),filled:{operational:0,technical:0,professional:0},access});}
  const capacity=[...homes.values()].reduce((n,h)=>n+h.capacity,0);
  const target=Math.max(0,Math.min(capacity,Math.floor(s.pop)||0));
  const list=(s.citizens||[]).slice(0,target);
@@ -876,14 +920,43 @@ function syncCitizens(s,cityStats=null){
  for(let i=list.length-1;i>=0;i--)if(!assigned.has(list[i].id))list.splice(i,1);
  const trees=new Map(),paths=new Map();
  function commute(home,job){const key=home+":"+job;if(paths.has(key))return paths.get(key);if(!trees.has(home))trees.set(home,roadTree(s,homes.get(home).access,roads));const path=pathFromTree(trees.get(home),jobs.get(job).access);paths.set(key,path);return path;}
+ const eligible=(c,j,role)=>laborRoles.indexOf(role)<=c.qualification&&j.filled[role]<j.roles[role];
+ const score=(k,role,route)=>roleWage(s.tiles[k].kind,role)*(utilities.cells.get(k)?.service||0)-Math.max(0,route.length-1)*1.5;
+ function hire(c,k,role,route){const j=jobs.get(k);if(c.job!==k||c.jobRole!==role)c.lastJobChangeDay=s.day;c.job=k;c.jobRole=role;c.route=route;j.used++;j.filled[role]++;}
+ // Keep valid assignments. Legacy workers get the best eligible role at their old site.
  for(const c of list){
   c.route=null;const job=jobs.get(c.job);
-  if(!c.worker||!job||job.used>=job.capacity){c.job=null;continue;}
-  const route=commute(c.home,c.job);if(!route){c.job=null;continue;}c.route=route;job.used++;
+  if(!c.worker||!job||job.used>=job.capacity){c.job=null;c.jobRole=null;continue;}
+  const route=commute(c.home,c.job);
+  const role=laborRoles.includes(c.jobRole)&&eligible(c,job,c.jobRole)?c.jobRole:[...laborRoles].reverse().find(r=>eligible(c,job,r));
+  if(!route||!role){c.job=null;c.jobRole=null;continue;}
+  hire(c,c.job,role,route);
  }
- for(const c of list){if(!c.worker||c.job!==null)continue;let best=null,bestRoute=null;
-  for(const [k,j] of jobs){if(j.used>=j.capacity)continue;const route=commute(c.home,k);if(route&&(!bestRoute||route.length<bestRoute.length)){best=k;bestRoute=route;}}
-  if(best!==null){c.job=best;c.route=bestRoute;jobs.get(best).used++;}
+ function bestOffer(c){
+  let best=null;
+  for(const [k,j] of jobs){
+   if(j.used>=j.capacity)continue;
+   const route=commute(c.home,k);if(!route)continue;
+   for(const role of laborRoles){
+    if(!eligible(c,j,role))continue;
+    const value=score(k,role,route);
+    if(!best||value>best.value||value===best.value&&route.length<best.route.length)best={k,role,route,value};
+   }
+  }
+  return best;
+ }
+ // Prioritize qualified workers for scarce technical/professional positions.
+ for(const c of [...list].sort((a,b)=>b.qualification-a.qualification||a.id-b.id)){
+  if(!c.worker||c.job!==null)continue;
+  const best=bestOffer(c);if(best)hire(c,best.k,best.role,best.route);
+ }
+ // A worker may change jobs only after three days, and for a meaningful
+ // improvement in wage net of commute. This avoids rapid job oscillation.
+ for(const c of list){
+  if(!c.worker||c.job===null||s.day-c.lastJobChangeDay<3)continue;
+  const best=bestOffer(c);
+  if(!best||best.value<score(c.job,c.jobRole,c.route)+4)continue;
+  const old=jobs.get(c.job);old.used--;old.filled[c.jobRole]--;hire(c,best.k,best.role,best.route);
  }
  const shops=[...jobs.keys()].filter(k=>catalog[s.tiles[k].kind]?.retail),shoppingByHome=new Map();
  for(const c of list){
@@ -977,9 +1050,15 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
    const hhs=householdSummary(s).homes.get(k);rows.push(["Households",(hhs?.households||0)+" / "+housingUnits(t.kind)],["Rent / household / day","$"+housingRent(t.kind)],["Household rent paid / due","$"+(hhs?.rent||0)+" / $"+(hhs?.due||0)],["Households missing rent",String(hhs?.burdened||0)]);
    rows.push(["Residents",residents.length+" / "+b.people],["Employed residents",String(residents.filter(c=>c.job!==null).length)]);
    const h=citizenEconomySummary({citizens:residents});
+   const qualifications=laborRoles.map((role,i)=>residents.filter(c=>c.worker&&c.qualification===i).length);
+   rows.push(["Resident qualifications",qualifications[0]+" operational · "+qualifications[1]+" technical · "+qualifications[2]+" professional"]);
    rows.push(["Resident income classes",h.classes.low+" low · "+h.classes.middle+" middle · "+h.classes.high+" high"],["Avg. personal income / day","$"+h.averageIncome],["Avg. personal savings","$"+h.averageSavings],["Residents unable to cover essentials",String(h.financialStress)]);
   }
-  if(b.jobs)rows.push(["Base wage / worker / day","$"+jobWage(t.kind)]);
+  if(b.jobs){
+   const roles=jobRoles(t.kind),assigned=Object.fromEntries(laborRoles.map(role=>[role,employees.filter(c=>c.jobRole===role&&c.route?.length).length]));
+   for(const role of laborRoles)if(roles[role])rows.push([role[0].toUpperCase()+role.slice(1)+" jobs",assigned[role]+" / "+roles[role]+" · $"+roleWage(t.kind,role)+"/day"]);
+   rows.push(["Base wage / worker / day","$"+jobWage(t.kind)]);
+  }
   if(b.jobs)rows.push(["Assigned workers",employees.length+" / "+b.jobs],["Avg. commute",employees.length?(employees.reduce((sum,c)=>sum+Math.max(0,(c.route?.length||1)-1),0)/employees.length).toFixed(1)+" road tiles":"—"]);
   for(const [key,label] of [["people","Housing capacity"],["jobs","Job capacity"],["power","Power capacity"],["water","Water capacity"],["waste","Waste capacity"]])if(b[key])rows.push([label,String(b[key])+(connected?"":" (offline)")]);
   for(const [key,capacity] of Object.entries(b.productStorage||{}))if(capacity)rows.push([itemNames[key]+" storage added",String(capacity)+(connected?"":" (offline)")],[itemNames[key]+" city stock",(s[key]||0)+" / "+stockCapacity(a,key)]);
@@ -1271,6 +1350,6 @@ function advanceTime(s,minutes){
  }
  return {changed,days};
 }
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket}=engine();
