@@ -1733,3 +1733,19 @@ console.log('Long grade-separated spans and layer conflict checks passed');
  const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(saved.tiles[k].zoneDensity,2);assert.equal(saved.tiles[k].zoneFrontage,true);
 }
 console.log('Street-frontage zoning, density limits, cost and migration passed');
+
+{
+ const e=createEngine(24),s=e.fresh('terrain-brushes');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=10000;
+ const p={x:8,y:8},opt={terrainMode:'raise',radius:1,strength:2};
+ const before=JSON.stringify(s),preview=e.plan(s,p,p,'flatten','grid',0,opt);
+ assert.equal(JSON.stringify(s),before);assert.equal(preview.changes.length,5);assert.equal(preview.fill,10);assert.equal(preview.cost,40);
+ const initial=s.money;assert.equal(e.buildArea(s,p,p,'flatten','grid',0,opt).error,null);assert.equal(s.money,initial-40);
+ assert.equal(s.tiles[e.id(8,8)].elevation,2);
+ const lower=e.buildArea(s,p,p,'flatten','grid',0,{terrainMode:'lower',radius:0,strength:3});assert.equal(lower.cut,2);assert.equal(s.tiles[e.id(8,8)].elevation,0);
+ s.tiles[e.id(8,8)].elevation=9;const smooth=e.buildArea(s,p,p,'flatten','grid',0,{terrainMode:'smooth',radius:0,strength:3});assert.equal(smooth.cut,3);assert.equal(s.tiles[e.id(8,8)].elevation,6);
+ s.tiles[e.id(9,8)].terrain='water';s.tiles[e.id(7,8)].kind='park';const safe=e.plan(s,p,p,'flatten','grid',0,opt);assert.equal(safe.skipped.length,2);
+ const line=e.plan(s,{x:3,y:3},{x:5,y:3},'flatten','grid',0,{terrainMode:'raise',radius:0,strength:1,stroke:[{x:3,y:3},{x:3,y:5},{x:5,y:5},{x:5,y:3}]});assert.equal(line.changes.length,7);
+ s.money=0;const snapshot=JSON.stringify(s);assert.ok(e.buildArea(s,p,p,'flatten','grid',0,opt).error);assert.equal(JSON.stringify(s),snapshot);
+}
+console.log('Terrain brush radius, strength, deterministic smoothing, protected parcels and atomic costs passed');

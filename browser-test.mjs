@@ -217,6 +217,9 @@ try{
  assert.equal(earthSave.tiles[66+65*128].elevation,0);
  assert.equal(earthSave.pendingCapital.earthworks,8);
  assert.equal(earthSave.money,earth.money-8);
+ await earthPage.locator('#terrain-mode').selectOption('raise');await earthPage.locator('#terrain-radius').selectOption('0');await earthPage.locator('#terrain-strength').selectOption('2');
+ await earthPage.mouse.click(ex,ey+36);await earthPage.locator('#save').click();
+ const raisedEarth=await earthPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));assert.equal(raisedEarth.tiles[65+65*128].elevation,2);assert.equal(raisedEarth.pendingCapital.earthworks,16);
  assert.deepEqual(earthErrors,[]);
  await earthPage.close();
  console.log('Large-map terrain leveling drag, cost preview and save passed');
