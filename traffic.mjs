@@ -22,12 +22,18 @@ export function roadNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.lengt
  }
  return out;
 }
-const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k,i)=>{const N=state?.size||Math.sqrt(state?.tiles?.length||576),j=path[i],diagonal=k%N!==j%N&&Math.floor(k/N)!==Math.floor(j/N);return n+roadTypes[roadClass(state?.tiles?.[k])].minutes*(diagonal?Math.SQRT2:1);},0)));
+export const ROAD_SUBDIVISIONS=4;
+export function validRoadAnchor(a){return Array.isArray(a)&&a.length===2&&a.every(v=>Number.isInteger(v)&&v>=0&&v<4);}
+export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
+ const a=state?.tiles?.[k]?.roadAnchor;
+ return {x:k%N+(validRoadAnchor(a)?(a[0]+.5)/4:.5),y:Math.floor(k/N)+(validRoadAnchor(a)?(a[1]+.5)/4:.5)};
+}
+const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k,i)=>{const a=roadPoint(state,path[i]),b=roadPoint(state,k);return n+roadTypes[roadClass(state?.tiles?.[k])].minutes*Math.hypot(b.x-a.x,b.y-a.y);},0)));
 function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;}
 export function dailyRoutine(c,state=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
  const trips=[];
- const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state);trips.push({purpose,path:route,start:departure,end:departure+duration});return departure+duration;};
+ const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state);trips.push({purpose,path:route,start:departure,end:departure+duration,...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor))?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
  if(work){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true);}
  if(shop){const depart=work?1170+offset(c.id,7,35):600+offset(c.id,7,120);const arrive=add('shopping',c.shoppingRoute,depart);add('home',c.shoppingRoute,arrive+45,true);}
  return trips.sort((a,b)=>a.start-b.start);
@@ -119,8 +125,9 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const path=trip.path,steps=path.length-1;let i,alpha;
  if(trip.segmentEnds?.length){i=trip.segmentEnds.findIndex(end=>minute<end);if(i<0)i=steps-1;const start=i?trip.segmentEnds[i-1]:trip.start;alpha=Math.max(0,Math.min(1,(minute-start)/(trip.segmentEnds[i]-start)));}
  else{const t=status.progress*steps;i=Math.min(steps-1,Math.floor(t));alpha=t-i;}
- const a=path[i],b=path[i+1],ax=a%N+.5,ay=Math.floor(a/N)+.5,bx=b%N+.5,by=Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
- if(Math.max(Math.abs(dx),Math.abs(dy))!==1)return null;
+ const a=path[i],b=path[i+1];
+ if(Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)))!==1)return null;
+ const ax=trip.points?.[i]?.x??a%N+.5,ay=trip.points?.[i]?.y??Math.floor(a/N)+.5,bx=trip.points?.[i+1]?.x??b%N+.5,by=trip.points?.[i+1]?.y??Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
  const length=Math.hypot(dx,dy),ux=dx/length,uy=dy/length;
  return {id:c.id,from:a,to:b,alpha,x:ax+dx*alpha-uy*.15,y:ay+dy*alpha+ux*.15,dx:ux,dy:uy,cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }

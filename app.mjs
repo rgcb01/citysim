@@ -1,11 +1,11 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST} from './simulation.mjs?v=0.12.2';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors} from './traffic.mjs?v=0.12.2';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.2';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells} from './simulation.mjs?v=0.12.3';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor} from './traffic.mjs?v=0.12.3';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.3';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
 let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
-let roadMode='grid';
+let roadMode='grid',roadSnap='parcel';
 let overlay='none',overlayMode='live',overlayCells=new Map(),trafficCache=null;
 let lastClockPaint=0,trafficPool=commuterPool(state),lastFrame=null,lastPaint=0,cityStatsCache=stats(state),roadCache=reachable(state),frameCars=[],facilityView=facilityLayout(state),operationsCache=null,marketCache=null,industryCache=null;
 const colors={toolworks:'#a5b6b4',toolline:'#95a9a6',machineworks:'#a7adbd',machineline:'#979eaf',furnitureworks:'#c0aa8d',furnitureline:'#b29c82',precastworks:'#bab6ac',precastline:'#aaa99e',steelmill:'#a7a4a2',blastfurnace:'#9c9894',refinery:'#aeb4a5',distillation:'#9eaba1',sawmill:'#b9a184',sawline:'#a98e6e',foodplant:'#c3c6aa',packline:'#b5bca2',cementplant:'#b8b5a5',cementkiln:'#ada89a',home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',crusher:'#9d998d',coalmine:'#777f7a',coalshaft:'#888f88',ironmine:'#b39983',ironshaft:'#ad9584',oilwell:'#b8ae8c',oilpump:'#a5a18c',farm:'#bcad81',cropfield:'#a8b476',forestry:'#829b7c',loggingplot:'#72936b',depot:'#adb6b0',bulkstorage:'#b6aa94',grainstorage:'#d4c5a4',oilstorage:'#a2b0b4',timberstorage:'#ad9576',goodsdepot:'#aab7b9',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79',firestation:'#b77d70',firebay:'#c7a391',clinic:'#d0ded4',ward:'#c4d5cd',police:'#91a6b8',patrol:'#a5b7c1'};
@@ -26,7 +26,12 @@ function pointerCell(e){
   if(hit.x>=0)return hit;
   return unproject(px,py,groundFaces);
  }
- return unproject(px,py,tool==='inspect'||tool==='bulldoze'?pickFaces:groundFaces);
+ const p=unproject(px,py,tool==='inspect'||tool==='bulldoze'?pickFaces:groundFaces);
+ if(isRoadTool(tool)&&roadSnap==='fine'&&inside(p)){
+  const o=origin(),z=heightAt(p.x,p.y),diff=(px-o.x)/(24*zoom),sum=((py-o.y)/zoom+z)/12;
+  return {...p,subX:Math.max(0,Math.min(3,Math.floor(((sum+diff)/2-p.x)*4))),subY:Math.max(0,Math.min(3,Math.floor(((sum-diff)/2-p.y)*4)))};
+ }
+ return p;
 }
 const heightAt=(x,y)=>x>=0&&y>=0&&x<N&&y<N?(state.tiles[id(x,y)].elevation||0)*9:0;
 function localProject(x,y,z=0){return project(x,y,z+(pickCell?heightAt(pickCell.x,pickCell.y):0));}
@@ -81,16 +86,16 @@ function drawFacilitySelection(){
 }
 function drawRoad(x,y,k,road,overlayColor){
  const t=state.tiles[k],className=roadClass(t),width={road:9,street:13,avenue:19}[className]*zoom;
- const center=localProject(x+.5,y+.5,1),neighbors=roadNeighbors(state,k,N);
+ const anchor=roadPoint(state,k,N),center=localProject(anchor.x,anchor.y,1),neighbors=roadNeighbors(state,k,N),fine=validRoadAnchor(t.roadAnchor)||neighbors.some(j=>validRoadAnchor(state.tiles[j].roadAnchor));
  const ends=neighbors.map(j=>{
   const nx=j%N,ny=Math.floor(j/N);
-  return project((x+nx)/2+.5,(y+ny)/2+.5,(heightAt(x,y)+heightAt(nx,ny))/2+1);
+  const other=roadPoint(state,j,N);return project((anchor.x+other.x)/2,(anchor.y+other.y)/2,(heightAt(x,y)+heightAt(nx,ny))/2+1);
  });
  // Round the actual junction centerlines instead of filling square parcels.
  // The road ribbon width is independent of the land parcel.
  const path=(shift=0)=>{
   ctx.beginPath();
-  if(ends.length===2){
+  if(ends.length===2&&!fine){
    ctx.moveTo(ends[0][0],ends[0][1]+shift);ctx.quadraticCurveTo(center[0],center[1]+shift,ends[1][0],ends[1][1]+shift);
   }else for(const end of ends){ctx.moveTo(center[0],center[1]+shift);ctx.lineTo(end[0],end[1]+shift);}
  };
@@ -348,10 +353,11 @@ function render(){
  if(moduleBuild){const option=moduleOptions(state,moduleBuild.parent).find(o=>o.kind===moduleBuild.kind);for(const k of option?.cells||[])tile(k%N,Math.floor(k/N),'#8bcaa477','#3a855b');}
  if(brush){
   const p=plan(state,brush.from,brush.to,brush.kind,brush.mode);
-  if(isRoadTool(brush.kind)&&p.cells.length>1){
+  if(isRoadTool(brush.kind)&&p.cells.length>1&&!p.fine){
    ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();p.cells.forEach((c,i)=>{const pt=project(c.x+.5,c.y+.5,heightAt(c.x,c.y)+3);if(i)ctx.lineTo(...pt);else ctx.moveTo(...pt);});ctx.strokeStyle=p.error?'#b5483c':'#ffffff';ctx.lineWidth=3*zoom;ctx.stroke();ctx.restore();
   }
   for(const c of p.cells){
+   if(p.fine&&!p.error)continue;
    const color=p.error?'#d35e5477':brush.kind==='flatten'?'#f0d07b55':isRoadTool(brush.kind)?roadTypes[brush.kind].color+'a0':zoneColors[brush.kind]+'a0';
    tile(c.x,c.y,color,p.error?'#b5483c':'#fff');
    if(brush.kind==='flatten'&&!p.error&&heightAt(c.x,c.y)!==p.target*9){
@@ -359,6 +365,20 @@ function render(){
     polygon([project(c.x,c.y,z),project(c.x+1,c.y,z),project(c.x+1,c.y+1,z),project(c.x,c.y+1,z)],'#ffe6a24d','#d99a37');
     line(project(c.x+.5,c.y+.5,heightAt(c.x,c.y)),project(c.x+.5,c.y+.5,z),'#d99a37',1.5*zoom);
    }
+  }
+  if(p.fine&&!p.error){
+   for(const {k,mask} of p.micro||[]){const x=k%N,y=Math.floor(k/N),z=heightAt(x,y)+2;for(let i=0;i<16;i++)if(mask&(1<<i)){
+    const a=x+(i%4)/4,b=y+Math.floor(i/4)/4;polygon([project(a,b,z),project(a+.25,b,z),project(a+.25,b+.25,z),project(a,b+.25,z)],'#e5ce9077','#e5ce90');
+   }}
+   const anchors=new Map((p.anchors||[]).map(a=>[a.k,a.anchor]));
+   ctx.save();ctx.beginPath();p.cells.forEach((c,i)=>{const k=id(c.x,c.y),a=anchors.get(k),pt=a?{x:c.x+(a[0]+.5)/4,y:c.y+(a[1]+.5)/4}:roadPoint(state,k,N),screen=project(pt.x,pt.y,heightAt(c.x,c.y)+3);if(i)ctx.lineTo(...screen);else ctx.moveTo(...screen);});ctx.strokeStyle='#fff';ctx.lineWidth=2*zoom;ctx.stroke();ctx.restore();
+  }
+ }
+ if(isRoadTool(tool)&&roadSnap==='fine'&&hover&&inside(hover)){
+  const x=hover.x,y=hover.y,z=heightAt(x,y)+3;
+  for(let i=1;i<4;i++){line(project(x+i/4,y,z),project(x+i/4,y+1,z),'#f8faf399',.7);line(project(x,y+i/4,z),project(x+1,y+i/4,z),'#f8faf399',.7);}
+  if(Number.isInteger(hover.subX)){
+   const a=x+hover.subX/4,b=y+hover.subY/4;polygon([project(a,b,z),project(a+.25,b,z),project(a+.25,b+.25,z),project(a,b+.25,z)],'#ffed9866','#fff');
   }
  }
  for(const p of [selected,hover])if(p&&p.x>=0&&p.y>=0&&p.x<N&&p.y<N){
@@ -535,6 +555,7 @@ $('module-cancel').onclick=()=>{moduleBuild=null;say('Expansion cancelled');refr
 $('close-inspector').onclick=()=>{moduleBuild=null;inspectOpen=false;selected=null;refresh();};
 function say(t){$('notice').textContent=t;}
 for(const [k,label] of Object.entries(labels)){const b=document.createElement('button');b.type='button';b.textContent=label;const small=document.createElement('small');small.textContent=k==='flatten'?'$'+EARTHWORK_COST+'/level':isRoadTool(k)?'$'+roadTypes[k].cost+'/tile':zones[k]?'$'+zones[k].cost+'/tile':catalog[k]?'$'+catalog[k].cost:'—';b.append(small);b.dataset.tool=k;b.classList.toggle('selected',k===tool);b.setAttribute('aria-pressed',String(k===tool));if(k==='inspect')b.setAttribute('aria-controls','inspector');b.onclick=()=>{tool=k;document.querySelectorAll('[data-tool]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});brush=null;moduleBuild=null;inspectOpen=k==='inspect';if(k!=='inspect')selected=null;canvas.style.cursor=k==='inspect'?'pointer':'crosshair';if(catalog[k]?.resource){const r=catalog[k].resource;setOverlay('resource'+r[0].toUpperCase()+r.slice(1));}say(k==='inspect'?'Click a building, zone or terrain to inspect':k==='flatten'?'Drag from a reference elevation to level an area. Water and occupied tiles are protected.':zones[k]||isRoadTool(k)?'Click and drag to build or upgrade':catalog[k]?.parent?'Place beside a recycling center':label+' selected');refresh();};$('tools').append(b);}
+$('road-snap').onchange=e=>{roadSnap=e.target.value;brush=null;say(roadSnap==='fine'?'Fine construction · 4 × 4 microgrid · drag from any highlighted point':'Parcel-center construction');render();};
 $('road-mode').onchange=e=>{roadMode=e.target.value;if(brush&&isRoadTool(brush.kind))brush=null;say('Road layout: '+e.target.selectedOptions[0].textContent+' · drag between endpoints');render();};
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const inside=p=>p.x>=0&&p.y>=0&&p.x<N&&p.y<N;
@@ -551,7 +572,7 @@ canvas.addEventListener('pointerdown',e=>{
 });
 canvas.addEventListener('pointermove',e=>{
  if(drag){pan.x+=e.clientX-drag.x;pan.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};}
- else{hover=pointerCell(e);if(brush&&inside(hover)){brush.to=hover;const b=plan(state,brush.from,brush.to,brush.kind,brush.mode);say(b.error||(brush.kind==='flatten'?'Level '+b.target+' · Cut '+b.cut+' · Fill '+b.fill+' · $'+b.cost:labels[brush.kind]+' · '+b.changes.length+' tiles · $'+b.cost));}}
+ else{hover=pointerCell(e);if(brush&&inside(hover)){brush.to=hover;const b=plan(state,brush.from,brush.to,brush.kind,brush.mode);say(b.error||(brush.kind==='flatten'?'Level '+b.target+' · Cut '+b.cut+' · Fill '+b.fill+' · $'+b.cost:labels[brush.kind]+' · '+b.changes.length+' tiles'+(b.fine?' · '+b.micro.reduce((n,r)=>n+r.mask.toString(2).replace(/0/g,'').length,0)+' microcells':'')+' · $'+b.cost));}}
  render();
 });
 canvas.addEventListener('pointerup',e=>{

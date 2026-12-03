@@ -1434,3 +1434,36 @@ const roadBlockSnapshot=JSON.stringify(roadBlock);
 assert(largeEngine.buildArea(roadBlock,{x:64,y:64},{x:65,y:65},"road","diagonal").error);
 assert.equal(JSON.stringify(roadBlock),roadBlockSnapshot);
 console.log("Diagonal graph connectivity, quarter-tile path sampling, curve layouts, traffic, demolition and save persistence passed");
+
+import {roadPoint,validRoadAnchor,ROAD_SUBDIVISIONS} from './traffic.mjs';
+const microCity=largeEngine.fresh("micro-roads");
+for(let y=60;y<=72;y++)for(let x=60;x<=72;x++){const t=microCity.tiles[largeEngine.id(x,y)];t.terrain="grass";t.elevation=0;}
+microCity.money=30000;
+const microFrom={x:64,y:64,subX:2,subY:2},microTo={x:68,y:64,subX:1,subY:1};
+const microBefore=JSON.stringify(microCity),microPlan=largeEngine.plan(microCity,microFrom,microTo,"road","diagonal");
+assert.equal(microPlan.error,null);assert.equal(microPlan.fine,true);assert.equal(JSON.stringify(microCity),microBefore);
+assert(microPlan.micro.length>0);assert.equal(microPlan.anchors.length,4);
+assert.equal(largeEngine.buildArea(microCity,microFrom,microTo,"road","diagonal").error,null);
+const endMicro=largeEngine.id(68,64),startMicro=largeEngine.id(64,64);
+assert.deepEqual(microCity.tiles[endMicro].roadAnchor,[1,1]);
+assert.deepEqual(roadPoint(microCity,endMicro),{x:68.375,y:64.375});
+assert.deepEqual(roadPoint(microCity,startMicro),{x:64.5,y:64.5});
+assert(largeEngine.roadMicroMask(microCity,endMicro)>0);assert(largeEngine.roadMicroMask(microCity,endMicro)<65535);
+assert.equal(largeEngine.buildArea(microCity,microFrom,microTo,"road","diagonal").cost,0);
+const microRoute=largeEngine.roadRoute(microCity,startMicro,endMicro),microPerson={id:1,home:startMicro,job:endMicro,route:microRoute};
+const microTrips=dailyRoutine(microPerson,microCity);assert.deepEqual(microTrips[0].points.at(-1),roadPoint(microCity,endMicro));
+assert(carPosition(microPerson,microTrips[0].start+5,128,microTrips));
+const microReload=largeEngine.migrate(JSON.parse(JSON.stringify(microCity)));
+assert.deepEqual(microReload.tiles[endMicro].roadAnchor,[1,1]);assert.equal(largeEngine.roadMicroMask(microReload,endMicro),largeEngine.roadMicroMask(microCity,endMicro));
+assert.equal(largeEngine.place(microReload,68,64,"bulldoze"),null);assert.equal(microReload.tiles[endMicro].roadAnchor,undefined);
+const conflictCity=largeEngine.fresh("micro-conflict");
+for(let y=63;y<=68;y++)for(let x=63;x<=68;x++){const t=conflictCity.tiles[largeEngine.id(x,y)];t.terrain="grass";t.elevation=0;}
+const p1={x:64,y:66,subX:0,subY:0},p2={x:66,y:66,subX:3,subY:0};
+assert.equal(largeEngine.buildArea(conflictCity,p1,p2,"road","diagonal").error,null);
+const spill=largeEngine.id(65,65);
+assert(largeEngine.roadMicroMask(conflictCity,spill)>0);
+assert(largeEngine.place(conflictCity,65,65,"park"));
+assert(largeEngine.buildArea(conflictCity,{x:65,y:65},{x:65,y:65},"residential").error);
+assert.equal(largeEngine.place(conflictCity,65,66,"bulldoze"),null);
+assert.equal(ROAD_SUBDIVISIONS,4);assert.equal(validRoadAnchor([4,0]),false);
+console.log("4x4 subcell road anchors, real footprint masks, collision, traffic geometry and migration passed");

@@ -235,6 +235,15 @@ try{
  assert(roadSaved.tiles[roadEngine.id(65,65)].roadLinks.includes('1,1'));
  assert.equal(roadSaved.tiles[roadEngine.id(66,66)].kind,'road');
  assert.deepEqual(roadErrors,[]);
+ await roadPage.locator('#road-snap').selectOption('fine');
+ await roadPage.mouse.move(rx+72,ry+45);await roadPage.mouse.down();
+ await roadPage.mouse.move(rx+120,ry+69,{steps:6});await roadPage.mouse.up();
+ await roadPage.locator('#save').click();
+ const fineSaved=await roadPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(fineSaved.tiles[roadEngine.id(67,64)].kind,'road');
+ assert.deepEqual(fineSaved.tiles[roadEngine.id(67,64)].roadAnchor,[1,1]);
+ assert.deepEqual(fineSaved.tiles[roadEngine.id(69,64)].roadAnchor,[1,1]);
+ assert.deepEqual(roadErrors,[]);
  await roadPage.close();
- console.log('Road layout selector, diagonal drag and save passed');
+ console.log('Road layout selector, diagonal and fine-grid drag and save passed');
 }finally{await browser?.close();server.kill();}
