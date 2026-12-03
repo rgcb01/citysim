@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.8.2, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.8.3, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -55,3 +55,5 @@ M7.1: the recipe registry supports integer batches, multiple inputs and outputs,
 M7.2: build steel mills, oil refineries, sawmills, food processing plants and cement plants; each has a dedicated physical production expansion, jobs, utilities, upkeep, waste and emission profiles. Their staffed recipe batch capacities feed the shared recipe engine. Distribution warehouse modules add 60 each steel/lumber/food/cement capacity, oil tanks add 120 fuel capacity, preserving stocks on disconnection. Inspect recipes, effective complex output and stocks; product balances appear in the sidebar. No buyers for new products yet; consumption and secondary recipes follow. Run #30 validated and deployed M7.1.
 
 M7.3: tool, machinery, furniture and precast factories have modular production lines, differentiated jobs, utility requirements, maintenance, emissions and storage. Primary recipes settle before secondary recipes each day so new intermediate products can be consumed the same day. Scarce shared inputs are allocated deterministically in registry order (tools, machinery, furniture, components); no ingredient is spent for an incomplete batch. Existing saves receive zero-valued new stocks; distribution warehouse modules add 60 capacity each. No new buyers or construction requirements yet; consumption follows M7.4. Run #31 validated and deployed M7.2.
+
+M7.4: daily local purchases consume food and furniture through reachable shopping routes and staffed retail capacity, prioritized before legacy materials sales. Tools and machinery have demand proportional to active industrial employment, fuel proportional to assigned work and shopping trips. Local sales add revenue to the existing simplified municipal budget; no external imports, household money or mandatory fuel gates yet. Delivered household products provide a modest local wellbeing bonus, so missing new products does not block starter growth. Two prefabricated components enable one extra eligible development per zone per growth cycle, without being mandatory for basic construction. Demand and purchases appear in the city sidebar. Run #32 validated and deployed M7.3.

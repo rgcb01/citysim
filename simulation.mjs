@@ -1,5 +1,5 @@
-import {commuterPool} from './traffic.mjs?v=0.8.2';
-import {generateTerrain} from './terrain.mjs?v=0.8.2';
+import {commuterPool} from './traffic.mjs?v=0.8.3';
+import {generateTerrain} from './terrain.mjs?v=0.8.3';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
 const resources={stone:{name:"Stone",minimum:25},coal:{name:"Coal",minimum:25},iron:{name:"Iron ore",minimum:25},oil:{name:"Crude oil",minimum:25},crops:{name:"Crops",minimum:25},timber:{name:"Timber",minimum:25}};
@@ -185,11 +185,15 @@ function growthSummary(s,a=stats(s),roads=reachable(s)){
 function develop(s){
  const roads=reachable(s);
  for(const [zone,def] of Object.entries(zones)){
+  for(let attempt=0;attempt<2;attempt++){
+  if(attempt===1&&(s.components||0)<2)break;
   const a=stats(s);
   const candidates=s.tiles.map((t,k)=>({t,k})).filter(({t,k})=>!t.kind&&t.zone===zone&&zoneStatus(s,k,a,roads)?.code==="ready");
-  if(!candidates.length)continue;
+  if(!candidates.length)break;
   candidates.sort((a1,b1)=>(a.neighborhood.cells.get(b1.k)?.[zone]||0)-(a.neighborhood.cells.get(a1.k)?.[zone]||0)||a1.k-b1.k);
   const {t}=candidates[0];t.kind=def.building;
+  if(attempt===1){s.components-=2;s.constructionComponentsUsed=(s.constructionComponentsUsed||0)+2;}
+  }
  }
 }
 
@@ -421,7 +425,10 @@ function neighborhoodReport(s,a,roads=reachable(s)){
   const green=proximity(k,parks,5),shopping=proximity(k,shops,6);
   const traffic=access.length?clamp(Math.min(...access.map(j=>(loads.get(j)||0)/12))):1;
   const accessScore=connected?1-traffic:0;
-  const wellbeing=score(.34*service+.12*collection+.16*clean+.14*safety+.10*green+.06*shopping+.08*accessScore-.12*garbage);
+  const consumption=s.lastIndustry?.consumption?.products;
+  const foodBonus=consumption?.food?.need?(consumption.food.ratio||0)*.04:0;
+  const furnitureBonus=consumption?.furniture?.need?(consumption.furniture.ratio||0)*.02:0;
+  const wellbeing=score(.34*service+.12*collection+.16*clean+.14*safety+.10*green+.06*shopping+.08*accessScore-.12*garbage+(kind==="home"&&connected?(foodBonus+furnitureBonus)*shopping:0));
   const landValue=score(.30*service+.22*clean+.16*safety+.14*green+.08*shopping+.10*accessScore-.16*garbage);
   const residential=score(.65*landValue/100+.35*wellbeing/100);
   const commercial=score(.45*service+.20*accessScore+.15*shopping+.10*safety+.10*clean);
@@ -487,7 +494,7 @@ function siteExtraction(s,k){
 function operationReport(s,a=stats(s),trafficEfficiency=1,roads=reachable(s)){
  const counts=new Map();
  for(const c of s.citizens||[])if(Number.isInteger(c.job)&&c.route?.length)counts.set(c.job,(counts.get(c.job)||0)+1);
- const cells=new Map(),totals={extraction:0,processing:0,retail:0,dispatch:0,raw:{coal:0,iron:0,oil:0,crops:0,timber:0},recipes:{}};
+ const cells=new Map(),totals={extraction:0,processing:0,retail:0,dispatch:0,raw:{coal:0,iron:0,oil:0,crops:0,timber:0},recipes:{},industrialActivity:0};
  for(let k=0;k<s.tiles.length;k++){
   const kind=s.tiles[k].kind,b=catalog[kind];if(!b||kind==="road")continue;
   const connected=active(s,k,roads),profile=operatingProfile(kind),workers=counts.get(k)||0;
@@ -496,6 +503,7 @@ function operationReport(s,a=stats(s),trafficEfficiency=1,roads=reachable(s)){
   const efficiency=connected?staffing*trafficEfficiency*service:0;
   const row={connected,workers,staffing,efficiency,service,upkeep:connected?profile.upkeep:Math.ceil(profile.upkeep/2),powerUse:connected?profile.powerUse:0,waterUse:connected?profile.waterUse:0};
   cells.set(k,row);
+  if(b.resource||b.recipe)totals.industrialActivity+=(b.jobs||0)*efficiency;
   if(b.resource){const output=siteExtraction(s,k)*efficiency;if(b.resource==="stone")totals.extraction+=output;else totals.raw[b.resource]+=output;}
   if(kind==="shop")totals.retail+=4*efficiency;
   if(b.recipe){const capacity=(b.processing||0)*efficiency;totals.recipes[b.recipe]=(totals.recipes[b.recipe]||0)+capacity;if(b.recipe==='materials')totals.processing+=capacity;}totals.dispatch+=(b.dispatch||0)*efficiency;
@@ -566,7 +574,10 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null){
    if(!b.parent){const complex=[k,...ownedModules(s,k)].filter(j=>catalog[s.tiles[j].kind]?.recipe===b.recipe);const daily=complex.reduce((sum,j)=>sum+(catalog[s.tiles[j].kind].processing||0)*(report.cells.get(j)?.efficiency||0),0);rows.push(["Effective complex batches / day",String(Math.floor(daily))]);}
    for(const item of new Set([...Object.keys(recipe.inputs),...Object.keys(recipe.outputs)]))rows.push([itemNames[item]+" city stock",(s[item]||0)+" / "+stockCapacity(a,item)]);
   }
-  if(t.kind==="shop")rows.push(["Input","Materials"]);
+  if(t.kind==="shop"){
+   rows.push(["Retail products","Food, furniture, materials"]);
+   for(const key of ["food","furniture","materials"]){const c=s.lastIndustry?.consumption?.products?.[key];if(c)rows.push(["City "+itemNames[key].toLowerCase()+" sales",c.sold+" / "+c.need]);}
+  }
  }
  let status=t.kind?(connected?"Connected":"No road access"):z?(zoneStatus(s,k,a,roads)?.label||"Zoned"):"Undeveloped terrain";
  if(t.kind&&z&&connected)status=zoneStatus(s,k,a,roads)?.label||status;
@@ -580,7 +591,31 @@ function growCity(s){
 }
 // The city inventory is pooled until physical logistics is implemented.
 // Existing overflow is retained after migration/demolition; only new production is capped.
-function industrialFlow(s,a,labor,operations=null){
+// Daily local consumption; trade/logistics remain pooled until M8.
+const consumptionPrices={food:4,furniture:12,tools:10,machinery:22,fuel:5,materials:9};
+function localConsumption(s,operations,retailCapacity){
+ const pop=Math.max(0,Math.floor(s.pop||0));
+ const shoppers=(s.citizens||[]).filter(c=>c.shoppingRoute?.length).length;
+ const trips=(s.citizens||[]).reduce((n,c)=>n+(c.route?.length?1:0)+(c.shoppingRoute?.length?1:0),0);
+ const activity=Math.max(0,operations?.industrialActivity||0);
+ const need={food:Math.ceil(pop/4),furniture:Math.floor(pop/12),tools:Math.ceil(activity/12),machinery:Math.floor(activity/30),fuel:Math.ceil(trips/12)};
+ let retail=Math.max(0,Math.floor(retailCapacity||0)),revenue=0;
+ const products={};
+ function buy(key,desired,limit=desired){
+  const sold=Math.min(desired,Math.max(0,Math.floor(limit)),Math.max(0,Math.floor(s[key]||0)));
+  s[key]=(s[key]||0)-sold;const sales=sold*consumptionPrices[key];revenue+=sales;
+  products[key]={need:desired,sold,unmet:desired-sold,revenue:sales,ratio:desired?sold/desired:1};
+  return sold;
+ }
+ // Household products compete for the same staffed retail capacity as existing goods.
+ retail-=buy("food",need.food,Math.min(retail,Math.ceil(shoppers/4)));
+ retail-=buy("furniture",need.furniture,Math.min(retail,Math.floor(shoppers/12)));
+ buy("materials",retail);
+ buy("tools",need.tools);buy("machinery",need.machinery);buy("fuel",need.fuel);
+ const construction=Math.max(0,Math.floor(s.constructionComponentsUsed||0));s.constructionComponentsUsed=0;
+ return {products,revenue,construction,retailCapacity:Math.max(0,Math.floor(retailCapacity||0)),retailUsed:Math.max(0,Math.floor(retailCapacity||0))-retail+products.materials.sold};
+}
+function industrialFlow(s,a,labor,operations=null,consume=false){
  const factor=Math.max(0,Math.min(1,labor*a.service));
  const extracted=Math.min(Math.max(0,a.stoneStorage-s.stone),Math.floor(operations?operations.extraction:a.mines*8*factor));
  s.stone+=extracted;
@@ -594,14 +629,16 @@ function industrialFlow(s,a,labor,operations=null){
  }
  const input=recipeResults.materials.consumed.stone;
  const salesCapacity=Math.floor(operations?Math.min(operations.retail*2,operations.retail+operations.dispatch):Math.min(a.shops*8,a.shops*4+a.dispatch)*factor);
- const sale=Math.min(s.materials,salesCapacity);s.materials-=sale;
- return {extracted,input,produced:recipeResults.materials.produced.materials,sale,raw,recipes:recipeResults};
+ const consumption=consume?localConsumption(s,operations,salesCapacity):null;
+ const sale=consumption?consumption.products.materials.sold:Math.min(s.materials,salesCapacity);
+ if(!consumption)s.materials-=sale;
+ return {extracted,input,produced:recipeResults.materials.produced.materials,sale,raw,recipes:recipeResults,...(consumption?{consumption}:{})};
 }
 function tick(s,grow=true){
  const workforce=grow?growCity(s):citizenSummary(s),a=stats(s),traffic=commuterPool(s,0),labor=Math.min(1,workforce.employed/Math.max(1,a.jobs))*traffic.productivity;
  s.lastTraffic={averageDelay:traffic.workDelay,productivity:traffic.productivity};
- const operations=operationReport(s,a,traffic.productivity),flow=industrialFlow(s,a,labor,operations.totals),sale=flow.sale;s.lastIndustry=flow;settleWaste(s,a.wasteReport);settlePollution(s,pollutionReport(s));
- const taxes=s.pop*2,sales=sale*9,upkeep=a.upkeep,net=taxes+sales-upkeep;s.lastBudget={taxes,sales,upkeep,net};s.money+=net;s.day++;return stats(s);
+ const operations=operationReport(s,a,traffic.productivity),flow=industrialFlow(s,a,labor,operations.totals,true),sale=flow.sale;s.lastIndustry=flow;settleWaste(s,a.wasteReport);settlePollution(s,pollutionReport(s));
+ const taxes=s.pop*2,sales=flow.consumption.revenue,upkeep=a.upkeep,net=taxes+sales-upkeep;s.lastBudget={taxes,sales,upkeep,net};s.money+=net;s.day++;return stats(s);
 }
 // A day is 1440 city minutes. Development runs every two city hours,
 // while production, tax and maintenance settle at midnight.
@@ -618,6 +655,6 @@ function advanceTime(s,minutes){
  }
  return {changed,days};
 }
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices}=engine();

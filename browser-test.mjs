@@ -133,6 +133,7 @@ try{
  assert.match(await page.locator('#inspect-rows').innerText(),/Land value/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Effective batches/);
  assert.match(await page.locator('#production-summary').textContent(),/Production last day/);
+ assert.match(await page.locator('#consumption-summary').textContent(),/Local consumption/);
  await page.mouse.click(mx+48,my+42);
  assert.equal(await page.locator('#inspect-title').textContent(),'Processing line');
  assert.match(await page.locator('#inspect-rows').innerText(),/Operating efficiency/);

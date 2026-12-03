@@ -723,3 +723,36 @@ assert.equal(place(secondaryCity,13,12,"bulldoze"),null);
 assert.equal(stats(secondaryCity).recipeCapacity.machinery,undefined);
 assert.equal(secondaryCity.machinery,5);
 console.log("Secondary manufacturing, same-day primary chains, scarce input allocation, storage and saves passed");
+
+import {localConsumption,consumptionPrices} from './simulation.mjs';
+const marketCity=fresh("local-consumption");
+marketCity.pop=24;marketCity.citizens=Array.from({length:24},(_,i)=>({id:i+1,shoppingRoute:[id(12,12)],route:i%2===0?[id(12,12)]:null}));
+marketCity.food=10;marketCity.furniture=5;marketCity.tools=5;marketCity.machinery=4;marketCity.fuel=6;marketCity.materials=12;
+const market=localConsumption(marketCity,{industrialActivity:60},10);
+assert.equal(market.products.food.need,6);assert.equal(market.products.food.sold,6);
+assert.equal(market.products.furniture.sold,2);assert.equal(market.products.materials.sold,2);
+assert.equal(market.retailUsed,10);
+assert.equal(market.products.tools.sold,5);assert.equal(market.products.machinery.sold,2);assert.equal(market.products.fuel.sold,3);
+assert.equal(marketCity.food,4);assert.equal(marketCity.materials,10);assert.equal(marketCity.fuel,3);
+assert.equal(market.revenue,6*4+2*12+2*9+5*10+2*22+3*5);
+marketCity.citizens=[];marketCity.food=20;
+assert.equal(localConsumption(marketCity,{industrialActivity:0},10).products.food.sold,0);
+assert.equal(marketCity.food,20);
+const noStock=fresh("no-stock");noStock.pop=12;
+const missingMarket=localConsumption(noStock,{industrialActivity:24},8);
+assert.equal(missingMarket.products.food.unmet,3);
+assert.equal(missingMarket.products.tools.unmet,2);assert.equal(missingMarket.revenue,0);
+const boostCity=fresh("prefab-growth");for(const t of boostCity.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(boostCity,{x:12,y:12},{x:16,y:12},"road").error,null);
+assert.equal(place(boostCity,12,11,"power"),null);assert.equal(place(boostCity,13,11,"water"),null);
+assert.equal(buildArea(boostCity,{x:12,y:13},{x:14,y:13},"residential").error,null);
+boostCity.components=2;growCity(boostCity);
+assert.equal(stats(boostCity).homes,24);assert.equal(boostCity.components,0);assert.equal(boostCity.constructionComponentsUsed,2);
+const boostSettlement=localConsumption(boostCity,{industrialActivity:0},0);assert.equal(boostSettlement.construction,2);assert.equal(boostCity.constructionComponentsUsed,0);
+const saleCity=fresh("sale-integration");saleCity.pop=8;saleCity.citizens=Array.from({length:8},(_,i)=>({id:i,shoppingRoute:[id(12,12)]}));
+saleCity.crops=4;saleCity.materials=10;
+const soldFlow=industrialFlow(saleCity,stats(saleCity),1,{extraction:0,processing:0,retail:4,dispatch:0,raw:{},recipes:{food:2},industrialActivity:0},true);
+assert.equal(soldFlow.recipes.food.produced.food,6);assert.equal(soldFlow.consumption.products.food.sold,2);assert.equal(soldFlow.sale,2);assert.equal(saleCity.food,4);assert.equal(soldFlow.consumption.revenue,26);
+console.log("Local consumption, shared retail priority, industrial purchases, construction acceleration and revenue passed");
+
+import {growCity} from './simulation.mjs';
