@@ -135,7 +135,16 @@ export function industryOverlay(diagnostics){
  for(const [k,r] of diagnostics.cells)cells.set(k,{value:r.forecast,level:industryLevels.find(l=>l.key===r.status)});
  return cells;
 }
+const urbanDensityLevels=[{key:'low',label:'Low density',color:'#9ab7a0'},{key:'medium',label:'Medium density',color:'#659686'},{key:'high',label:'High density',color:'#315d50'}];
+const urbanQualityLevels=[{key:'economy',label:'Economy',color:'#c7b598'},{key:'standard',label:'Standard',color:'#a5b6c5'},{key:'premium',label:'Premium',color:'#746a9a'}];
+export function urbanOverlay(state,catalog,axis){
+ const levels=axis==='density'?urbanDensityLevels:urbanQualityLevels,cells=new Map();
+ for(let k=0;k<state.tiles.length;k++){const b=catalog?.[state.tiles[k].kind];if(b?.urban)cells.set(k,{value:b[axis],level:levels[b[axis]-1]});}
+ return cells;
+}
 export const overlayRegistry={
+ urbanDensity:{name:'Urban density',legend:urbanDensityLevels,modes:[],sample({state,catalog}){return urbanOverlay(state,catalog,'density');}},
+ urbanQuality:{name:'Building quality',legend:urbanQualityLevels,modes:[],sample({state,catalog}){return urbanOverlay(state,catalog,'quality');}},
  industryStatus:{name:'Industry status',legend:industryLevels,modes:[],sample({industry}){return industryOverlay(industry);}},
  traffic:{name:'Traffic',legend:trafficLevels,modes:[{key:'live',label:'Live'},{key:'forecast',label:'Forecast'}],sample({state,traffic,pool,minute,mode}){
   const cells=new Map();

@@ -35,6 +35,7 @@ try{
   await toggle.selectOption('security');assert.match(await legend.innerText(),/POLICE/);
   await toggle.selectOption('wellbeing');assert.match(await legend.innerText(),/WELLBEING/);
   await toggle.selectOption('landValue');assert.match(await legend.innerText(),/LAND VALUE/);assert.match(await legend.innerText(),/Mean lot value/);
+  await toggle.selectOption('urbanDensity');assert.match(await legend.innerText(),/URBAN DENSITY/);await toggle.selectOption('urbanQuality');assert.match(await legend.innerText(),/BUILDING QUALITY/);
   await toggle.selectOption('industryStatus');assert.match(await legend.innerText(),/INDUSTRY STATUS/);assert.match(await legend.innerText(),/Missing inputs/);
   await toggle.selectOption('resourceCoal');assert.match(await legend.innerText(),/COAL RICHNESS/);assert.match(await legend.innerText(),/25% minimum richness/);
   await toggle.selectOption('resourceOil');assert.match(await legend.innerText(),/OIL RICHNESS/);
