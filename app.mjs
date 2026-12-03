@@ -1,5 +1,5 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime} from './simulation.mjs?v=0.4.2';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS} from './traffic.mjs?v=0.4.2';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime} from './simulation.mjs?v=0.4.3';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.4.3';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -76,9 +76,9 @@ function render(){
 function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);w=r.width;h=r.height;canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);render();}
 function refresh(){const a=stats(state),people=citizenSummary(state);cityStatsCache=a;roadCache=reachable(state);trafficPool=commuterPool(state);updateClock();$('employment-summary').textContent=people.employed+' / '+people.workers+' workers employed · '+people.averageCommute+' tiles average commute';$('world-seed').textContent=state.seed;const d=demand(state,a),g=growthSummary(state,a);for(const [k,v] of Object.entries(d)){const bar=$('demand-'+k);bar.style.width=v+'%';bar.parentElement.setAttribute('aria-label',k+' demand '+v+'%');$('growth-'+k).textContent=g.zones[k].built+'/'+g.zones[k].total;}const notes=[];if(g.blocked.ready)notes.push(g.blocked.ready+' ready to develop');if(g.blocked.road)notes.push(g.blocked.road+' need road access');if(g.blocked.services)notes.push(g.blocked.services+' need more utilities');if(g.blocked.demand)notes.push(g.blocked.demand+' waiting for demand');if(g.blocked.population)notes.push(g.blocked.population+' waiting for residents');if(a.service<1&&a.buildings)notes.push('Supply power and water for occupancy');$('growth-notes').textContent=(paused?'Simulation paused. ':'')+(notes.join(' · ')||'Paint zones along connected roads.');$('metrics').replaceChildren(...[['Funds','$'+Math.round(state.money).toLocaleString()],['People',state.pop],['Jobs',a.jobs],['Power',a.power+'/'+a.powerNeed],['Water',a.water+'/'+a.waterNeed],['Waste',a.waste+'/'+a.wasteNeed],['Stone',state.stone],['Goods',state.materials],['Day',state.day]].map(([k,v])=>{const el=document.createElement('div');el.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=k;b.textContent=v;el.append(small,b);return el;}));updateInspector(a);render();}
 function updateClock(){
- const minute=state.minute??360,r=routineSummary(trafficPool,minute);
+ const minute=state.minute??360,r=routineSummary(trafficPool,minute),traffic=trafficStatus(trafficPool,minute);
  $('city-clock').textContent=clockLabel(minute);
- $('traffic-summary').textContent=r.roadTrips+' on the road · '+r.working+' working · '+r.shopping+' shopping';
+ $('traffic-summary').textContent=r.roadTrips+' on the road · '+r.working+' working · '+r.shopping+' shopping';$('congestion-summary').textContent=traffic.congested+' congested tiles · '+Math.round(traffic.averageDelay)+' min avg. work delay · '+Math.round(traffic.productivity*100)+'% expected work efficiency';
 }
 function updateInspector(a=stats(state)){
  const panel=$('inspector'),data=tool==='inspect'&&selected?inspectTile(state,selected.x,selected.y,a):null;
@@ -87,6 +87,7 @@ function updateInspector(a=stats(state)){
  if(!data){$('inspect-title').textContent='Select a building';$('inspect-status').textContent='Click any building, road, zone or terrain on the map.';$('inspect-rows').replaceChildren();return;}
  $('inspect-title').textContent=data.title;
  $('inspect-status').textContent=data.status;
+ if(state.tiles[id(selected.x,selected.y)].kind==='road'){const k=id(selected.x,selected.y),traffic=trafficStatus(trafficPool,state.minute),count=traffic.cells.get(k)||0,capacity=roadCapacity(state,k);data.rows.push(['Current vehicles',String(count)],['Road capacity',String(capacity)],['Traffic',count>capacity?'Congested':'Free flow']);}
  $('inspect-rows').replaceChildren(...data.rows.flatMap(([key,value])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=value;return [dt,dd];}));
 }
 $('close-inspector').onclick=()=>{inspectOpen=false;selected=null;refresh();};

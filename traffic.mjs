@@ -22,14 +22,82 @@ export function routineAt(c,minute,trips=dailyRoutine(c)){
  }
  return {activity,location,trip:null};
 }
+// Forecast simultaneous demand in 15-minute buckets using all citizens, not only visible cars.
+export const TRAFFIC_BUCKET=15;
+export function roadCapacity(state,k,N=24){
+ if(state.tiles?.[k]?.kind!=="road")return 3;
+ const x=k%N,y=Math.floor(k/N);
+ const exits=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N&&state.tiles[b*N+a]?.kind==="road").length;
+ return exits>=3?2:3;
+}
+function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
+export function forecastLoad(state,routines,N=24){
+ const load=new Map(),capacity=new Map();
+ for(const r of routines)for(const trip of r.trips){
+  const steps=trip.path.length-1;if(steps<1)continue;const dt=(trip.end-trip.start)/steps;
+  for(let i=0;i<steps;i++){
+   const k=trip.path[i+1],begin=trip.start+i*dt,end=begin+dt;
+   if(!capacity.has(k))capacity.set(k,roadCapacity(state,k,N));
+   for(let bin=Math.floor(begin/TRAFFIC_BUCKET);bin<Math.ceil(end/TRAFFIC_BUCKET);bin++){
+    const overlap=Math.max(0,Math.min(end,(bin+1)*TRAFFIC_BUCKET)-Math.max(begin,bin*TRAFFIC_BUCKET));
+    const key=k+":"+bin;load.set(key,(load.get(key)||0)+overlap/TRAFFIC_BUCKET);
+   }
+  }
+ }
+ return {load,capacity};
+}
+function retimeTrip(trip,start,forecast){
+ const steps=trip.path.length-1,free=trip.end-trip.start;
+ if(steps<1)return {...trip,start,end:start+free,segmentEnds:[],delay:0};
+ const dt=free/steps,segmentEnds=[];let minute=start;
+ for(let i=0;i<steps;i++){
+  const k=trip.path[i+1],ratio=(forecast.load.get(bucketKey(k,minute))||0)/(forecast.capacity.get(k)||3);
+  const factor=1+Math.min(1.5,Math.max(0,ratio-1)*.65);
+  minute+=dt*factor;segmentEnds.push(minute);
+ }
+ return {...trip,start,end:minute,segmentEnds,delay:Math.max(0,minute-start-free)};
+}
+function congestedRoutine(trips,forecast){
+ const result=[];let last=0;
+ for(let i=0;i<trips.length;i++){
+  const trip=trips[i];
+  const dwell=trip.purpose==="home"&&trips[i-1]?.purpose==="shopping"?45:0;
+  const start=Math.max(trip.start,last+dwell);
+  const revised=retimeTrip(trip,start,forecast);
+  if(trip.purpose==="shopping"){
+   const next=trips[i+1];
+   if(next&&retimeTrip(next,revised.end+45,forecast).end>1440)break;
+  }
+  result.push(revised);last=revised.end;
+ }
+ return result;
+}
 export function commuterPool(state,limit=MAX_VISIBLE_CARS){
- const routines=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c)}));
- return {total:routines.filter(r=>r.trips.some(t=>t.path.length>1)).length,routines,limit:Math.max(0,Math.floor(limit))};
+ const baseline=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c)}));
+ const forecast=forecastLoad(state,baseline);
+ const routines=baseline.map(r=>({citizen:r.citizen,trips:congestedRoutine(r.trips,forecast)}));
+ let workDelay=0,workMinutes=0,plannedWorkMinutes=0,workers=0;
+ for(let i=0;i<routines.length;i++){
+  const free=baseline[i].trips,actual=routines[i].trips;
+  if(free[0]?.purpose!=="work")continue;
+  workers++;const planned=Math.max(0,free[1].start-free[0].end),effective=Math.max(0,actual[1].start-actual[0].end);
+  plannedWorkMinutes+=planned;workMinutes+=Math.min(planned,effective);workDelay+=actual[0].delay;
+ }
+ return {total:routines.filter(r=>r.trips.some(t=>t.path.length>1)).length,routines,forecast,workDelay:workers?workDelay/workers:0,productivity:plannedWorkMinutes?workMinutes/plannedWorkMinutes:1,limit:Math.max(0,Math.floor(limit))};
+}
+export function trafficStatus(pool,minute){
+ const cells=new Map();
+ for(const r of pool.routines){const car=carPosition(r.citizen,minute,24,r.trips);if(car)cells.set(car.cell,(cells.get(car.cell)||0)+1);}
+ let congested=0,peak=0;
+ for(const [k,count] of cells){const ratio=count/(pool.forecast.capacity.get(k)||3);peak=Math.max(peak,ratio);if(ratio>1)congested++;}
+ return {cells,congested,peak,averageDelay:pool.workDelay,productivity:pool.productivity};
 }
 export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const status=routineAt(c,minute,trips),trip=status.trip;
  if(!trip||trip.path.length<2)return null;
- const path=trip.path,steps=path.length-1,t=status.progress*steps,i=Math.min(steps-1,Math.floor(t)),alpha=t-i;
+ const path=trip.path,steps=path.length-1;let i,alpha;
+ if(trip.segmentEnds?.length){i=trip.segmentEnds.findIndex(end=>minute<end);if(i<0)i=steps-1;const start=i?trip.segmentEnds[i-1]:trip.start;alpha=Math.max(0,Math.min(1,(minute-start)/(trip.segmentEnds[i]-start)));}
+ else{const t=status.progress*steps;i=Math.min(steps-1,Math.floor(t));alpha=t-i;}
  const a=path[i],b=path[i+1],ax=a%N+.5,ay=Math.floor(a/N)+.5,bx=b%N+.5,by=Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
  if(Math.abs(dx)+Math.abs(dy)!==1)return null;
  return {id:c.id,from:a,to:b,alpha,x:ax+dx*alpha-dy*.15,y:ay+dy*alpha+dx*.15,dx,dy,cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};

@@ -1,3 +1,4 @@
+import {commuterPool} from './traffic.mjs?v=0.4.3';
 import {generateTerrain} from './terrain.mjs';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
@@ -165,7 +166,8 @@ function growCity(s){
  return syncCitizens(s);
 }
 function tick(s,grow=true){
- const workforce=grow?growCity(s):citizenSummary(s),a=stats(s),labor=Math.min(1,workforce.employed/Math.max(1,a.jobs));
+ const workforce=grow?growCity(s):citizenSummary(s),a=stats(s),traffic=commuterPool(s,0),labor=Math.min(1,workforce.employed/Math.max(1,a.jobs))*traffic.productivity;
+ s.lastTraffic={averageDelay:traffic.workDelay,productivity:traffic.productivity};
  s.stone+=Math.floor(a.mines*8*labor*a.service);
  const input=Math.min(s.stone,Math.floor(a.factories*6*labor*a.service));s.stone-=input;s.materials+=input*2;
  const sale=Math.min(s.materials,Math.floor(a.shops*4*labor*a.service));s.materials-=sale;

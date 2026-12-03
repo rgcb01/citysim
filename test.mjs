@@ -105,7 +105,7 @@ assert.equal(migrate(JSON.parse(JSON.stringify(commute))).citizens.length,commut
 assert(inspectTile(commute,12,13).rows.some(([k])=>k==="Residents"));
 console.log("Persistent citizens, capacity, road routing, disconnection and migration passed");
 
-import {commuterPool,carPosition,trafficFrame,MAX_VISIBLE_CARS,dailyRoutine,routineAt,routineSummary,clockLabel} from './traffic.mjs';
+import {commuterPool,carPosition,trafficFrame,MAX_VISIBLE_CARS,dailyRoutine,routineAt,routineSummary,clockLabel,trafficStatus,roadCapacity} from './traffic.mjs';
 const travelCitizen={id:3,home:id(12,13),job:id(16,13),route:[12,13,14,15,16].map(x=>id(x,12)),shop:id(15,13),shoppingRoute:[12,13,14,15].map(x=>id(x,12))};
 const trips=dailyRoutine(travelCitizen);
 assert.equal(trips.length,4);assert(trips.every((t,i)=>i===0||t.start>=trips[i-1].end));
@@ -129,3 +129,16 @@ assert.equal(migrate(JSON.parse(JSON.stringify(timeCity))).minute,120);
 const shoppers=commute.citizens.filter(c=>c.shop!==null);
 assert(shoppers.length>0);assert(shoppers.every(c=>c.shoppingRoute.every(k=>commute.tiles[k].kind==="road")));
 console.log("Daily routines, work and shopping routes, vehicle timing, clock rollover and save passed");
+
+const busy=commuterPool({citizens:Array.from({length:80},(_,i)=>({...travelCitizen,id:3+i*3}))});
+const free=commuterPool({citizens:[travelCitizen]});
+assert.equal(free.workDelay,0);assert.equal(free.productivity,1);
+assert(busy.workDelay>0);assert(busy.productivity<1&&busy.productivity>=0);
+assert(busy.routines.every(r=>r.trips.every((t,i)=>i===0||t.start>=r.trips[i-1].end)));
+assert(busy.routines.some(r=>r.trips[0].segmentEnds.length===4&&r.trips[0].delay>0));
+let peak=0;for(let m=390;m<650;m+=5)peak=Math.max(peak,trafficStatus(busy,m).congested);assert(peak>0);
+assert.equal(trafficStatus(busy,0).congested,0);
+const intersection=fresh();for(const [x,y] of [[11,12],[13,12],[12,11]])assert.equal(place(intersection,x,y,"road"),null);
+assert.equal(roadCapacity(intersection,id(12,12)),2);assert.equal(roadCapacity(intersection,id(11,12)),3);
+const baselineCity=fresh();baselineCity.citizens=[travelCitizen];tick(baselineCity,false);assert.equal(baselineCity.lastTraffic.productivity,1);
+console.log("Congestion forecast, segment delays, road capacity and work efficiency passed");
