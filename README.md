@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.5.2, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.5.3, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -21,3 +21,5 @@ M4.1: select a recycling center with Inspect and use Expand facility to choose a
 M4.2: power stations now offer turbine halls (+60 power, +3 jobs, $260) and solar arrays (+25 power, +1 job, $160). The same ownership and placement rules apply. Facility inspector totals include attached modules. Solar output is nominal constant capacity for now; fuel, daylight variation and operating costs are deferred to later milestones. Run #13 validated M4.1 in Chromium and deployed v0.5.0.
 
 M4.3: water towers accept pumping stations (+45 water, +2 jobs, $180), storage reservoirs (+25 water, +1 job, $140), and treatment units (+70 water, +3 jobs, $290). They have distinct isometric models and contribute only when their owner is road-connected. Water is still a pooled nominal capacity; storage buffers, water quality, extraction and pipe distribution are future service simulation, not implemented by these modules. Run #14 validated and deployed M4.2.
+
+Stability fix v0.5.3: construction and zoning use projected ground tiles, not overlapping building roofs. Inspect and bulldoze retain visible geometry picking. Module placement prioritizes valid highlighted ground tiles. The Chromium regression covers building a water tower behind recycling and adding its pump. M4.4 remains gated on successful deployment.

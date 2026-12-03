@@ -53,6 +53,7 @@ try{
   assert.match(await page.locator('#inspect-rows').innerText(),/Incinerator/);
   await page.locator('#close-inspector').click();
   await page.locator('[data-tool=water]').click();await page.mouse.click(cx-24,cy);
+  assert.match(await page.locator('#notice').textContent(),/Water placed/);
   await inspect.click();assert.equal(await title.textContent(),'Water tower');
   assert.equal(await page.locator('#module-panel').isVisible(),true);
   assert.match(await page.locator('[data-module=pump]').innerText(),/\+45 water capacity/);
@@ -60,6 +61,7 @@ try{
   assert.equal(await title.textContent(),'Water tower');
   assert.match(await page.locator('#inspect-rows').innerText(),/Pumping station/);
   assert.match(await page.locator('#inspect-rows').innerText(),/145/);
+  assert.match(await page.locator('#notice').textContent(),/Pumping station added/);
   await page.locator('#save').click();const moduleSave=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
   assert.equal(moduleSave.tiles[13*24+13].owner,13*24+12);
   assert.equal(moduleSave.tiles[11*24+13].kind,'turbine');assert.equal(moduleSave.tiles[11*24+13].owner,11*24+12);

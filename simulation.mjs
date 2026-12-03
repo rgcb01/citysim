@@ -1,4 +1,4 @@
-import {commuterPool} from './traffic.mjs?v=0.5.2';
+import {commuterPool} from './traffic.mjs?v=0.5.3';
 import {generateTerrain} from './terrain.mjs';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;

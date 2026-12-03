@@ -1,6 +1,6 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan} from './simulation.mjs?v=0.5.2';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.5.2';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.5.2';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan} from './simulation.mjs?v=0.5.3';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.5.3';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.5.3';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -12,9 +12,21 @@ const labels={road:'Road',residential:'Residential',commercial:'Commercial',indu
 const zoneColors={residential:'#86bb82',commercial:'#83a9d4',industrial:'#d9b66f'};
 function origin(){return {x:w/2+pan.x,y:h*.45-N*12*zoom+pan.y};}
 function project(x,y,z=0){const o=origin();return [o.x+(x-y)*24*zoom,o.y+((x+y)*12-z)*zoom];}
-let pickCell=null,pickFaces=[];
-function unproject(px,py){for(let i=pickFaces.length-1;i>=0;i--){const {points,cell}=pickFaces[i];let pos=false,neg=false,area=0;for(let j=0;j<points.length;j++){const a=points[j],b=points[(j+1)%points.length],cross=(b[0]-a[0])*(py-a[1])-(b[1]-a[1])*(px-a[0]);area+=a[0]*b[1]-b[0]*a[1];if(cross>.001)pos=true;if(cross<-.001)neg=true;}if(Math.abs(area)>.01&&!(pos&&neg))return cell;}return {x:-1,y:-1};}
-function pointerCell(e){const r=canvas.getBoundingClientRect();return unproject(e.clientX-r.left,e.clientY-r.top);}
+let pickCell=null,pickFaces=[],groundFaces=[];
+function unproject(px,py,faces=pickFaces){for(let i=faces.length-1;i>=0;i--){const {points,cell}=faces[i];let pos=false,neg=false,area=0;for(let j=0;j<points.length;j++){const a=points[j],b=points[(j+1)%points.length],cross=(b[0]-a[0])*(py-a[1])-(b[1]-a[1])*(px-a[0]);area+=a[0]*b[1]-b[0]*a[1];if(cross>.001)pos=true;if(cross<-.001)neg=true;}if(Math.abs(area)>.01&&!(pos&&neg))return cell;}return {x:-1,y:-1};}
+function pointerCell(e){
+ const r=canvas.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+ // Construction targets the ground grid, inspection and demolition target visible geometry.
+ // Expansion highlights are drawn above roofs, so their ground cells must take precedence.
+ if(moduleBuild){
+  const option=moduleOptions(state,moduleBuild.parent).find(o=>o.kind===moduleBuild.kind);
+  const allowed=new Set(option?.cells||[]);
+  const hit=unproject(px,py,groundFaces.filter(f=>allowed.has(id(f.cell.x,f.cell.y))));
+  if(hit.x>=0)return hit;
+  return unproject(px,py,groundFaces);
+ }
+ return unproject(px,py,tool==='inspect'||tool==='bulldoze'?pickFaces:groundFaces);
+}
 const heightAt=(x,y)=>x>=0&&y>=0&&x<N&&y<N?(state.tiles[id(x,y)].elevation||0)*9:0;
 function localProject(x,y,z=0){return project(x,y,z+(pickCell?heightAt(pickCell.x,pickCell.y):0));}
 function polygon(points,fill,stroke){if(pickCell)pickFaces.push({points,cell:pickCell});ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.7;ctx.stroke();}}
@@ -38,14 +50,14 @@ function drawCar(car){
 }
 function render(){
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#d8e2d2';ctx.fillRect(0,0,w,h);
- pickFaces=[];const roads=roadCache,cityStats=cityStatsCache;frameCars=trafficFrame(trafficPool,state.minute,N);const carsByCell=new Map();for(const car of frameCars){if(!carsByCell.has(car.cell))carsByCell.set(car.cell,[]);carsByCell.get(car.cell).push(car);}
+ pickFaces=[];groundFaces=[];const roads=roadCache,cityStats=cityStatsCache;frameCars=trafficFrame(trafficPool,state.minute,N);const carsByCell=new Map();for(const car of frameCars){if(!carsByCell.has(car.cell))carsByCell.set(car.cell,[]);carsByCell.get(car.cell).push(car);}
  for(let sum=0;sum<2*N-1;sum++)for(let x=0;x<N;x++){
   const y=sum-x;if(y<0||y>=N)continue;const k=id(x,y),t=state.tiles[k],z=heightAt(x,y);pickCell={x,y};
   const east=heightAt(x+1,y),south=heightAt(x,y+1);
   if(z>east)polygon([project(x+1,y,z),project(x+1,y+1,z),project(x+1,y+1,east),project(x+1,y,east)],'#889980');
   if(z>south)polygon([project(x,y+1,z),project(x+1,y+1,z),project(x+1,y+1,south),project(x,y+1,south)],'#9dad91');
   const land=t.terrain==='water'?'#9bbdc3':t.terrain==='sand'?'#d5cba9':t.terrain==='ore'?'#b8b19a':t.terrain==='forest'?'#a1bb93':(x+y)%2?'#b6c8a7':'#bdcfad';
-  tile(x,y,land,'#aabd9e');
+  tile(x,y,land,'#aabd9e');groundFaces.push(pickFaces[pickFaces.length-1]);
   if(t.kind==='road'){
    tile(x,y,overlayCells.get(k)?.level.color||'#747f7d','#a6aaa2');
    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<N&&ny<N&&state.tiles[id(nx,ny)].kind==='road')line(localProject(x+.5,y+.5),localProject(x+.5+dx*.5,y+.5+dy*.5),'#dce0d4',1.2*zoom);}
