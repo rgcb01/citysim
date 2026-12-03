@@ -107,3 +107,5 @@ Raised-road junctions: start by clicking the visible deck, and finish a ramp by 
 
 ### Two road tools (0.12.5)
 Only Street and Highway are exposed. Streets support all building densities; highways have faster travel, greater capacity and no direct building frontage. Existing local roads, main streets and avenues remain compatible with saved cities. Draw a connection to a highway endpoint or segment to create a reciprocal access edge; entry and exit are inferred from travel direction, with no separate ramp tool. Nearby highway parcels do not connect automatically. Use the same elevation controls to create graded approaches. At-grade access is allowed; lane-level merge geometry, one-way lanes and time-optimal routing are not yet modeled.
+
+Automatic access geometry: a street/highway connection derives a short quadratic curve tangent to an adjacent mainline segment. The renderer and car motion share the curve; no extra tool, save field, or road type is required. This is a visual/vehicle-path improvement, not a dedicated acceleration lane simulation.

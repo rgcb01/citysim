@@ -1,5 +1,5 @@
 import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells} from './simulation.mjs?v=0.12.5';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,roadTransition} from './traffic.mjs?v=0.12.5';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,roadTransition,accessCurve,curvePoint} from './traffic.mjs?v=0.12.5';
 import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.5';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
@@ -95,17 +95,26 @@ function drawFacilitySelection(){
 function drawRoad(x,y,k,road,overlayColor){
  const t=state.tiles[k],className=roadClass(t),width={road:9,street:13,avenue:19,citystreet:9,highway:19}[className]*zoom;
  const anchor=roadPoint(state,k,N),center=project(anchor.x,anchor.y,roadDeck(t)*9+1),neighbors=roadNeighbors(state,k,N),fine=validRoadAnchor(t.roadAnchor)||neighbors.some(j=>validRoadAnchor(state.tiles[j].roadAnchor));
- const ends=neighbors.map(j=>{
-  const nx=j%N,ny=Math.floor(j/N);
-  const other=roadPoint(state,j,N);return project((anchor.x+other.x)/2,(anchor.y+other.y)/2,(roadDeck(t)+roadDeck(state.tiles[j]))*4.5+1);
+ const curves=neighbors.map(j=>accessCurve(state,k,j,N));
+ const ends=neighbors.map((j,i)=>{
+  const other=roadPoint(state,j,N),mid=curvePoint(anchor,other,curves[i],.5);
+  return project(mid.x,mid.y,(roadDeck(t)+roadDeck(state.tiles[j]))*4.5+1);
+ });
+ const controls=neighbors.map((j,i)=>{
+  const c=curves[i];if(!c)return null;
+  return project((anchor.x+c.x)/2,(anchor.y+c.y)/2,(roadDeck(t)*.75+roadDeck(state.tiles[j])*.25)*9+1);
  });
  // Round the actual junction centerlines instead of filling square parcels.
  // The road ribbon width is independent of the land parcel.
  const path=(shift=0)=>{
   ctx.beginPath();
-  if(ends.length===2&&!fine){
+  if(ends.length===2&&!fine&&!curves.some(Boolean)){
    ctx.moveTo(ends[0][0],ends[0][1]+shift);ctx.quadraticCurveTo(center[0],center[1]+shift,ends[1][0],ends[1][1]+shift);
-  }else for(const end of ends){ctx.moveTo(center[0],center[1]+shift);ctx.lineTo(end[0],end[1]+shift);}
+  }else for(const [i,end] of ends.entries()){
+   ctx.moveTo(center[0],center[1]+shift);
+   if(controls[i])ctx.quadraticCurveTo(controls[i][0],controls[i][1]+shift,end[0],end[1]+shift);
+   else ctx.lineTo(end[0],end[1]+shift);
+  }
  };
  const color=overlayColor||road.color;
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
@@ -117,7 +126,7 @@ function drawRoad(x,y,k,road,overlayColor){
   if(!overlayColor){path();ctx.strokeStyle=className==='street'?'#e9d9a4':'#dce0d4';ctx.lineWidth=Math.max(.7,zoom);ctx.setLineDash(className==='avenue'||className==='highway'?[]:[3*zoom,3*zoom]);ctx.stroke();ctx.setLineDash([]);}
  }
  if(!overlayColor)for(let i=0;i<neighbors.length;i++)if(roadTransition(t,state.tiles[neighbors[i]])!=="through"){
-  const end=ends[i];ctx.beginPath();ctx.moveTo(center[0],center[1]);ctx.lineTo(end[0],end[1]);ctx.strokeStyle='#ebc879';ctx.lineWidth=Math.max(1,1.6*zoom);ctx.setLineDash([3*zoom,2*zoom]);ctx.stroke();ctx.setLineDash([]);
+  const end=ends[i];ctx.beginPath();ctx.moveTo(center[0],center[1]);if(controls[i])ctx.quadraticCurveTo(...controls[i],...end);else ctx.lineTo(...end);ctx.strokeStyle='#ebc879';ctx.lineWidth=Math.max(1,1.6*zoom);ctx.setLineDash([3*zoom,2*zoom]);ctx.stroke();ctx.setLineDash([]);
  }
  ctx.restore();
 }

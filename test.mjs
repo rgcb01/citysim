@@ -1541,3 +1541,20 @@ import {roadTransition,isHighway,roadEdgeMinutes} from './traffic.mjs';
  assert.ok(gradeNeighbors(s,a,24).includes(b));assert.equal(roadTransition(s.tiles[a],s.tiles[b]),'exit');
 }
 console.log('Two-tool highway access, explicit connections, frontage and elevated ramps passed');
+
+import {accessCurve,curvePoint} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('curved-highway-access');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:14,y:12},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:14,y:12},{x:20,y:12},'highway').error,null);
+ assert.equal(e.buildArea(s,{x:17,y:9},{x:17,y:12},'citystreet').error,null);
+ const a=e.id(17,11),b=e.id(17,12),c=accessCurve(s,a,b);
+ assert.ok(c);assert.deepEqual(c,accessCurve(s,b,a));
+ const p=roadPoint(s,a),q=roadPoint(s,b),mid=curvePoint(p,q,c,.5),reverse=curvePoint(q,p,c,.5);
+ assert.equal(mid.x,reverse.x);assert.equal(mid.y,reverse.y);assert.notEqual(mid.x,p.x);
+ const finish=curvePoint(p,q,c,1);assert.equal(finish.dy,0);
+ const citizen={id:1,home:a,job:b,route:[a,b]},trips=dailyRoutine(citizen,s);
+ assert.deepEqual(trips[0].curves,[c]);assert.deepEqual(trips[1].curves,[c]);
+ const car=carPosition(citizen,(trips[0].start+trips[0].end)/2,24,trips);assert.ok(car&&Number.isFinite(car.x)&&Number.isFinite(car.dx));
+}
+console.log('Automatic access curve symmetry, tangent and vehicle motion passed');

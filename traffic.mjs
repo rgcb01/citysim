@@ -52,12 +52,30 @@ export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length|
  const a=state?.tiles?.[k]?.roadAnchor;
  return {x:k%N+(validRoadAnchor(a)?(a[0]+.5)/4:.5),y:Math.floor(k/N)+(validRoadAnchor(a)?(a[1]+.5)/4:.5)};
 }
+// Derive a shared access curve tangent to the adjacent highway segment.
+export function accessCurve(state,a,b,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
+ if(!state||roadTransition(state.tiles[a],state.tiles[b])==="through")return null;
+ const highway=isHighway(state.tiles[a])?a:b,street=highway===a?b:a;
+ const h=roadPoint(state,highway,N),s=roadPoint(state,street,N),vx=s.x-h.x,vy=s.y-h.y,len=Math.hypot(vx,vy);
+ const candidates=roadNeighbors(state,highway,N).filter(j=>isHighway(state.tiles[j])).map(j=>{
+  const p=roadPoint(state,j,N),dx=p.x-h.x,dy=p.y-h.y,d=Math.hypot(dx,dy);
+  return {j,x:dx/d,y:dy/d,score:(vx*dx+vy*dy)/d,d};
+ }).filter(v=>v.d>0).sort((u,v)=>v.score-u.score||u.j-v.j);
+ const dir=candidates[0];if(!dir||len<.001)return null;
+ const d=Math.min(.32,len*.38,dir.d*.4);
+ return {x:h.x+dir.x*d,y:h.y+dir.y*d};
+}
+export function curvePoint(a,b,c,t){
+ if(!c)return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,dx:b.x-a.x,dy:b.y-a.y};
+ const q=1-t;
+ return {x:q*q*a.x+2*q*t*c.x+t*t*b.x,y:q*q*a.y+2*q*t*c.y+t*t*b.y,dx:2*(q*(c.x-a.x)+t*(b.x-c.x)),dy:2*(q*(c.y-a.y)+t*(b.y-c.y))};
+}
 const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k,i)=>n+roadEdgeMinutes(state,path[i],k),0)));
 function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;}
 export function dailyRoutine(c,state=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
  const trips=[];
- const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state);trips.push({purpose,path:route,start:departure,end:departure+duration,...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
+ const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state),curves=route.slice(1).map((k,i)=>accessCurve(state,route[i],k));trips.push({purpose,path:route,start:departure,end:departure+duration,...(curves.some(Boolean)?{curves}:{}),...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
  if(work){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true);}
  if(shop){const depart=work?1170+offset(c.id,7,35):600+offset(c.id,7,120);const arrive=add('shopping',c.shoppingRoute,depart);add('home',c.shoppingRoute,arrive+45,true);}
  return trips.sort((a,b)=>a.start-b.start);
@@ -152,8 +170,9 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const a=path[i],b=path[i+1];
  const distance=Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)));if(distance!==1&&!(distance===2&&trip.points))return null;
  const ax=trip.points?.[i]?.x??a%N+.5,ay=trip.points?.[i]?.y??Math.floor(a/N)+.5,bx=trip.points?.[i+1]?.x??b%N+.5,by=trip.points?.[i+1]?.y??Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
- const length=Math.hypot(dx,dy),ux=dx/length,uy=dy/length;
- return {id:c.id,from:a,to:b,alpha,x:ax+dx*alpha-uy*.15,y:ay+dy*alpha+ux*.15,dx:ux,dy:uy,cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
+ const p=curvePoint({x:ax,y:ay},{x:bx,y:by},trip.curves?.[i],alpha);
+ const length=Math.hypot(p.dx,p.dy)||1,ux=p.dx/length,uy=p.dy/length;
+ return {id:c.id,from:a,to:b,alpha,x:p.x-uy*.15,y:p.y+ux*.15,dx:ux,dy:uy,cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }
 export function trafficFrame(pool,minute,N=pool.size||24){
  const cars=[];for(const r of pool.routines){const p=carPosition(r.citizen,minute,N,r.trips);if(p)cars.push(p);}
