@@ -81,6 +81,20 @@ export function pollutionOverlay(state,report,type){
  return cells;
 }
 function pollutionLayer(type,name){return {name,legend:pollutionLevels,modes:[],sample({state,pollution}){return pollutionOverlay(state,pollution,type);}};}
+export function emergencyOverlay(state,report,type){
+ const cells=new Map(),service=report?.[type];if(!service)return cells;
+ for(const [k,c] of service.coverage){
+  const row=report.cells.get(k)?.[type],t=state.tiles[k];
+  let key;
+  if(service.sources.has(k))key='source';
+  else if(row?.need)key=row.distance===null?'range':row.covered===row.need?'full':row.covered?'partial':'none';
+  else if(t.kind==='road'||(!t.kind&&t.zone))key=c.distance===null?'range':c.remaining?'available':'none';
+  else continue;
+  cells.set(k,{level:utilityLevel[key]});
+ }
+ return cells;
+}
+function emergencyLayer(type,name){return {name,legend:utilityLevels,modes:[],sample({state,emergency}){return emergencyOverlay(state,emergency,type);}};}
 export const overlayRegistry={
  traffic:{name:'Traffic',legend:trafficLevels,modes:[{key:'live',label:'Live'},{key:'forecast',label:'Forecast'}],sample({state,traffic,pool,minute,mode}){
   const cells=new Map();
@@ -88,6 +102,7 @@ export const overlayRegistry={
   return cells;
  }},
  power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water'),waste:{name:'Waste',legend:wasteLevels,modes:[],sample({state,waste}){return wasteOverlay(state,waste);}},
- air:pollutionLayer('air','Air pollution'),soil:pollutionLayer('soil','Soil pollution')
+ air:pollutionLayer('air','Air pollution'),soil:pollutionLayer('soil','Soil pollution'),
+ fire:emergencyLayer('fire','Fire protection'),health:emergencyLayer('health','Healthcare'),security:emergencyLayer('security','Police')
 };
 export function sampleOverlay(key,context){return overlayRegistry[key]?.sample(context)||new Map();}

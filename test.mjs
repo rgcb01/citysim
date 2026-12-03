@@ -427,3 +427,35 @@ environmentCity.tiles[homeTile].garbage=20;assert(pollutionReport(environmentCit
 assert.equal(pollutionOverlay(environmentCity,pollutionReport(environmentCity),"air").size,576);
 assert(inspectTile(environmentCity,13,13).rows.some(([k])=>k==="Soil pollution"));
 console.log("Pollution spread, greenery, persistent soil, recovery, garbage emissions and overlays passed");
+
+import {emergencyNetwork,emergencyRanges} from './simulation.mjs';
+import {emergencyOverlay} from './overlays.mjs';
+const safetyCity=fresh("safety");for(const t of safetyCity.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(safetyCity,{x:12,y:12},{x:23,y:12},"road").error,null);
+for(const [x,y,k] of [[12,11,"firestation"],[13,11,"clinic"],[14,11,"police"],[12,13,"home"],[13,13,"factory"],[23,13,"factory"]])assert.equal(place(safetyCity,x,y,k),null);
+safetyCity.pop=8;syncCitizens(safetyCity);
+const safetyHome=id(12,13),fireRoot=id(12,11);
+let safety=emergencyNetwork(safetyCity);
+assert.equal(safety.fire.capacity,24);
+assert.equal(safety.cells.get(id(13,13)).fire.covered,4);
+assert.equal(safety.cells.get(id(23,13)).fire.covered,0);
+assert.equal(safety.cells.get(safetyHome).health.need,2);
+assert.equal(safety.cells.get(safetyHome).health.covered,2);
+assert.equal(safety.cells.get(safetyHome).security.covered,2);
+assert.equal(place(safetyCity,11,11,"firebay",fireRoot),null);
+assert.equal(emergencyNetwork(safetyCity).fire.capacity,40);
+assert.equal(moduleOptions(safetyCity,fireRoot)[0].fire,16);
+assert.equal(place(safetyCity,13,10,"ward",id(13,11)),null);
+assert.equal(place(safetyCity,14,10,"patrol",id(14,11)),null);
+safety=emergencyNetwork(safetyCity);assert.equal(safety.health.capacity,36);assert.equal(safety.security.capacity,40);
+assert.equal(emergencyOverlay(safetyCity,safety,"fire").get(fireRoot).level.key,"source");
+assert.equal(emergencyOverlay(safetyCity,safety,"fire").get(id(23,13)).level.key,"range");
+assert.equal(emergencyRanges.health,8);
+assert(inspectTile(safetyCity,12,11).rows.some(([k,v])=>k==="Complex fire capacity"&&v==="40"));
+assert.equal(moduleOwner(migrate(JSON.parse(JSON.stringify(safetyCity))),id(11,11)),fireRoot);
+assert.equal(place(safetyCity,23,11,"firestation"),null);
+assert.equal(emergencyNetwork(safetyCity).cells.get(id(23,13)).fire.covered,4);
+assert.equal(place(safetyCity,20,12,"bulldoze"),null);
+assert.equal(emergencyNetwork(safetyCity).cells.get(id(23,13)).fire.covered,0);
+for(const type of ["fire","health","security"]){const service=emergencyNetwork(safetyCity)[type];assert(service.covered<=service.capacity);}
+console.log("Emergency facilities, modular capacity, coverage, environmental demand, save and overlays passed");

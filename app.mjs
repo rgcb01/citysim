@@ -1,14 +1,14 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand} from './simulation.mjs?v=0.6.3';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.6.3';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.6.3';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand} from './simulation.mjs?v=0.6.4';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.6.4';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.6.4';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
 let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 let overlay='none',overlayMode='live',overlayCells=new Map(),trafficCache=null;
 let lastClockPaint=0,trafficPool=commuterPool(state),lastFrame=null,lastPaint=0,cityStatsCache=stats(state),roadCache=reachable(state),frameCars=[],facilityView=facilityLayout(state),operationsCache=null;
-const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79'};
-const labels={road:'Road',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',power:'Power',water:'Water',recycle:'Recycle',park:'Park',bulldoze:'Remove',inspect:'Inspect'};
+const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79',firestation:'#b77d70',firebay:'#c7a391',clinic:'#d0ded4',ward:'#c4d5cd',police:'#91a6b8',patrol:'#a5b7c1'};
+const labels={road:'Road',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',power:'Power',water:'Water',recycle:'Recycle',park:'Park',firestation:'Fire',clinic:'Clinic',police:'Police',bulldoze:'Remove',inspect:'Inspect'};
 const zoneColors={residential:'#86bb82',commercial:'#83a9d4',industrial:'#d9b66f'};
 function origin(){return {x:w/2+pan.x,y:h*.45-N*12*zoom+pan.y};}
 function project(x,y,z=0){const o=origin();return [o.x+(x-y)*24*zoom,o.y+((x+y)*12-z)*zoom];}
@@ -37,7 +37,8 @@ const facilityPalettes={
  factory:{pad:'#b0b2a4',edge:'#7a8377',link:'#d2ccaf'},
  power:{pad:'#c6bd9f',edge:'#908468',link:'#d9bc73'},
  water:{pad:'#a9c1bd',edge:'#718f92',link:'#83b1c2'},
- recycle:{pad:'#afc3aa',edge:'#728d73',link:'#d2d5b5'}
+ recycle:{pad:'#afc3aa',edge:'#728d73',link:'#d2d5b5'},
+ firestation:{pad:'#c8b5aa',edge:'#9b796f',link:'#e5c4ad'},clinic:{pad:'#c0cec4',edge:'#8a9f91',link:'#e0e9dd'},police:{pad:'#b6c5cc',edge:'#7b929f',link:'#d5e0e2'}
 };
 function sidePoints(x,y,dx,dy,z,inset=0){
  const a=project(x+.5+dx*(.5-inset)-dy*(.5-inset),y+.5+dy*(.5-inset)+dx*(.5-inset),z);
@@ -108,6 +109,17 @@ function render(){
     block(x+.17,y+.20,.66,.64,17,colors[v]);
     polygon([localProject(x+.12,y+.16,17),localProject(x+.88,y+.16,17),localProject(x+.88,y+.5,25),localProject(x+.12,y+.5,25)],'#a87c65');
     polygon([localProject(x+.12,y+.5,25),localProject(x+.88,y+.5,25),localProject(x+.88,y+.86,17),localProject(x+.12,y+.86,17)],'#bb9073');
+   }else if(['firestation','firebay','clinic','ward','police','patrol'].includes(v)){
+    const main=['firestation','clinic','police'].includes(v),height=main?19:13;
+    block(x+.10,y+.12,.8,.76,height,colors[v]);
+    if(v==='clinic'||v==='ward'){
+     line(localProject(x+.30,y+.5,height+1),localProject(x+.70,y+.5,height+1),'#b45f57',2.8*zoom);
+     line(localProject(x+.5,y+.30,height+1),localProject(x+.5,y+.70,height+1),'#b45f57',2.8*zoom);
+    }else{
+     const accent=v==='firestation'||v==='firebay'?'#a95248':'#527c9a';
+     block(x+.19,y+.25,.22,.32,height+4,accent);
+     line(localProject(x+.47,y+.22,height+1),localProject(x+.47,y+.77,height+1),'#e4e5dc',1.6*zoom);
+    }
    }else if(v==='solar'){
     block(x+.09,y+.12,.82,.76,3,'#b8bba6');
     for(const dx of [.15,.55]){
@@ -172,20 +184,24 @@ function render(){
  if(tool==='inspect'&&selected){const [px,py]=project(selected.x+.5,selected.y+.5,heightAt(selected.x,selected.y)+(state.tiles[id(selected.x,selected.y)].kind&&state.tiles[id(selected.x,selected.y)].kind!=='road'?42:5));ctx.beginPath();ctx.moveTo(px-5,py-8);ctx.lineTo(px+5,py-8);ctx.lineTo(px,py);ctx.closePath();ctx.fillStyle='#e3a94d';ctx.fill();}
 }
 function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);w=r.width;h=r.height;canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);render();}
-function refresh(){const a=stats(state),people=citizenSummary(state);cityStatsCache=a;roadCache=reachable(state);facilityView=facilityLayout(state);trafficPool=commuterPool(state);operationsCache=operationReport(state,a,trafficPool.productivity,roadCache);updateClock();$('employment-summary').textContent=people.employed+' / '+people.workers+' workers employed · '+people.averageCommute+' tiles average commute';$('world-seed').textContent=state.seed;$('utility-summary').textContent='Power delivered '+a.utilities.power.supplied+'/'+a.powerNeed+' · Water delivered '+a.utilities.water.supplied+'/'+a.waterNeed+' · Waste collection '+a.wasteReport.collected+'/'+a.wasteReport.need;$('environment-summary').textContent='Environment: '+a.pollution.polluted+' severe tiles · Wellbeing '+a.happiness+'%';$('budget-summary').textContent='Upkeep $'+a.upkeep+'/day'+(state.lastBudget?' · Last day '+(state.lastBudget.net>=0?'+$':'−$')+Math.abs(state.lastBudget.net):'');const d=demand(state,a),g=growthSummary(state,a);for(const [k,v] of Object.entries(d)){const bar=$('demand-'+k);bar.style.width=v+'%';bar.parentElement.setAttribute('aria-label',k+' demand '+v+'%');$('growth-'+k).textContent=g.zones[k].built+'/'+g.zones[k].total;}const notes=[];if(g.blocked.ready)notes.push(g.blocked.ready+' ready to develop');if(g.blocked.road)notes.push(g.blocked.road+' need road access');if(g.blocked.services)notes.push(g.blocked.services+' need more utilities');if(g.blocked.demand)notes.push(g.blocked.demand+' waiting for demand');if(g.blocked.population)notes.push(g.blocked.population+' waiting for residents');if(a.service<1&&a.buildings)notes.push('Utility shortage: check distance and supply capacity');if(a.pollution.polluted)notes.push(a.pollution.polluted+' heavily polluted tiles');if(a.wasteReport.backlog)notes.push(a.wasteReport.backlog+' garbage awaiting collection');if(state.stone>=a.stoneStorage)notes.push('Stone storage full');if(state.materials>=a.goodsStorage)notes.push('Goods storage full');$('growth-notes').textContent=(paused?'Simulation paused. ':'')+(notes.join(' · ')||'Paint zones along connected roads.');$('metrics').replaceChildren(...[['Funds','$'+Math.round(state.money).toLocaleString()],['People',state.pop],['Jobs',a.jobs],['Power',a.power+'/'+a.powerNeed],['Water',a.water+'/'+a.waterNeed],['Waste',a.wasteReport.backlog+' stored'],['Stone',state.stone+'/'+a.stoneStorage],['Goods',state.materials+'/'+a.goodsStorage],['Day',state.day]].map(([k,v])=>{const el=document.createElement('div');el.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=k;b.textContent=v;el.append(small,b);return el;}));updateInspector(a);render();}
+function refresh(){const a=stats(state),people=citizenSummary(state);cityStatsCache=a;roadCache=reachable(state);facilityView=facilityLayout(state);trafficPool=commuterPool(state);operationsCache=operationReport(state,a,trafficPool.productivity,roadCache);updateClock();$('employment-summary').textContent=people.employed+' / '+people.workers+' workers employed · '+people.averageCommute+' tiles average commute';$('world-seed').textContent=state.seed;$('utility-summary').textContent='Power delivered '+a.utilities.power.supplied+'/'+a.powerNeed+' · Water delivered '+a.utilities.water.supplied+'/'+a.waterNeed+' · Waste collection '+a.wasteReport.collected+'/'+a.wasteReport.need;$('environment-summary').textContent='Environment: '+a.pollution.polluted+' severe tiles · Wellbeing '+a.happiness+'%';$('safety-summary').textContent='Fire '+a.emergency.fire.covered+'/'+a.emergency.fire.need+' · Health '+a.emergency.health.covered+'/'+a.emergency.health.need+' · Police '+a.emergency.security.covered+'/'+a.emergency.security.need;$('budget-summary').textContent='Upkeep $'+a.upkeep+'/day'+(state.lastBudget?' · Last day '+(state.lastBudget.net>=0?'+$':'−$')+Math.abs(state.lastBudget.net):'');const d=demand(state,a),g=growthSummary(state,a);for(const [k,v] of Object.entries(d)){const bar=$('demand-'+k);bar.style.width=v+'%';bar.parentElement.setAttribute('aria-label',k+' demand '+v+'%');$('growth-'+k).textContent=g.zones[k].built+'/'+g.zones[k].total;}const notes=[];if(g.blocked.ready)notes.push(g.blocked.ready+' ready to develop');if(g.blocked.road)notes.push(g.blocked.road+' need road access');if(g.blocked.services)notes.push(g.blocked.services+' need more utilities');if(g.blocked.demand)notes.push(g.blocked.demand+' waiting for demand');if(g.blocked.population)notes.push(g.blocked.population+' waiting for residents');if(a.service<1&&a.buildings)notes.push('Utility shortage: check distance and supply capacity');if(a.pollution.polluted)notes.push(a.pollution.polluted+' heavily polluted tiles');if(a.wasteReport.backlog)notes.push(a.wasteReport.backlog+' garbage awaiting collection');if(state.stone>=a.stoneStorage)notes.push('Stone storage full');if(state.materials>=a.goodsStorage)notes.push('Goods storage full');$('growth-notes').textContent=(paused?'Simulation paused. ':'')+(notes.join(' · ')||'Paint zones along connected roads.');$('metrics').replaceChildren(...[['Funds','$'+Math.round(state.money).toLocaleString()],['People',state.pop],['Jobs',a.jobs],['Power',a.power+'/'+a.powerNeed],['Water',a.water+'/'+a.waterNeed],['Waste',a.wasteReport.backlog+' stored'],['Stone',state.stone+'/'+a.stoneStorage],['Goods',state.materials+'/'+a.goodsStorage],['Day',state.day]].map(([k,v])=>{const el=document.createElement('div');el.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=k;b.textContent=v;el.append(small,b);return el;}));updateInspector(a);render();}
 function updateClock(){
  const minute=state.minute??360,r=routineSummary(trafficPool,minute),traffic=trafficStatus(trafficPool,minute);trafficCache=traffic;updateOverlay();
  $('city-clock').textContent=clockLabel(minute);
  $('traffic-summary').textContent=r.roadTrips+' on the road · '+r.working+' working · '+r.shopping+' shopping';$('congestion-summary').textContent=traffic.congested+' congested tiles · '+Math.round(traffic.averageDelay)+' min avg. work delay · '+Math.round(traffic.productivity*100)+'% expected work efficiency';
 }
 function updateOverlay(){
- overlayCells=sampleOverlay(overlay,{state,traffic:trafficCache,pool:trafficPool,minute:state.minute??360,mode:overlayMode,utilities:cityStatsCache.utilities,waste:cityStatsCache.wasteReport,pollution:cityStatsCache.pollution,demandForLot:(zone,type)=>utilityDemand(zones[zone]?.building,type)});
+ overlayCells=sampleOverlay(overlay,{state,traffic:trafficCache,pool:trafficPool,minute:state.minute??360,mode:overlayMode,utilities:cityStatsCache.utilities,waste:cityStatsCache.wasteReport,pollution:cityStatsCache.pollution,emergency:cityStatsCache.emergency,demandForLot:(zone,type)=>utilityDemand(zones[zone]?.building,type)});
  const legend=$('overlay-legend'),layer=overlayRegistry[overlay];legend.hidden=!layer;
  if(!layer)return;
  $('overlay-title').textContent=layer.name.toUpperCase();
  if(overlay==='traffic'){
   $('overlay-caption').textContent=overlayMode==='forecast'?'Expected vehicles per 15-minute interval':'Vehicles currently on each road tile';
   $('overlay-count').textContent=[...overlayCells.values()].filter(c=>c.ratio>1).length+' / '+overlayCells.size+' roads above capacity';
+ }else if(['fire','health','security'].includes(overlay)){
+  const e=cityStatsCache.emergency[overlay];
+  $('overlay-caption').textContent='Estimated service coverage and available response capacity; not live incidents.';
+  $('overlay-count').textContent=e.covered+' / '+e.need+' demand covered · '+e.remaining+' spare';
  }else if(overlay==='air'||overlay==='soil'){
   const p=cityStatsCache.pollution;
   $('overlay-caption').textContent=overlay==='air'?'Current local emissions, reduced by distance and greenery.':'Persistent soil contamination; recovers gradually after emissions stop.';
@@ -235,7 +251,7 @@ function updateModulePanel(parent){
   b.type='button';b.dataset.module=o.kind;b.disabled=!o.cells.length;
   b.setAttribute('aria-pressed',String(moduleBuild?.kind===o.kind&&moduleBuild?.parent===parent));
   name.textContent=o.name+' · $'+o.cost;
-  details.textContent=[o.waste?'+'+o.waste+' waste capacity':'',o.power?'+'+o.power+' power capacity':'',o.water?'+'+o.water+' water capacity':'',o.processing?'+'+o.processing+' stone/day':'',o.stoneStorage?'+'+o.stoneStorage+' stone storage':'',o.goodsStorage?'+'+o.goodsStorage+' goods storage':'',o.dispatch?'+'+o.dispatch+' dispatch/day':'','+'+o.jobs+' jobs','$'+o.upkeep+'/day',o.powerUse+' power / '+o.waterUse+' water',o.cells.length+' available tiles'].filter(Boolean).join(' · ');
+  details.textContent=[o.waste?'+'+o.waste+' waste capacity':'',o.power?'+'+o.power+' power capacity':'',o.water?'+'+o.water+' water capacity':'',o.processing?'+'+o.processing+' stone/day':'',o.stoneStorage?'+'+o.stoneStorage+' stone storage':'',o.goodsStorage?'+'+o.goodsStorage+' goods storage':'',o.dispatch?'+'+o.dispatch+' dispatch/day':'',o.fire?'+'+o.fire+' fire capacity':'',o.health?'+'+o.health+' health capacity':'',o.security?'+'+o.security+' police capacity':'','+'+o.jobs+' jobs','$'+o.upkeep+'/day',o.powerUse+' power / '+o.waterUse+' water',o.cells.length+' available tiles'].filter(Boolean).join(' · ');
   b.append(name,details);b.onclick=()=>{moduleBuild={parent,kind:o.kind};say('Choose a highlighted expansion tile · Esc to cancel');updateModulePanel(parent);render();};return b;
  }));
  $('module-cancel').hidden=!moduleBuild;
