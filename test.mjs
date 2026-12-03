@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
-import {fresh,place,stats,tick} from './simulation.mjs';
+import {fresh,place,stats,tick,migrate} from './simulation.mjs';
 const s=fresh();
 for(const [x,y,k] of [[11,12,'home'],[13,12,'power'],[12,11,'water'],[12,13,'recycle'],[13,13,'incinerator']])assert.equal(place(s,x,y,k),null);
 assert.equal(stats(s).waste,60);
 assert.notEqual(place(s,12,13,'bulldoze'),null);
-assert.notEqual(place(s,2,2,'mine'),null);
+assert.notEqual(place(s,11,11,'mine'),null);
 for(let i=0;i<10;i++)tick(s);
 assert.equal(s.pop,12);
-assert.equal(place(s,3,3,'shop'),null);
+assert.equal(place(s,10,10,'shop'),null);
 assert.equal(stats(s).offline,1);
 console.log('Simulation smoke tests passed');
+import {generateTerrain} from './terrain.mjs';
+assert.deepEqual(generateTerrain('alpha'),generateTerrain('alpha'));
+assert.notDeepEqual(generateTerrain('alpha'),generateTerrain('beta'));
+for(let i=0;i<100;i++){const t=generateTerrain('seed-'+i);assert.equal(t.length,576);assert(t.some(x=>x.terrain==='ore'));assert(t.some(x=>x.terrain==='water'));assert.equal(t[12*24+12].terrain,'grass');assert.equal(t[12*24+12].elevation,0);assert(t.every(x=>Number.isInteger(x.elevation)&&x.elevation>=0&&x.elevation<=3));}
+const previous={...fresh(),version:1,tiles:fresh().tiles.map(({elevation,...t})=>t)};
+assert.equal(migrate(previous).version,2);assert.equal(migrate(previous).seed,'legacy');assert(migrate(previous).tiles.every(t=>t.elevation===0));
+assert.equal(migrate(null),null);
+console.log('Terrain seeds and migration passed');

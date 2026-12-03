@@ -1,0 +1,23 @@
+export function generateTerrain(seed,N=24){
+ const hash=s=>{let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+ const base=hash(seed);
+ const rnd=(x,y,salt)=>{let h=(base^Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(salt,1274126177))|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;};
+ const smooth=t=>t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t;
+ function noise(x,y,scale,salt){const a=x/scale,b=y/scale,i=Math.floor(a),j=Math.floor(b),u=smooth(a-i),v=smooth(b-j);return mix(mix(rnd(i,j,salt),rnd(i+1,j,salt),u),mix(rnd(i,j+1,salt),rnd(i+1,j+1,salt),u),v);}
+ const center=Math.floor(N/2),oreX=N-6+Math.floor(rnd(2,1,7)*3)-1,oreY=4+Math.floor(rnd(1,2,7)*5);
+ const tiles=[];
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+  const coast=2+Math.floor(noise(0,y,5,1)*4),heightNoise=.7*noise(x,y,7,2)+.3*noise(x,y,3,3);
+  const starter=Math.abs(x-center)<=2&&Math.abs(y-center)<=2;
+  const water=x<coast&&!starter,shore=!water&&x===coast;
+  let elevation=water||shore||starter?0:Math.max(0,Math.min(3,Math.floor((heightNoise-.33)*5)));
+  let terrain=water?"water":shore?"sand":"grass";
+  if(!water&&!shore&&!starter){
+   if((x-oreX)**2+(y-oreY)**2<=5||heightNoise>.65&&noise(x,y,4,8)>.64)terrain="ore";
+   else if(noise(x,y,4,4)>.53)terrain="forest";
+   if(x===oreX&&y===oreY)terrain="ore";
+  }
+  tiles.push({terrain,elevation,kind:null});
+ }
+ return tiles;
+}

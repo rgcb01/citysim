@@ -1,28 +1,61 @@
-import {N,catalog,id,fresh,reachable,active,place,stats,tick} from './simulation.mjs';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick} from './simulation.mjs';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
-let state=fresh();try{const s=JSON.parse(localStorage.getItem('citysim-v1'));if(s?.version===1&&s.tiles?.length===N*N)state=s;}catch{}
+const randomSeed=()=>Math.random().toString(36).slice(2,10);
+let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
 let tool='road',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null;
 const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',factory:'#b6a2a0',power:'#d0ad78',water:'#9dbbd1',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79'};
 const labels={road:'Road',home:'Housing',shop:'Commerce',mine:'Quarry',factory:'Factory',power:'Power',water:'Water',recycle:'Recycle',sorter:'Sorter',incinerator:'Burner',generator:'Generator',park:'Park',bulldoze:'Remove',inspect:'Inspect'};
 function origin(){return {x:w/2+pan.x,y:h*.45-N*12*zoom+pan.y};}
 function project(x,y,z=0){const o=origin();return [o.x+(x-y)*24*zoom,o.y+((x+y)*12-z)*zoom];}
-function unproject(px,py){const o=origin(),a=(px-o.x)/(24*zoom),b=(py-o.y)/(12*zoom);return {x:Math.floor((a+b)/2),y:Math.floor((b-a)/2)};}
-function polygon(points,fill,stroke){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.7;ctx.stroke();}}
-function tile(x,y,fill,stroke){polygon([project(x,y),project(x+1,y),project(x+1,y+1),project(x,y+1)],fill,stroke);}
-function block(x,y,dx,dy,z,c){const a=project(x,y,z),b=project(x+dx,y,z),d=project(x+dx,y+dy,z),e=project(x,y+dy,z);polygon([b,d,project(x+dx,y+dy),project(x+dx,y)],'#788c83');polygon([e,d,project(x+dx,y+dy),project(x,y+dy)],'#a0afa2');polygon([a,b,d,e],c,'#64796c');}
+let pickCell=null,pickFaces=[];
+function unproject(px,py){for(let i=pickFaces.length-1;i>=0;i--){const {points,cell}=pickFaces[i];let pos=false,neg=false;for(let j=0;j<points.length;j++){const a=points[j],b=points[(j+1)%points.length],cross=(b[0]-a[0])*(py-a[1])-(b[1]-a[1])*(px-a[0]);if(cross>.001)pos=true;if(cross<-.001)neg=true;}if(!(pos&&neg))return cell;}return {x:-1,y:-1};}
+const heightAt=(x,y)=>x>=0&&y>=0&&x<N&&y<N?(state.tiles[id(x,y)].elevation||0)*9:0;
+function localProject(x,y,z=0){return project(x,y,z+(pickCell?heightAt(pickCell.x,pickCell.y):0));}
+function polygon(points,fill,stroke){if(pickCell)pickFaces.push({points,cell:pickCell});ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.7;ctx.stroke();}}
+function tile(x,y,fill,stroke){const z=heightAt(x,y);polygon([project(x,y,z),project(x+1,y,z),project(x+1,y+1,z),project(x,y+1,z)],fill,stroke);}
+function block(x,y,dx,dy,z,c){const a=localProject(x,y,z),b=localProject(x+dx,y,z),d=localProject(x+dx,y+dy,z),e=localProject(x,y+dy,z);polygon([b,d,localProject(x+dx,y+dy),localProject(x+dx,y)],'#788c83');polygon([e,d,localProject(x+dx,y+dy),localProject(x,y+dy)],'#a0afa2');polygon([a,b,d,e],c,'#64796c');}
 function line(a,b,c,width){ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=c;ctx.lineWidth=width;ctx.stroke();}
-function render(){ctx.clearRect(0,0,w,h);ctx.fillStyle='#d8e2d2';ctx.fillRect(0,0,w,h);const roads=reachable(state);
-for(let y=0;y<N;y++)for(let x=0;x<N;x++){const t=state.tiles[id(x,y)];tile(x,y,t.terrain==='water'?'#9bbdc3':t.terrain==='ore'?'#b8b19a':(x+y)%2?'#b6c8a7':'#bdcfad','#aabd9e');if(t.kind==='road'){tile(x,y,'#747f7d','#a6aaa2');for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<N&&ny<N&&state.tiles[id(nx,ny)].kind==='road')line(project(x+.5,y+.5),project(x+.5+dx*.5,y+.5+dy*.5),'#dce0d4',1.2*zoom);}}}
-for(let sum=0;sum<2*N-1;sum++)for(let x=0;x<N;x++){const y=sum-x;if(y<0||y>=N)continue;const k=id(x,y),t=state.tiles[k];if(!t.kind||t.kind==='road')continue;const v=t.kind;tile(x,y,'#a6b59e');if(v==='park'){block(x+.34,y+.34,.32,.32,10,colors[v]);}else if(v==='home'){block(x+.17,y+.20,.66,.64,17,colors[v]);polygon([project(x+.12,y+.16,17),project(x+.88,y+.16,17),project(x+.88,y+.5,25),project(x+.12,y+.5,25)],'#a87c65');polygon([project(x+.12,y+.5,25),project(x+.88,y+.5,25),project(x+.88,y+.86,17),project(x+.12,y+.86,17)],'#bb9073');}else{block(x+.10,y+.12,.8,.76,v==='water'?30:v==='factory'?24:16,colors[v]);if(['factory','power','incinerator'].includes(v))block(x+.60,y+.23,.16,.16,35,'#b1aaa1');}if(!active(state,k,roads)){const [px,py]=project(x+.5,y+.5,35);ctx.fillStyle='#b76c48';ctx.beginPath();ctx.arc(px,py,3.5*zoom,0,Math.PI*2);ctx.fill();}}
-for(const p of [selected,hover])if(p&&p.x>=0&&p.y>=0&&p.x<N&&p.y<N)tile(p.x,p.y,p===hover?'#ffffff22':'#ffeb7833',p===hover?'#fff':'#e3a94d');}
+function render(){
+ ctx.clearRect(0,0,w,h);ctx.fillStyle='#d8e2d2';ctx.fillRect(0,0,w,h);
+ pickFaces=[];const roads=reachable(state);
+ for(let sum=0;sum<2*N-1;sum++)for(let x=0;x<N;x++){
+  const y=sum-x;if(y<0||y>=N)continue;const k=id(x,y),t=state.tiles[k],z=heightAt(x,y);pickCell={x,y};
+  const east=heightAt(x+1,y),south=heightAt(x,y+1);
+  if(z>east)polygon([project(x+1,y,z),project(x+1,y+1,z),project(x+1,y+1,east),project(x+1,y,east)],'#889980');
+  if(z>south)polygon([project(x,y+1,z),project(x+1,y+1,z),project(x+1,y+1,south),project(x,y+1,south)],'#9dad91');
+  const land=t.terrain==='water'?'#9bbdc3':t.terrain==='sand'?'#d5cba9':t.terrain==='ore'?'#b8b19a':t.terrain==='forest'?'#a1bb93':(x+y)%2?'#b6c8a7':'#bdcfad';
+  tile(x,y,land,'#aabd9e');
+  if(t.kind==='road'){
+   tile(x,y,'#747f7d','#a6aaa2');
+   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<N&&ny<N&&state.tiles[id(nx,ny)].kind==='road')line(localProject(x+.5,y+.5),localProject(x+.5+dx*.5,y+.5+dy*.5),'#dce0d4',1.2*zoom);}
+  }else if(t.kind){
+   const v=t.kind;tile(x,y,'#a6b59e');
+   if(v==='park'){block(x+.34,y+.34,.32,.32,10,colors[v]);}
+   else if(v==='home'){
+    block(x+.17,y+.20,.66,.64,17,colors[v]);
+    polygon([localProject(x+.12,y+.16,17),localProject(x+.88,y+.16,17),localProject(x+.88,y+.5,25),localProject(x+.12,y+.5,25)],'#a87c65');
+    polygon([localProject(x+.12,y+.5,25),localProject(x+.88,y+.5,25),localProject(x+.88,y+.86,17),localProject(x+.12,y+.86,17)],'#bb9073');
+   }else{
+    block(x+.10,y+.12,.8,.76,v==='water'?30:v==='factory'?24:16,colors[v]);if(['factory','power','incinerator'].includes(v))block(x+.60,y+.23,.16,.16,35,'#b1aaa1');
+   }
+   if(!active(state,k,roads)){const [px,py]=localProject(x+.5,y+.5,35);ctx.fillStyle='#b76c48';ctx.beginPath();ctx.arc(px,py,3.5*zoom,0,Math.PI*2);ctx.fill();}
+  }else if(t.terrain==='forest'){
+   for(const [dx,dy,h] of [[.26,.30,13],[.66,.62,19]]){block(x+dx-.035,y+dy-.035,.07,.07,6,'#897e65');const a=localProject(x+dx,y+dy,h),b=localProject(x+dx+.19,y+dy+.16,4),c=localProject(x+dx-.18,y+dy+.16,4),d=localProject(x+dx-.18,y+dy-.15,4);polygon([a,b,c],'#577e5f');polygon([a,c,d],'#75966d');}
+  }else if(t.terrain==='ore'){
+   block(x+.19,y+.25,.20,.17,4,'#a19b88');block(x+.60,y+.60,.17,.15,6,'#c7beaa');
+  }
+ }
+ pickCell=null;
+ for(const p of [selected,hover])if(p&&p.x>=0&&p.y>=0&&p.x<N&&p.y<N)tile(p.x,p.y,p===hover?'#ffffff22':'#ffeb7833',p===hover?'#fff':'#e3a94d');
+}
 function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);w=r.width;h=r.height;canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);render();}
-function refresh(){const a=stats(state);$('metrics').replaceChildren(...[['Funds','$'+Math.round(state.money).toLocaleString()],['People',state.pop],['Jobs',a.jobs],['Power',a.power+'/'+a.powerNeed],['Water',a.water+'/'+a.waterNeed],['Waste',a.waste+'/'+a.wasteNeed],['Stone',state.stone],['Goods',state.materials],['Day',state.day]].map(([k,v])=>{const el=document.createElement('div');el.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=k;b.textContent=v;el.append(small,b);return el;}));if(selected){const t=state.tiles[id(selected.x,selected.y)];if(t)$('detail').textContent=(catalog[t.kind]?.name||t.terrain)+'\nTile '+selected.x+', '+selected.y+'\n'+(t.kind&&t.kind!=='road'?(active(state,id(selected.x,selected.y),reachable(state))?'Connected':'No road access'):'')+'\nCity satisfaction: '+a.happiness+'%';}render();}
+function refresh(){const a=stats(state);$('world-seed').textContent=state.seed;$('metrics').replaceChildren(...[['Funds','$'+Math.round(state.money).toLocaleString()],['People',state.pop],['Jobs',a.jobs],['Power',a.power+'/'+a.powerNeed],['Water',a.water+'/'+a.waterNeed],['Waste',a.waste+'/'+a.wasteNeed],['Stone',state.stone],['Goods',state.materials],['Day',state.day]].map(([k,v])=>{const el=document.createElement('div');el.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=k;b.textContent=v;el.append(small,b);return el;}));if(selected){const t=state.tiles[id(selected.x,selected.y)];if(t)$('detail').textContent=(catalog[t.kind]?.name||t.terrain)+'\nTile '+selected.x+', '+selected.y+' · '+t.terrain+' · Level '+(t.elevation||0)+'\n'+(t.kind&&t.kind!=='road'?(active(state,id(selected.x,selected.y),reachable(state))?'Connected':'No road access'):'')+'\nCity satisfaction: '+a.happiness+'%';}render();}
 function say(t){$('notice').textContent=t;}
 for(const [k,label] of Object.entries(labels)){const b=document.createElement('button');b.type='button';b.textContent=label;const small=document.createElement('small');small.textContent=catalog[k]?'$'+catalog[k].cost:'—';b.append(small);b.dataset.tool=k;b.classList.toggle('selected',k===tool);b.onclick=()=>{tool=k;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('selected',x===b));say(catalog[k]?.parent?'Place beside a recycling center':label+' selected');};$('tools').append(b);}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('pointerdown',e=>{if(e.button===2||e.button===1||e.shiftKey){drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);return;}const p=unproject(e.offsetX,e.offsetY);if(p.x<0||p.y<0||p.x>=N||p.y>=N)return;selected=p;if(tool!=='inspect'){const err=place(state,p.x,p.y,tool);say(err||labels[tool]+' placed');}refresh();});canvas.addEventListener('pointermove',e=>{if(drag){pan.x+=e.clientX-drag.x;pan.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};}else hover=unproject(e.offsetX,e.offsetY);render();});for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>drag=null);canvas.addEventListener('pointerleave',()=>{hover=null;render();});
 canvas.addEventListener('wheel',e=>{e.preventDefault();const old=zoom;const o=origin();zoom=Math.max(.45,Math.min(2.8,zoom*Math.exp(-e.deltaY*.001)));const n=origin();pan.x+=e.offsetX-(n.x+(e.offsetX-o.x)*zoom/old);pan.y+=e.offsetY-(n.y+(e.offsetY-o.y)*zoom/old);render();},{passive:false});
-window.addEventListener('keydown',e=>{const d={w:[0,45],s:[0,-45],a:[45,0],d:[-45,0]}[e.key.toLowerCase()];if(d){pan.x+=d[0];pan.y+=d[1];render();}});window.addEventListener('resize',resize);
+window.addEventListener('keydown',e=>{if(e.target.matches?.('input,textarea,select'))return;const d={w:[0,45],s:[0,-45],a:[45,0],d:[-45,0]}[e.key.toLowerCase()];if(d){pan.x+=d[0];pan.y+=d[1];render();}});window.addEventListener('resize',resize);
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';};$('speed').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('speed').textContent=speed+'×';};
 function save(){try{localStorage.setItem('citysim-v1',JSON.stringify(state));say('Town saved locally');}catch{say('Local storage unavailable');}}
-$('save').onclick=save;$('reset').onclick=()=>{if(confirm('Start a new town? This replaces the local save.')){state=fresh();selected=null;$('detail').textContent='';save();refresh();}};
+$('save').onclick=save;$('reset').onclick=()=>{const seed=prompt('Enter a world seed, or leave blank for a random map. This replaces the local save.','');if(seed!==null){state=fresh(seed.trim()||randomSeed());selected=null;hover=null;pan={x:0,y:0};zoom=1;$('detail').textContent='';save();refresh();}};
 setInterval(()=>{if(!paused){for(let i=0;i<speed;i++)tick(state);refresh();}},1600);resize();refresh();
