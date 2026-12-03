@@ -142,10 +142,34 @@ export function roadCapacity(state,k,N=state.size||Math.sqrt(state.tiles?.length
  const exits=roadNeighbors(state,k,N).length;
  const type=roadTypes[roadClass(state.tiles[k])];return exits>=3?type.intersection:type.capacity;
 }
+// Junctions are derived from the road graph, never separate build tools.
+export function approachAxis(from,to,N){return Math.abs(from%N-to%N)>=Math.abs(Math.floor(from/N)-Math.floor(to/N))?0:1;}
+export function intersectionControl(state,k,peak=0,N=state.size||Math.sqrt(state.tiles?.length||576)){
+ const tile=state.tiles?.[k];if(tile?.kind!=="road"||isHighway(tile))return null;
+ const neighbors=roadNeighbors(state,k,N);
+ // Highway junctions retain merge priority; no traffic lights on motorways.
+ if(neighbors.length<3||neighbors.some(j=>isHighway(state.tiles[j])))return null;
+ const axes=[[],[]];for(const j of neighbors)axes[approachAxis(j,k,N)].push(j);
+ if(axes.some(list=>!list.length))return null;
+ const score=list=>list.reduce((n,j)=>n+roadTypes[roadClass(state.tiles[j])].capacity,0);
+ const major=score(axes[1])>score(axes[0])?1:0;
+ const capacity=roadCapacity(state,k,N),signal=neighbors.length>=3&&peak>=Math.max(3,capacity*.8);
+ return {kind:signal?"signal":"priority",major,axes,offset:k%12};
+}
+export function signalPhase(control,minute){
+ const phase=((minute+control.offset)%12+12)%12;
+ return phase<5?0:phase<6?-1:phase<11?1:-1;
+}
+export function signalWait(control,axis,minute){
+ const phase=((minute+control.offset)%12+12)%12;
+ const start=axis===0?0:6;
+ if(phase>=start&&phase<start+5)return 0;
+ return (start-phase+12)%12;
+}
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
 const laneKey=(e,bin)=>e.a+">"+e.b+":"+e.lane+":"+bin;
 export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?.length||576)){
- const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),mergeWait=new Map(),spillback=new Map();
+ const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),mergeWait=new Map(),spillback=new Map(),approachLoad=new Map(),controls=new Map(),peaks=new Map();
  for(let k=0;k<(state.tiles?.length||0);k++)if(state.tiles[k].kind==='road')capacity.set(k,roadCapacity(state,k,N));
  for(const r of routines)for(const trip of r.trips){
   const steps=trip.path.length-1;if(steps<1)continue;const dt=(trip.end-trip.start)/steps;
@@ -158,6 +182,8 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
    for(let bin=Math.floor(begin/TRAFFIC_BUCKET);bin<Math.ceil(end/TRAFFIC_BUCKET);bin++){
     const overlap=Math.max(0,Math.min(end,(bin+1)*TRAFFIC_BUCKET)-Math.max(begin,bin*TRAFFIC_BUCKET));
     const key=k+":"+bin;load.set(key,(load.get(key)||0)+overlap/TRAFFIC_BUCKET);
+    peaks.set(k,Math.max(peaks.get(k)||0,load.get(key)));
+    const ak=key+":"+approachAxis(trip.path[i],k,N);approachLoad.set(ak,(approachLoad.get(ak)||0)+overlap/TRAFFIC_BUCKET);
     if(e?.capacity){const lane=laneKey(e,bin);laneLoad.set(lane,(laneLoad.get(lane)||0)+overlap/TRAFFIC_BUCKET);}
     if(e?.highway&&e.lane===0){mainline.set(key,(mainline.get(key)||0)+overlap/TRAFFIC_BUCKET);}
    }
@@ -185,7 +211,10 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
    }
   }
  }
- return {load,capacity,laneLoad,mainline,mergeWait,spillback};
+ for(const k of capacity.keys()){
+  const c=intersectionControl(state,k,peaks.get(k)||0,N);if(c)controls.set(k,c);
+ }
+ return {load,capacity,laneLoad,mainline,mergeWait,spillback,controls,approachLoad,N};
 }
 function retimeTrip(trip,start,forecast){
  const steps=trip.path.length-1,free=trip.end-trip.start;
@@ -196,7 +225,16 @@ function retimeTrip(trip,start,forecast){
   const laneRatio=e?.capacity?(forecast.laneLoad.get(laneKey(e,Math.floor(minute/TRAFFIC_BUCKET)))||0)/e.capacity:0;
   const spill=forecast.spillback.get(bucketKey(k,minute))||0;
   const factor=1+Math.min(1.5,Math.max(0,Math.max(ratio,laneRatio)-1)*.65+spill*.35);
-  const motion=(e?.minutes??dt)*factor,wait=forecast.mergeWait.get(trip)?.get(i)||0;
+  const motion=(e?.minutes??dt)*factor,control=forecast.controls.get(k);
+  let wait=forecast.mergeWait.get(trip)?.get(i)||0;
+  if(control&&i<steps-1){
+   const axis=approachAxis(trip.path[i],k,forecast.N),arrival=minute+motion*.8;
+   if(control.kind==="signal")wait+=signalWait(control,axis,arrival);
+   else if(axis!==control.major){
+    const competing=forecast.approachLoad.get(bucketKey(k,arrival)+":"+control.major)||0;
+    wait+=Math.min(4,Math.max(0,competing-1)*.7);
+   }
+  }
   segmentMotion.push(motion);segmentWait.push(wait);
   minute+=motion+wait;segmentEnds.push(minute);
  }
@@ -276,7 +314,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const ax=trip.points?.[i]?.x??a%N+.5,ay=trip.points?.[i]?.y??Math.floor(a/N)+.5,bx=trip.points?.[i+1]?.x??b%N+.5,by=trip.points?.[i+1]?.y??Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
  const e=trip.segments?.[i],wait=trip.segmentWait?.[i]||0,motion=trip.segmentMotion?.[i]||0;
  let queued=false;
- if(wait>0&&motion>0&&e?.transition==="entry"){
+ if(wait>0&&motion>0){
   const elapsed=alpha*(motion+wait),approach=motion*.8;
   queued=elapsed>=approach&&elapsed<approach+wait;
   alpha=elapsed<approach?elapsed/motion:queued?.8:(elapsed-wait)/motion;

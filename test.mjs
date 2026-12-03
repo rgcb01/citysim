@@ -1618,3 +1618,29 @@ import {fastestRoadTree,fastestRoadPath,routingPenalties,rerouteCitizens} from '
  const adjusted=rerouteCitizens(s,initial,forecast);assert.deepEqual(adjusted[0].trips[0].path,direct);assert.deepEqual(c.route,route);
 }
 console.log('Time-weighted highway routes and congestion alternatives passed');
+
+import {intersectionControl,signalPhase,signalWait,approachAxis} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('automatic-intersection');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ assert.equal(e.buildArea(s,{x:9,y:12},{x:15,y:12},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:12,y:9},{x:12,y:15},'citystreet').error,null);
+ const k=e.id(12,12),west=e.id(11,12),east=e.id(13,12),north=e.id(12,11),south=e.id(12,13);
+ const low=intersectionControl(s,k,0,24),high=intersectionControl(s,k,10,24);
+ assert.equal(low.kind,'priority');assert.equal(high.kind,'signal');assert.equal(intersectionControl(s,west,10,24),null);
+ assert.equal(approachAxis(west,k,24),0);assert.equal(approachAxis(north,k,24),1);
+ assert.equal(signalPhase(high,12-high.offset),0);assert.equal(signalPhase(high,17-high.offset),-1);assert.equal(signalPhase(high,18-high.offset),1);
+ assert.equal(signalWait(high,0,12-high.offset),0);assert.equal(signalWait(high,1,12-high.offset),6);
+ assert.equal(signalWait(high,0,18-high.offset),6);
+ const citizens=Array.from({length:120},(_,i)=>({id:i+1,home:i%2?west:north,job:i%2?east:south,route:i%2?[west,k,east]:[north,k,south]}));
+ s.citizens=citizens;
+ const pool=commuterPool(s);assert.equal(pool.forecast.controls.get(k).kind,'signal');
+ assert.ok(pool.routines.some(r=>r.trips.some(t=>t.segmentWait?.[0]>0)));
+ let stopped=false;for(const r of pool.routines){const trip=r.trips[0];if(!trip?.segmentWait?.[0])continue;
+  const moment=trip.start+trip.segmentMotion[0]*.8+trip.segmentWait[0]/2;
+  if(carPosition(r.citizen,moment,24,r.trips)?.queued){stopped=true;break;}
+ }assert.ok(stopped);
+ assert.equal(e.place(s,12,11,'bulldoze'),null);assert.equal(intersectionControl(s,k,0,24).kind,'priority');
+}
+console.log('Automatic intersection control, signal phases and stopped traffic passed');
