@@ -5,10 +5,24 @@ const palette=['#e8d6a7','#b8d5e1','#dc9f88','#e5e6db','#93a9b4','#c8b6d6'];
 export const roadTypes={
  road:{name:"Local road",cost:15,capacity:3,intersection:2,minutes:14,color:"#81897e",density:1},
  street:{name:"Main street",cost:30,capacity:6,intersection:4,minutes:10,color:"#697a78",density:2},
- avenue:{name:"Avenue",cost:55,capacity:12,intersection:8,minutes:7,color:"#53686e",density:3}
+ avenue:{name:"Avenue",cost:55,capacity:12,intersection:8,minutes:7,color:"#53686e",density:3},
+ citystreet:{name:"Street",cost:15,capacity:6,intersection:4,minutes:10,color:"#77817e",density:3},
+ highway:{name:"Highway",cost:60,capacity:20,intersection:14,minutes:4,color:"#47565e",density:0}
 };
 export function roadClass(tile){return Object.hasOwn(roadTypes,tile?.roadType)?tile.roadType:"road";}
 export function isRoadTool(kind){return Object.hasOwn(roadTypes,kind);}
+export const isHighway=t=>t?.kind==="road"&&roadClass(t)==="highway";
+// An access edge has no separate construction tool or stored ramp type.
+export function roadTransition(from,to){
+ if(isHighway(from)&&!isHighway(to))return "exit";
+ if(!isHighway(from)&&isHighway(to))return "entry";
+ return "through";
+}
+export function roadEdgeMinutes(state,a,b){
+ const p=roadPoint(state,a),q=roadPoint(state,b),from=state?.tiles?.[a],to=state?.tiles?.[b];
+ const mixed=roadTransition(from,to)!=="through";
+ return (mixed?Math.max(roadTypes[roadClass(from)].minutes,roadTypes[roadClass(to)].minutes)+2:roadTypes[roadClass(to)].minutes)*Math.hypot(q.x-p.x,q.y-p.y);
+}
 // Orthogonal road contacts remain automatic. Diagonal contacts must be
 // explicitly built in both directions; mere corner contact never connects.
 export const roadDeck=t=>Number.isInteger(t?.roadDeck)&&t.roadDeck>=0?t.roadDeck:(t?.elevation||0);
@@ -19,7 +33,7 @@ export function roadNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.lengt
  for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]]){
   const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N)continue;
   const j=ny*N+nx,other=state.tiles[j];if(other?.kind!=="road")continue;
-  if(raisedRoad(t)||raisedRoad(other))continue;
+  if(raisedRoad(t)||raisedRoad(other)||isHighway(t)||isHighway(other))continue;
   if(dx&&dy&&(!t.roadLinks?.includes(dx+","+dy)||!other.roadLinks?.includes(-dx+","+-dy)))continue;
   out.push(j);
  }
@@ -38,7 +52,7 @@ export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length|
  const a=state?.tiles?.[k]?.roadAnchor;
  return {x:k%N+(validRoadAnchor(a)?(a[0]+.5)/4:.5),y:Math.floor(k/N)+(validRoadAnchor(a)?(a[1]+.5)/4:.5)};
 }
-const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k,i)=>{const a=roadPoint(state,path[i]),b=roadPoint(state,k);return n+roadTypes[roadClass(state?.tiles?.[k])].minutes*Math.hypot(b.x-a.x,b.y-a.y);},0)));
+const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k,i)=>n+roadEdgeMinutes(state,path[i],k),0)));
 function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;}
 export function dailyRoutine(c,state=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);

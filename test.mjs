@@ -1506,3 +1506,38 @@ console.log('Grade-separated road checks passed');
  const r=e.buildArea(s,{x:13,y:8},{x:16,y:8},'street','grid',0);assert.equal(r.error,null);assert.equal(deckHeight(s.tiles[e.id(16,8)]),0);
 }
 console.log('Fine bridge over water and descending ramp checks passed');
+
+import {roadTransition,isHighway,roadEdgeMinutes} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('automatic-highway-access');
+ for(const t of s.tiles){t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const p=e.buildArea(s,{x:12,y:12},{x:14,y:12},'citystreet');assert.equal(p.error,null);
+ assert.equal(e.densityCeiling(s,e.id(13,11)),3);
+ const h=e.buildArea(s,{x:14,y:12},{x:20,y:12},'highway');assert.equal(h.error,null);assert.equal(h.ramps,1);
+ const a=e.id(14,12),b=e.id(15,12),c=e.id(16,12);
+ assert.equal(roadClass(s.tiles[a]),'citystreet');assert.ok(isHighway(s.tiles[b]));
+ assert.equal(roadTransition(s.tiles[a],s.tiles[b]),'entry');assert.equal(roadTransition(s.tiles[b],s.tiles[a]),'exit');
+ assert.ok(gradeNeighbors(s,a,24).includes(b));assert.ok(gradeNeighbors(s,b,24).includes(c));
+ assert.equal(e.accessRoads(s,e.id(16,11)).length,0);
+ assert.equal(roadCapacity(s,c,24),20);
+ assert.ok(roadEdgeMinutes(s,b,c)<roadEdgeMinutes(s,e.id(13,12),a));
+ assert.equal(e.buildArea(s,{x:17,y:10},{x:19,y:10},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:18,y:10},{x:18,y:11},'citystreet').error,null);
+ const end=e.id(18,12),adj=e.id(18,11);
+ assert.ok(!gradeNeighbors(s,adj,24).includes(end));
+ const join=e.buildArea(s,{x:18,y:11},{x:18,y:12},'citystreet');assert.equal(join.error,null);assert.equal(join.ramps,1);
+ assert.ok(gradeNeighbors(s,adj,24).includes(end));assert.ok(isHighway(s.tiles[end]));
+ const before=s.money;assert.ok(e.buildArea(s,{x:16,y:10},{x:16,y:14},'citystreet').error);assert.equal(s.money,before);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(gradeNeighbors(saved,adj,24).includes(end));
+ assert.equal(e.place(saved,18,11,'bulldoze'),null);assert.ok(!gradeNeighbors(saved,end,24).includes(adj));
+}
+{
+ const e=createEngine(24),s=e.fresh('raised-highway-access');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:19,y:12},'highway','grid',1).error,null);
+ const p=e.buildArea(s,{x:19,y:12},{x:19,y:16},'citystreet','grid',0);assert.equal(p.error,null);assert.equal(p.ramps,1);
+ const a=e.id(19,12),b=e.id(19,13);
+ assert.ok(isHighway(s.tiles[a]));assert.equal(roadClass(s.tiles[b]),'citystreet');
+ assert.ok(gradeNeighbors(s,a,24).includes(b));assert.equal(roadTransition(s.tiles[a],s.tiles[b]),'exit');
+}
+console.log('Two-tool highway access, explicit connections, frontage and elevated ramps passed');
