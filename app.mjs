@@ -1,13 +1,13 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan} from './simulation.mjs?v=0.5.0';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.5.0';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.5.0';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan} from './simulation.mjs?v=0.5.1';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.5.1';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.5.1';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
 let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 let overlay='none',overlayMode='live',overlayCells=new Map(),trafficCache=null;
 let lastClockPaint=0,trafficPool=commuterPool(state),lastFrame=null,lastPaint=0,cityStatsCache=stats(state),roadCache=reachable(state),frameCars=[];
-const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',factory:'#b6a2a0',power:'#d0ad78',water:'#9dbbd1',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79'};
+const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',factory:'#b6a2a0',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79'};
 const labels={road:'Road',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',power:'Power',water:'Water',recycle:'Recycle',park:'Park',bulldoze:'Remove',inspect:'Inspect'};
 const zoneColors={residential:'#86bb82',commercial:'#83a9d4',industrial:'#d9b66f'};
 function origin(){return {x:w/2+pan.x,y:h*.45-N*12*zoom+pan.y};}
@@ -57,6 +57,18 @@ function render(){
     block(x+.17,y+.20,.66,.64,17,colors[v]);
     polygon([localProject(x+.12,y+.16,17),localProject(x+.88,y+.16,17),localProject(x+.88,y+.5,25),localProject(x+.12,y+.5,25)],'#a87c65');
     polygon([localProject(x+.12,y+.5,25),localProject(x+.88,y+.5,25),localProject(x+.88,y+.86,17),localProject(x+.12,y+.86,17)],'#bb9073');
+   }else if(v==='solar'){
+    block(x+.09,y+.12,.82,.76,3,'#b8bba6');
+    for(const dx of [.15,.55]){
+     const a=localProject(x+dx,y+.18,9),b=localProject(x+dx+.30,y+.18,9),c=localProject(x+dx+.30,y+.78,4),d=localProject(x+dx,y+.78,4);
+     polygon([a,b,c,d],colors[v],'#c4d3d9');
+     line(localProject(x+dx,y+.48,6.5),localProject(x+dx+.30,y+.48,6.5),'#9fb8c6',.8*zoom);
+     line(localProject(x+dx+.15,y+.18,9),localProject(x+dx+.15,y+.78,4),'#9fb8c6',.8*zoom);
+    }
+   }else if(v==='turbine'){
+    block(x+.10,y+.13,.8,.74,16,colors[v]);
+    block(x+.24,y+.28,.25,.36,23,'#9aa9a6');
+    block(x+.58,y+.24,.18,.18,29,'#b1aaa1');
    }else{
     block(x+.10,y+.12,.8,.76,v==='water'?30:v==='factory'?24:16,colors[v]);if(['factory','power','incinerator'].includes(v))block(x+.60,y+.23,.16,.16,35,'#b1aaa1');
    }

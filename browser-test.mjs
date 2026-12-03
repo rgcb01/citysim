@@ -36,6 +36,12 @@ try{
   await page.mouse.click(cx+24,cy-16);
   assert.equal(await panel.isVisible(),true);assert.equal(await title.textContent(),'Power station');
   assert.match(await page.locator('#inspect-rows').innerText(),/Assigned workers/);
+  assert.equal(await page.locator('#module-panel').isVisible(),true);
+  await page.locator('[data-module=turbine]').click();
+  await page.mouse.click(cx+48,cy+12);
+  assert.equal(await title.textContent(),'Power station');
+  assert.match(await page.locator('#inspect-rows').innerText(),/Turbine hall/);
+  assert.match(await page.locator('#inspect-rows').innerText(),/160/);
   await page.locator('#close-inspector').click();
   await page.locator('[data-tool=recycle]').click();await page.mouse.click(cx-24,cy+24);
   await inspect.click();assert.equal(await title.textContent(),'Recycling center');
@@ -47,6 +53,7 @@ try{
   assert.match(await page.locator('#inspect-rows').innerText(),/Incinerator/);
   await page.locator('#save').click();const moduleSave=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
   assert.equal(moduleSave.tiles[13*24+13].owner,13*24+12);
+  assert.equal(moduleSave.tiles[11*24+13].kind,'turbine');assert.equal(moduleSave.tiles[11*24+13].owner,11*24+12);
   const frozen=await page.locator('#city-clock').textContent();await page.waitForTimeout(350);assert.equal(await page.locator('#city-clock').textContent(),frozen);
   assert.deepEqual(errors,[]);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);

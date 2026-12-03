@@ -1,8 +1,8 @@
-import {commuterPool} from './traffic.mjs?v=0.5.0';
+import {commuterPool} from './traffic.mjs?v=0.5.1';
 import {generateTerrain} from './terrain.mjs';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
-const catalog={road:{name:"Road",cost:15},home:{name:"Housing",cost:100,people:12},shop:{name:"Commerce",cost:180,jobs:8},mine:{name:"Quarry",cost:250,jobs:8},factory:{name:"Factory",cost:400,jobs:12},power:{name:"Power station",cost:350,jobs:4,power:100},water:{name:"Water tower",cost:220,jobs:2,water:100},recycle:{name:"Recycling center",cost:300,jobs:4,waste:25},sorter:{name:"Sorting module",cost:150,jobs:2,waste:15,parent:"recycle"},incinerator:{name:"Incinerator",cost:240,jobs:3,waste:35,parent:"recycle"},generator:{name:"Recovery generator",cost:180,jobs:2,power:25,parent:"recycle"},park:{name:"Park",cost:70}};
+const catalog={road:{name:"Road",cost:15},home:{name:"Housing",cost:100,people:12},shop:{name:"Commerce",cost:180,jobs:8},mine:{name:"Quarry",cost:250,jobs:8},factory:{name:"Factory",cost:400,jobs:12},power:{name:"Power station",cost:350,jobs:4,power:100},turbine:{name:"Turbine hall",cost:260,jobs:3,power:60,parent:"power"},solar:{name:"Solar array",cost:160,jobs:1,power:25,parent:"power"},water:{name:"Water tower",cost:220,jobs:2,water:100},recycle:{name:"Recycling center",cost:300,jobs:4,waste:25},sorter:{name:"Sorting module",cost:150,jobs:2,waste:15,parent:"recycle"},incinerator:{name:"Incinerator",cost:240,jobs:3,waste:35,parent:"recycle"},generator:{name:"Recovery generator",cost:180,jobs:2,power:25,parent:"recycle"},park:{name:"Park",cost:70}};
 const neighbors=(x,y)=>[[x+1,y],[x-1,y],[x,y+1],[x,y-1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N).map(([a,b])=>id(a,b));
 function fresh(seed="citysim"){seed=String(seed);const tiles=generateTerrain(seed,N);tiles[id(12,12)].kind="road";return {version:4,seed,day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:tiles.map(t=>({...t,zone:null}))};}
 function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles)||s.tiles.length!==N*N)return null;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeModules(s);syncCitizens(s);return s;}const next={...s,version:4,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeModules(next);syncCitizens(next);return next;}
@@ -179,7 +179,14 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s)){
   if(b.jobs)rows.push(["Assigned workers",employees.length+" / "+b.jobs],["Avg. commute",employees.length?(employees.reduce((sum,c)=>sum+Math.max(0,(c.route?.length||1)-1),0)/employees.length).toFixed(1)+" road tiles":"—"]);
   for(const [key,label] of [["people","Housing capacity"],["jobs","Job capacity"],["power","Power capacity"],["water","Water capacity"],["waste","Waste capacity"]])if(b[key])rows.push([label,String(b[key])+(connected?"":" (offline)")]);
   if(b.parent){const owner=moduleOwner(s,k);rows.push(["Facility",catalog[b.parent].name],["Parent tile",owner===null?"Unassigned":owner%N+", "+Math.floor(owner/N)]);}
-  if(moduleOptions(s,k).length){const mods=ownedModules(s,k).map(j=>catalog[s.tiles[j].kind]);rows.push(["Adjacent modules",mods.map(v=>v.name).join(", ")||"None"],["Facility waste capacity",String((b.waste||0)+mods.reduce((n,v)=>n+(v.waste||0),0))],["Facility power capacity",String((b.power||0)+mods.reduce((n,v)=>n+(v.power||0),0))]);}
+  if(moduleOptions(s,k).length){
+   const ids=ownedModules(s,k),mods=ids.map(j=>catalog[s.tiles[j].kind]);
+   rows.push(["Adjacent modules",mods.map(v=>v.name).join(", ")||"None"],["Expansion slots",ids.length+" / "+near.length]);
+   for(const [key,label] of [["power","Facility power capacity"],["water","Facility water capacity"],["waste","Facility waste capacity"],["jobs","Facility jobs"]]){
+    const total=(b[key]||0)+mods.reduce((n,v)=>n+(v[key]||0),0);
+    if(total)rows.push([label,String(total)+(connected?"":" (offline)")]);
+   }
+  }
   if(t.kind==="mine")rows.push(["Output","Stone · up to 8/day"]);
   if(t.kind==="factory")rows.push(["Input / output","Stone → materials"]);
   if(t.kind==="shop")rows.push(["Input","Materials"]);
