@@ -1,12 +1,12 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells} from './simulation.mjs?v=0.12.7';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,roadTransition,accessCurve,curvePoint,signalPhase} from './traffic.mjs?v=0.12.7';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.7';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells} from './simulation.mjs?v=0.12.8';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase} from './traffic.mjs?v=0.12.8';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.8';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
 let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 let roadMode='grid',roadSnap='parcel',roadLevel=0;
-function setRoadLevel(value){roadLevel=Math.max(0,Math.min(3,value));$('road-level').value=String(roadLevel);if(brush&&isRoadTool(brush.kind)){brush.level=roadLevel;const p=plan(state,brush.from,brush.to,brush.kind,brush.mode,roadLevel);say(p.error||'Road elevation '+roadLevel+' · $'+p.cost);}else say('Road elevation: '+(roadLevel?'+'+roadLevel:'Ground')+' · Page Up / Page Down');render();}
+function setRoadLevel(value){roadLevel=Math.max(-3,Math.min(3,value));$('road-level').value=String(roadLevel);if(brush&&isRoadTool(brush.kind)){brush.level=roadLevel;const p=plan(state,brush.from,brush.to,brush.kind,brush.mode,roadLevel);say(p.error||'Road elevation '+roadLevel+' · $'+p.cost);}else say('Road elevation: '+(roadLevel>0?'+'+roadLevel:roadLevel<0?String(roadLevel)+' · Tunnel':'Ground')+' · Page Up / Page Down');render();}
 let overlay='none',overlayMode='live',overlayCells=new Map(),trafficCache=null;
 let lastClockPaint=0,trafficPool=commuterPool(state),lastFrame=null,lastPaint=0,cityStatsCache=stats(state),roadCache=reachable(state),frameCars=[],facilityView=facilityLayout(state),operationsCache=null,marketCache=null,industryCache=null;
 const colors={toolworks:'#a5b6b4',toolline:'#95a9a6',machineworks:'#a7adbd',machineline:'#979eaf',furnitureworks:'#c0aa8d',furnitureline:'#b29c82',precastworks:'#bab6ac',precastline:'#aaa99e',steelmill:'#a7a4a2',blastfurnace:'#9c9894',refinery:'#aeb4a5',distillation:'#9eaba1',sawmill:'#b9a184',sawline:'#a98e6e',foodplant:'#c3c6aa',packline:'#b5bca2',cementplant:'#b8b5a5',cementkiln:'#ada89a',home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',crusher:'#9d998d',coalmine:'#777f7a',coalshaft:'#888f88',ironmine:'#b39983',ironshaft:'#ad9584',oilwell:'#b8ae8c',oilpump:'#a5a18c',farm:'#bcad81',cropfield:'#a8b476',forestry:'#829b7c',loggingplot:'#72936b',depot:'#adb6b0',bulkstorage:'#b6aa94',grainstorage:'#d4c5a4',oilstorage:'#a2b0b4',timberstorage:'#ad9576',goodsdepot:'#aab7b9',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79',firestation:'#b77d70',firebay:'#c7a391',clinic:'#d0ded4',ward:'#c4d5cd',police:'#91a6b8',patrol:'#a5b7c1'};
@@ -94,7 +94,7 @@ function drawFacilitySelection(){
 }
 function drawRoad(x,y,k,road,overlayColor){
  const t=state.tiles[k],className=roadClass(t),width={road:9,street:13,avenue:19,citystreet:9,highway:19}[className]*zoom;
- const anchor=roadPoint(state,k,N),center=project(anchor.x,anchor.y,roadDeck(t)*9+1),neighbors=roadNeighbors(state,k,N),fine=validRoadAnchor(t.roadAnchor)||neighbors.some(j=>validRoadAnchor(state.tiles[j].roadAnchor));
+ const anchor=roadPoint(state,k,N),center=project(anchor.x,anchor.y,roadDeck(t)*9+1),neighbors=roadNeighbors(state,k,N).filter(j=>!buriedRoad(state.tiles[j])),fine=validRoadAnchor(t.roadAnchor)||neighbors.some(j=>validRoadAnchor(state.tiles[j].roadAnchor));
  const curves=neighbors.map(j=>accessCurve(state,k,j,N));
  const ends=neighbors.map((j,i)=>{
   const other=roadPoint(state,j,N),mid=curvePoint(anchor,other,curves[i],.5);
@@ -138,6 +138,10 @@ function drawRoad(x,y,k,road,overlayColor){
  if(!overlayColor)for(let i=0;i<neighbors.length;i++)if(roadTransition(t,state.tiles[neighbors[i]])!=="through"){
   const end=ends[i];ctx.beginPath();ctx.moveTo(center[0],center[1]);if(controls[i])ctx.quadraticCurveTo(...controls[i],...end);else ctx.lineTo(...end);ctx.strokeStyle='#ebc879';ctx.lineWidth=Math.max(1,1.6*zoom);ctx.setLineDash([3*zoom,2*zoom]);ctx.stroke();ctx.setLineDash([]);
  }
+ // Tunnel portal at the surface, visible even in normal view.
+ for(const j of roadNeighbors(state,k,N).filter(j=>buriedRoad(state.tiles[j]))){const b=roadPoint(state,j,N),dx=b.x-anchor.x,dy=b.y-anchor.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,z=roadDeck(t)*9+2;
+  const p=project(anchor.x+ux*.35-uy*.25,anchor.y+uy*.35+ux*.25,z),q=project(anchor.x+ux*.35+uy*.25,anchor.y+uy*.35-ux*.25,z);line(p,q,"#333e43",Math.max(3,4*zoom));
+ }
  // Derived traffic control; nothing is persisted and no new toolbar button.
  const junction=trafficPool.forecast.controls.get(k);
  if(junction?.kind==="roundabout"&&!overlayColor){
@@ -168,6 +172,7 @@ function drawRoad(x,y,k,road,overlayColor){
  ctx.restore();
 }
 function drawCar(car){
+ if(buriedRoad(state.tiles[car.from])||buriedRoad(state.tiles[car.to]))return;
  const za=roadDeck(state.tiles[car.from])*9,zb=roadDeck(state.tiles[car.to])*9;
  const ground=za+(zb-za)*car.alpha;
  const halfL=.18,halfW=car.highway?.065:.10;
@@ -279,7 +284,7 @@ function render(){
    continue;
   }
   if(t.kind==='road'){
-   const road=roadTypes[roadClass(t)];if(raisedRoad(t))raised.push({x,y,k,road});else drawRoad(x,y,k,road,overlayCells.get(k)?.level.color);
+   const road=roadTypes[roadClass(t)];if(buriedRoad(t)){/* underground routes are drawn in the depth view */}else if(raisedRoad(t))raised.push({x,y,k,road});else drawRoad(x,y,k,road,overlayCells.get(k)?.level.color);
    for(const car of (carsByCell.get(k)||[]).sort((a,b)=>(a.x+a.y)-(b.x+b.y)))if(!raisedRoad(state.tiles[car.from])&&!raisedRoad(state.tiles[car.to]))drawCar(car);
   }else if(t.kind){
    const v=t.kind;if(facilityView.cells.has(k))drawFacilityPad(x,y,k);else tile(x,y,t.zone?zoneColors[t.zone]:'#a6b59e');
@@ -414,13 +419,22 @@ function render(){
   deckFaces.push(hit);pickFaces.push(hit);
  }
  for(const car of frameCars)if(raisedRoad(state.tiles[car.from])||raisedRoad(state.tiles[car.to]))drawCar(car);
+ // Below-ground view is a surface projection: avoids drawing tunnels over
+ // unrelated lower screen parcels, and keeps the normal terrain picker.
+ if(roadLevel<0){ctx.save();ctx.setLineDash([5*zoom,4*zoom]);
+  const seen=new Set();for(let k=0;k<state.tiles.length;k++){const t=state.tiles[k];if(!buriedRoad(t))continue;
+   const a=roadPoint(state,k,N),p=project(a.x,a.y,(t.elevation||0)*9+3);
+   for(const j of roadNeighbors(state,k,N)){const key=Math.min(k,j)+":"+Math.max(k,j);if(seen.has(key))continue;seen.add(key);
+    const b=roadPoint(state,j,N),q=project(b.x,b.y,(state.tiles[j].elevation||0)*9+3);line(p,q,"#7060aa",Math.max(2,5*zoom));}
+  }ctx.restore();
+ }
  drawFacilitySelection();
  if(moduleBuild){const option=moduleOptions(state,moduleBuild.parent).find(o=>o.kind===moduleBuild.kind);for(const k of option?.cells||[])tile(k%N,Math.floor(k/N),'#8bcaa477','#3a855b');}
  if(brush){
   const p=plan(state,brush.from,brush.to,brush.kind,brush.mode,brush.level);
   if(p.elevated){
-   const pts=p.profile.map(c=>project(c.x+(c.anchor?(c.anchor[0]+.5)/4:.5),c.y+(c.anchor?(c.anchor[1]+.5)/4:.5),c.deck*9+3));
-   for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],p.error?'#d35e54':'#fff',Math.max(3,6*zoom));
+   const pts=p.profile.map(c=>project(c.x+(c.anchor?(c.anchor[0]+.5)/4:.5),c.y+(c.anchor?(c.anchor[1]+.5)/4:.5),(p.tunnel?heightAt(c.x,c.y):c.deck*9)+3));
+   for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],p.error?'#d35e54':p.tunnel?'#8f77db':'#fff',Math.max(3,6*zoom));
    if(p.error)for(const c of p.cells)tile(c.x,c.y,'#d35e5433','#b5483c');
   }else{
   if(isRoadTool(brush.kind)&&p.cells.length>1&&!p.fine){

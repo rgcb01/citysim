@@ -25,15 +25,17 @@ export function roadEdgeMinutes(state,a,b){
 }
 // Orthogonal road contacts remain automatic. Diagonal contacts must be
 // explicitly built in both directions; mere corner contact never connects.
-export const roadDeck=t=>Number.isInteger(t?.roadDeck)&&t.roadDeck>=0?t.roadDeck:(t?.elevation||0);
+export const roadDeck=t=>Number.isInteger(t?.roadDeck)?t.roadDeck:(t?.elevation||0);
 export const raisedRoad=t=>t?.kind==="road"&&roadDeck(t)>(t.elevation||0);
+export const buriedRoad=t=>t?.kind==="road"&&roadDeck(t)<(t.elevation||0);
+export const separatedRoad=t=>raisedRoad(t)||buriedRoad(t);
 export function roadNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.length||576)){
  const t=state.tiles?.[k];if(t?.kind!=="road")return [];
  const x=k%N,y=Math.floor(k/N),out=[];
  for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]]){
   const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N)continue;
   const j=ny*N+nx,other=state.tiles[j];if(other?.kind!=="road")continue;
-  if(raisedRoad(t)||raisedRoad(other)||isHighway(t)||isHighway(other))continue;
+  if(separatedRoad(t)||separatedRoad(other)||isHighway(t)||isHighway(other))continue;
   if(dx&&dy&&(!t.roadLinks?.includes(dx+","+dy)||!other.roadLinks?.includes(-dx+","+-dy)))continue;
   out.push(j);
  }
@@ -55,13 +57,13 @@ const roundaboutPatterns=[
 export function detectRoundabouts(state,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
  const result=new Map();if(!state?.tiles)return result;
  for(let k=0;k<state.tiles.length;k++){
-  const top=state.tiles[k];if(top?.kind!=="road"||isHighway(top)||raisedRoad(top)||!top.roadLinks?.length||result.has(k))continue;
+  const top=state.tiles[k];if(top?.kind!=="road"||isHighway(top)||separatedRoad(top)||!top.roadLinks?.length||result.has(k))continue;
   const ox=k%N-1,oy=Math.floor(k/N);
   for(const pattern of roundaboutPatterns){
    const extent=pattern.length===4?2:4;
    if(ox<0||oy<0||ox+extent>=N||oy+extent>=N)continue;
    const nodes=pattern.map(([x,y])=>(oy+y)*N+ox+x),set=new Set(nodes),deck=roadDeck(top);
-   if(nodes.some(j=>{const v=state.tiles[j];return v?.kind!=="road"||isHighway(v)||raisedRoad(v)||roadDeck(v)!==deck||result.has(j);}))continue;
+   if(nodes.some(j=>{const v=state.tiles[j];return v?.kind!=="road"||isHighway(v)||separatedRoad(v)||roadDeck(v)!==deck||result.has(j);}))continue;
    const cx=ox+extent/2,cy=oy+extent/2;
    let clear=true;
    for(let y=oy+1;y<oy+extent;y++)for(let x=ox+1;x<ox+extent;x++){
@@ -73,7 +75,7 @@ export function detectRoundabouts(state,N=state?.size||Math.sqrt(state?.tiles?.l
     const j=nodes[i],prev=nodes[(i+nodes.length-1)%nodes.length],next=nodes[(i+1)%nodes.length],links=roadNeighbors(state,j,N);
     if(!links.includes(prev)||!links.includes(next)||links.some(l=>set.has(l)&&l!==prev&&l!==next)){clear=false;break;}
     const external=links.filter(l=>!set.has(l)),jx=j%N-cx,jy=Math.floor(j/N)-cy;
-    if(external.some(l=>isHighway(state.tiles[l])||raisedRoad(state.tiles[l])||((l%N-cx)*jx+(Math.floor(l/N)-cy)*jy)<=jx*jx+jy*jy)){clear=false;break;}
+    if(external.some(l=>isHighway(state.tiles[l])||separatedRoad(state.tiles[l])||((l%N-cx)*jx+(Math.floor(l/N)-cy)*jy)<=jx*jx+jy*jy)){clear=false;break;}
     for(const l of external)approaches.add(l);
     // Counterclockwise circulation in map coordinates (right-hand traffic).
     records.push([j,{id:nodes[0],next:prev,previous:next,external,cx,cy,size:nodes.length}]);

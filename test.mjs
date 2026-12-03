@@ -1665,3 +1665,22 @@ import {detectRoundabouts,drivingNeighbors} from './traffic.mjs';
  assert.equal(e.place(s,15,13,'bulldoze'),null);assert.equal(detectRoundabouts(s,24).size,0);
 }
 console.log('Automatic roundabout detection, one-way routing, return trips and removal passed');
+
+import {buriedRoad,separatedRoad} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('underground-road');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ assert.equal(e.buildArea(s,{x:16,y:10},{x:16,y:14},'citystreet').error,null);
+ const p=e.buildArea(s,{x:12,y:12},{x:18,y:12},'citystreet','grid',-1);
+ assert.equal(p.error,null);assert.equal(p.tunnel,true);
+ const a=e.id(15,12),cross=e.id(16,12),b=e.id(17,12);
+ assert.equal(deckHeight(s.tiles[a]),-3);assert.ok(buriedRoad(s.tiles[b]));assert.ok(separatedRoad(s.tiles[a]));
+ assert.equal(deckHeight(s.tiles[cross]),0);assert.ok(gradeNeighbors(s,a,24).includes(b));assert.ok(!gradeNeighbors(s,a,24).includes(cross));
+ assert.ok(!gradeNeighbors(s,cross,24).includes(a));
+ assert.equal(e.buildArea(s,{x:18,y:12},{x:22,y:12},'citystreet','grid',0).error,null);
+ assert.equal(deckHeight(s.tiles[e.id(22,12)]),0);
+ assert.equal(e.accessRoads(s,e.id(18,11)).length,0);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(deckHeight(saved.tiles[a]),-3);assert.ok(gradeNeighbors(saved,a,24).includes(b));
+ assert.equal(e.place(saved,15,12,'bulldoze'),null);assert.ok(!gradeNeighbors(saved,b,24).includes(a));
+}
+console.log('Signed road decks, underground crossing, ramp and save passed');

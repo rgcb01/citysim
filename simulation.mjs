@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.12.7';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.7';
+import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.12.8';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.8';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;
@@ -471,6 +471,9 @@ function roadFootprint(from,to,mode="grid"){
   for(const axis of axes){if(axis==="x")while(x!==to.x){x+=Math.sign(to.x-x);add(x,y);}else while(y!==to.y){y+=Math.sign(to.y-y);add(x,y);}}
   return cells;
  }
+ // A perfect diagonal must visit only diagonal parcels: Math.round on
+ // half-cell ties otherwise inserts an unwanted corner when dy is negative.
+ if(mode==="diagonal"&&Math.abs(dx)===Math.abs(dy)){for(let i=0;i<=Math.abs(dx);i++)add(from.x+i*Math.sign(dx),from.y+i*Math.sign(dy));return cells;}
  const steps=4*Math.max(Math.abs(dx),Math.abs(dy)),control={x:to.x,y:from.y};
  for(let i=0;i<=steps;i++){
   const t=i/steps,u=1-t;
@@ -534,22 +537,24 @@ function elevatedPlan(s,from,to,kind,mode,level){
  const fine=isFinePoint(from)&&isFinePoint(to),cells=fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);
  const p={cells,cost:0,changes:[],links:[],anchors:[],micro:[],fine,elevated:true,profile:[],gradeEdges:[],ramps:0,error:null};
  const fail=error=>({...p,error});
- if(!Number.isInteger(level)||level<0||level>3||cells.length<2)return fail("Drag a longer road to change elevation");
+ if(!Number.isInteger(level)||level< -3||level>3||cells.length<2)return fail("Drag a longer road to change elevation");
  const first=s.tiles[id(from.x,from.y)],last=s.tiles[id(to.x,to.y)],start=first.kind==="road"?roadDeck(first):terrainElevation(first),target=terrainElevation(last)+level*3,n=cells.length;
+ const tunnel=level<0||buriedRoad(first);p.tunnel=tunnel;
  if(Math.abs(target-start)>n-1)return fail("Ramp too steep: extend the road");
  if(last.kind==="road"&&roadDeck(last)!==target)return fail("Endpoint height does not match existing road");
  if(first.terrain==="water"&&first.kind!=="road")return fail("Start the bridge on land");
  const seen=new Set();
  for(let i=0;i<n;i++){
-  const c=cells[i],k=id(c.x,c.y),v=s.tiles[k],ground=terrainElevation(v),deck=Math.min(start+i,Math.max(start,target),target+n-1-i);
+  const c=cells[i],k=id(c.x,c.y),v=s.tiles[k],ground=terrainElevation(v),deck=tunnel?Math.max(start-i,Math.min(start,target),target-(n-1-i)):Math.min(start+i,Math.max(start,target),target+n-1-i);
   if(seen.has(k))return fail("Road doubles back");seen.add(k);
-  if(deck<ground)return fail("Terrain blocks this road");
-  if(v.terrain==="water"&&deck-ground<2)return fail("Bridge needs clearance above water");
+  if(!tunnel&&deck<ground)return fail("Terrain blocks this road");
+  if(tunnel&&v.terrain==="water")return fail("Underwater tunnels are not supported yet");
+  if(!tunnel&&v.terrain==="water"&&deck-ground<2)return fail("Bridge needs clearance above water");
   if(v.kind&&v.kind!=="road"||urbanRoot(s,k)!==null)return fail("Bridge cannot cross buildings yet");
   if(hasOverpass(s,k)&&deck!==roadDeck(v))return fail("An elevated span already crosses here");
   const skip=v.kind==="road"&&roadDeck(v)!==deck;
   if(skip){
-   if(i===0||i===n-1||raisedRoad(v)||deck-ground<2)return fail("Road decks conflict");
+   if(i===0||i===n-1||separatedRoad(v)||Math.abs(deck-ground)<2)return fail("Road decks conflict");
    const a=cells[i-1],b=cells[i+1],dx=c.x-a.x,dy=c.y-a.y,lower=roadNeighbors(s,k,N);
    if(Math.abs(dx)+Math.abs(dy)!==1||b.x-c.x!==dx||b.y-c.y!==dy||!lower.length||lower.some(j=>(j%N-c.x)*dx+(Math.floor(j/N)-c.y)*dy!==0))return fail("Cross the lower road at a right angle");
   }
@@ -558,8 +563,8 @@ function elevatedPlan(s,from,to,kind,mode,level){
   const decision=skip?{type:kind,change:false,cost:0}:roadBuildDecision(v,kind,i===0||i===n-1);
   if(decision.error)return fail(decision.error);
   p.profile.push({k,x:c.x,y:c.y,deck,skip,anchor,type:decision.type});
-  if(skip){p.cost+=roadTypes[kind].cost*2;continue;}
-  if(decision.change){p.changes.push(k);p.cost+=decision.cost*(v.kind!=="road"&&deck>ground?2:1);}
+  if(skip){p.cost+=roadTypes[kind].cost*(tunnel?3:2);continue;}
+  if(decision.change){p.changes.push(k);p.cost+=decision.cost*(v.kind!=="road"?(deck<ground?3:deck>ground?2:1):1);}
  }
  const nodes=p.profile.filter(v=>!v.skip);
  for(let i=1;i<nodes.length;i++){
@@ -567,7 +572,7 @@ function elevatedPlan(s,from,to,kind,mode,level){
   if(!d||d>2||d===2&&Math.abs(dx)+Math.abs(dy)!==2)return fail("Only one straight crossing parcel per span is supported");
   if(d===2){
    const middle=id((a.x+b.x)/2,(a.y+b.y)/2);
-   if(!p.profile.some(v=>v.k===middle&&v.skip)||a.deck!==b.deck||a.deck-terrainElevation(s.tiles[middle])<2)return fail("Raise the bridge to a flat deck before crossing");
+   if(!p.profile.some(v=>v.k===middle&&v.skip)||a.deck!==b.deck||Math.abs(a.deck-terrainElevation(s.tiles[middle]))<2)return fail("Build a flat deck with clearance before crossing");
   }else if(dx&&dy&&[s.tiles[id(a.x,b.y)],s.tiles[id(b.x,a.y)]].some(v=>v.kind&&v.kind!=="road"||v.urbanOwner!==undefined))return fail("Diagonal needs a clear corner");
   if(Math.abs(a.deck-b.deck)>d)return fail("Ramp too steep");
   p.gradeEdges.push({a:a.k,b:b.k,dx,dy});
@@ -577,7 +582,7 @@ function elevatedPlan(s,from,to,kind,mode,level){
  return p;
 }
 function plan(s,from,to,kind,mode="grid",level=0){
- if(isRoadTool(kind)&&validCell(from)&&validCell(to)&&(level!==0||raisedRoad(s.tiles[id(from.x,from.y)])))return elevatedPlan(s,from,to,kind,mode,level);
+ if(isRoadTool(kind)&&validCell(from)&&validCell(to)&&(level!==0||separatedRoad(s.tiles[id(from.x,from.y)])))return elevatedPlan(s,from,to,kind,mode,level);
  if(kind==="flatten")return flattenPlan(s,from,to);
  const fine=isRoadTool(kind)&&validCell(from)&&validCell(to)&&isFinePoint(from)&&isFinePoint(to);
  const cells=fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);if(!cells.length||(!zones[kind]&&!isRoadTool(kind)))return {cells,cost:0,changes:[],error:"Invalid construction"};
@@ -585,7 +590,7 @@ function plan(s,from,to,kind,mode="grid",level=0){
  const changes=[],types=new Map(),gradeEdges=[];let cost=0,error=null,ramps=0;
  for(const [i,p] of cells.entries()){const k=id(p.x,p.y),t=s.tiles[k];
   if(isRoadTool(kind)&&t.kind==="road"){
-   if(raisedRoad(t)){error="Select the matching road elevation first";break;}
+   if(separatedRoad(t)){error="Select the matching road elevation first";break;}
 
    const decision=roadBuildDecision(t,kind,i===0||i===cells.length-1);
    if(decision.error){error=decision.error;break;}
@@ -870,7 +875,7 @@ function accessRoads(s,k,roads=reachable(s)){
  if(parent){const owner=moduleOwner(s,k);return owner===null?[]:accessRoads(s,owner,roads);}
  const lots=root===k?urbanLots(s,k):[k];
  const adjacent=new Set(lots.flatMap(j=>neighbors(j%N,Math.floor(j/N))));
- return [...adjacent].filter(j=>roads.has(j)&&!raisedRoad(s.tiles[j])&&!isHighway(s.tiles[j])).sort((a,b)=>a-b);
+ return [...adjacent].filter(j=>roads.has(j)&&!separatedRoad(s.tiles[j])&&!isHighway(s.tiles[j])).sort((a,b)=>a-b);
 }
 function roadTree(s,starts,roads=reachable(s)){
  const prev=new Int32Array(N*N).fill(-1),distance=new Int32Array(N*N).fill(-1),queue=[];
@@ -1504,7 +1509,7 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
  const connected=t.kind==="road"?roads.has(k):t.kind?active(s,k,roads):accessRoads(s,k,roads).length>0;
  const title=t.kind==="road"&&roadClass(t)!=="road"?roadTypes[roadClass(t)].name:b?.name||(z?z.name+" lot":({grass:"Grassland",sand:"Beach",forest:"Forest",water:"Water"}[t.terrain]||"Terrain"));
  const rows=[["Location",x+", "+y],["Terrain",t.terrain],["Elevation",String(t.elevation||0)]];
- if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road deck",String(roadDeck(t))],["Structure",raisedRoad(t)?"Elevated / ramp":"Ground"],["Road class",road.name],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / 4":"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["No frontage","Low","Medium","High"][road.density]]);
+ if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road deck",String(roadDeck(t))],["Structure",buriedRoad(t)?"Tunnel / underground ramp":raisedRoad(t)?"Elevated / ramp":"Ground"],["Road class",road.name],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / 4":"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["No frontage","Low","Medium","High"][road.density]]);
  const connections=roadNeighbors(s,k,N).filter(j=>roadTransition(t,s.tiles[j])!=="through");
  if(connections.length)rows.push(["Highway access",connections.length+" automatic entry / exit connection"+(connections.length===1?"":"s")]);}
  if(t.terrain!=="water")for(const [key,r] of Object.entries(resources))rows.push([r.name+" richness",richness(t,key)+"%"]);
