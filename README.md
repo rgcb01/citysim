@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.3.3, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.4.0, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -14,4 +14,4 @@ In Settings → Pages select GitHub Actions, then run CitySim Pages. The workflo
 
 M0: initial city loop and modules. M1: procedural terrain and seeds. M2: roads and zoning (implemented). M3: citizens and traffic. M4: modular buildings. M5: public services. M6: natural resources. M7: production chains. M8: physical logistics. M9: economy. M10: industrial specialization. M11: regions and trade.
 
-Population and economy are aggregate approximations; individual citizens and vehicle routing are not implemented.
+M3.1–M3.2: residents now have persistent IDs, housing assignments, a working-age proxy (half the population), capacity-limited employment and shortest connected-road commutes. Existing jobs are retained when reachable; new workers select the closest available job. Road edits recalculate assignments. Production uses assigned labor. Population growth remains aggregate; animated vehicles, traffic congestion, individual schedules and education are later phases.

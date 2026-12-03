@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fresh,place,stats,tick,migrate,buildArea,footprint,plan,demand,id,zoneStatus,growthSummary,inspectTile} from './simulation.mjs';
+import {fresh,place,stats,tick,migrate,buildArea,footprint,plan,demand,id,zoneStatus,growthSummary,inspectTile,roadRoute,syncCitizens,citizenSummary} from './simulation.mjs';
 const s=fresh();
 for(const [x,y,k] of [[11,12,'home'],[13,12,'power'],[12,11,'water'],[12,13,'recycle'],[13,13,'incinerator']])assert.equal(place(s,x,y,k),null);
 assert.equal(stats(s).waste,60);
@@ -15,7 +15,7 @@ assert.deepEqual(generateTerrain('alpha'),generateTerrain('alpha'));
 assert.notDeepEqual(generateTerrain('alpha'),generateTerrain('beta'));
 for(let i=0;i<100;i++){const t=generateTerrain('seed-'+i);assert.equal(t.length,576);assert(t.some(x=>x.terrain==='ore'));assert(t.some(x=>x.terrain==='water'));assert.equal(t[12*24+12].terrain,'grass');assert.equal(t[12*24+12].elevation,0);assert(t.every(x=>Number.isInteger(x.elevation)&&x.elevation>=0&&x.elevation<=3));}
 const previous={...fresh(),version:1,tiles:fresh().tiles.map(({elevation,...t})=>t)};
-assert.equal(migrate(previous).version,3);assert.equal(migrate(previous).seed,'legacy');assert(migrate(previous).tiles.every(t=>t.elevation===0));
+assert.equal(migrate(previous).version,4);assert.equal(migrate(previous).seed,'legacy');assert(migrate(previous).tiles.every(t=>t.elevation===0));
 assert.equal(migrate(null),null);
 console.log('Terrain seeds and migration passed');
 
@@ -43,7 +43,7 @@ assert.equal(at(15,13).kind,"shop");
 assert.equal(place(city,12,13,"bulldoze"),null);
 assert.equal(at(12,13).zone,null);assert.equal(at(12,13).kind,null);
 const old={...fresh(),version:2,tiles:fresh().tiles.map(({zone,...t})=>t)};
-assert.equal(migrate(old).version,3);assert(migrate(old).tiles.every(t=>t.zone===null));
+assert.equal(migrate(old).version,4);assert(migrate(old).tiles.every(t=>t.zone===null));
 const poor=fresh();poor.money=1;assert(plan(poor,{x:12,y:12},{x:13,y:12},"road").error);assert.equal(poor.tiles[id(13,12)].kind,null);
 console.log("Road drag, atomic zoning, demand, growth and migration passed");
 
@@ -81,3 +81,26 @@ assert.equal(inspectTile(boot,12,11).title,"Power station");
 assert(inspectTile(boot,12,11).rows.some(([k,v])=>k==="Power capacity"&&v==="100"));
 assert(inspectTile(s,12,13).rows.some(([k,v])=>k==="Adjacent modules"&&v==="Incinerator"));
 console.log("Inspector terrain, building, zone and module details passed");
+
+const commute=fresh("commute");
+assert.equal(buildArea(commute,{x:12,y:12},{x:16,y:12},"road").error,null);
+for(const [x,y,k] of [[12,13,"home"],[16,13,"shop"],[12,11,"power"],[13,11,"water"]])assert.equal(place(commute,x,y,k),null);
+assert.deepEqual(roadRoute(commute,id(12,13),id(16,13)),[12,13,14,15,16].map(x=>id(x,12)));
+for(let i=0;i<10;i++)tick(commute);
+assert(commute.pop>0);
+assert.equal(commute.citizens.length,commute.pop);
+assert.equal(new Set(commute.citizens.map(c=>c.id)).size,commute.pop);
+assert(commute.citizens.every(c=>c.home===id(12,13)));
+assert(citizenSummary(commute).employed>0);
+assert(commute.citizens.every(c=>!c.route||c.route.every(k=>commute.tiles[k].kind==="road")));
+const stable=commute.citizens.map(c=>c.id);syncCitizens(commute);assert.deepEqual(commute.citizens.map(c=>c.id),stable);
+assert.equal(place(commute,14,12,"bulldoze"),null);
+assert.equal(roadRoute(commute,id(12,13),id(16,13)),null);
+assert(commute.citizens.every(c=>c.job!==id(16,13)));
+assert.equal(place(commute,14,12,"road"),null);
+assert(roadRoute(commute,id(12,13),id(16,13)));
+const legacy={...commute,version:3};delete legacy.citizens;delete legacy.nextCitizenId;
+const upgraded=migrate(legacy);assert.equal(upgraded.version,4);assert.equal(upgraded.citizens.length,upgraded.pop);
+assert.equal(migrate(JSON.parse(JSON.stringify(commute))).citizens.length,commute.pop);
+assert(inspectTile(commute,12,13).rows.some(([k])=>k==="Residents"));
+console.log("Persistent citizens, capacity, road routing, disconnection and migration passed");
