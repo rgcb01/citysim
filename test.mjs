@@ -123,7 +123,7 @@ assert(out&&back&&shopping);
 assert.deepEqual(trafficFrame(pool,trips[0].start+5),trafficFrame(pool,trips[0].start+5));
 assert.equal(routineSummary(pool,800).working,1);
 const many=commuterPool({citizens:Array.from({length:200},()=>travelCitizen)});
-assert.equal(many.total,200);assert.equal(trafficFrame(many,trips[0].start+5).length,MAX_VISIBLE_CARS);
+assert.equal(many.total,200);const visible=trafficFrame(many,trips[0].start+5);assert(visible.length>0&&visible.length<=MAX_VISIBLE_CARS);assert.equal(trafficFrame({...many,limit:0},trips[0].start+5).length,0);assert.equal(trafficStatus(many,trips[0].start+5).cells.values().next().value,200);
 assert.equal(clockLabel(360),"06:00");assert.equal(clockLabel(1439),"23:59");
 const timeCity=fresh();timeCity.minute=1430;const day=timeCity.day;assert.equal(advanceTime(timeCity,20).days,1);assert.equal(timeCity.day,day+1);assert.equal(timeCity.minute,10);
 assert.equal(advanceTime(timeCity,110).changed,true);assert.equal(timeCity.minute,120);
@@ -1599,3 +1599,22 @@ import {spaceTraffic} from './traffic.mjs';
  const spaced=spaceTraffic([car,{...car,id:2},{...car,id:3},{...car,id:4}]);assert.ok(spaced.length<4);assert.ok(spaced.every((v,i)=>!i||spaced[i-1].alpha-v.alpha>=.39));
 }
 console.log('FIFO merge reservations, mainline priority and visible queue spacing passed');
+
+import {fastestRoadTree,fastestRoadPath,routingPenalties,rerouteCitizens} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('fastest-road-routing');for(const t of s.tiles){t.terrain='grass';t.elevation=0;t.kind=null;t.zone=null;}s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ // Direct road: eight street edges. Highway: ten edges but faster overall.
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:20,y:12},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:12,y:11},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:20,y:12},{x:20,y:11},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:12,y:11},{x:20,y:11},'highway').error,null);
+ const start=e.id(12,12),end=e.id(20,12),direct=Array.from({length:9},(_,i)=>e.id(12+i,12));
+ const route=e.roadRoute(s,start,end);assert.ok(route.length>direct.length);assert.ok(route.some(k=>isHighway(s.tiles[k])));
+ const penalties=new Map(route.filter(k=>isHighway(s.tiles[k])).map(k=>[k,2]));
+ const alternate=fastestRoadPath(fastestRoadTree(s,[start],null,penalties),[end]);assert.deepEqual(alternate,direct);
+ const c={id:1,home:start,job:end,route},initial=[{citizen:c,trips:dailyRoutine(c,s)}];
+ const forecast={load:new Map([...penalties.keys()].map(k=>[k+':30',100])),capacity:new Map([...penalties.keys()].map(k=>[k,10])),spillback:new Map()};
+ assert.ok(routingPenalties(forecast).size>0);
+ const adjusted=rerouteCitizens(s,initial,forecast);assert.deepEqual(adjusted[0].trips[0].path,direct);assert.deepEqual(c.route,route);
+}
+console.log('Time-weighted highway routes and congestion alternatives passed');

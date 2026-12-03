@@ -52,6 +52,28 @@ export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length|
  const a=state?.tiles?.[k]?.roadAnchor;
  return {x:k%N+(validRoadAnchor(a)?(a[0]+.5)/4:.5),y:Math.floor(k/N)+(validRoadAnchor(a)?(a[1]+.5)/4:.5)};
 }
+// Multi-source Dijkstra, in travel minutes. Service coverage still uses
+// parcel distance; this tree is for trips only.
+export function fastestRoadTree(state,starts,roads=null,penalties=null){
+ const size=state.tiles.length,N=state.size||Math.sqrt(size),prev=new Int32Array(size).fill(-1),distance=new Float64Array(size).fill(-1),heap=[];
+ const less=(a,b)=>a.d<b.d||a.d===b.d&&a.k<b.k;
+ function push(v){let i=heap.length;heap.push(v);while(i>0){const p=(i-1)>>1;if(!less(v,heap[p]))break;heap[i]=heap[p];i=p;}heap[i]=v;}
+ function pop(){const root=heap[0],v=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&less(heap[j+1],heap[j]))j++;if(!less(heap[j],v))break;heap[i]=heap[j];i=j;}heap[i]=v;}return root;}
+ for(const k of starts)if(Number.isInteger(k)&&state.tiles[k]?.kind==="road"&&(!roads||roads.has(k))&&distance[k]<0){distance[k]=0;push({k,d:0});}
+ while(heap.length){const {k,d}=pop();if(d!==distance[k])continue;
+  for(const j of roadNeighbors(state,k,N)){
+   if(roads&&!roads.has(j))continue;
+   const edge=roadEdgeMinutes(state,k,j),extra=penalties?.get(j)||0,next=d+edge*(1+Math.max(0,extra));
+   if(distance[j]<0||next<distance[j]-1e-9){distance[j]=next;prev[j]=k;push({k:j,d:next});}
+  }
+ }
+ return {distance,prev};
+}
+export function fastestRoadPath(tree,ends){
+ let best=-1;for(const k of ends)if(tree.distance[k]>=0&&(best<0||tree.distance[k]<tree.distance[best]||tree.distance[k]===tree.distance[best]&&k<best))best=k;
+ if(best<0)return null;
+ const path=[];for(let k=best;k>=0;k=tree.prev[k])path.push(k);return path.reverse();
+}
 // Derive a shared access curve tangent to the adjacent highway segment.
 export function accessCurve(state,a,b,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
  if(!state?.tiles||roadTransition(state.tiles[a],state.tiles[b])==="through")return null;
@@ -123,7 +145,7 @@ export function roadCapacity(state,k,N=state.size||Math.sqrt(state.tiles?.length
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
 const laneKey=(e,bin)=>e.a+">"+e.b+":"+e.lane+":"+bin;
 export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?.length||576)){
- const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),mergeWait=new Map();
+ const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),mergeWait=new Map(),spillback=new Map();
  for(let k=0;k<(state.tiles?.length||0);k++)if(state.tiles[k].kind==='road')capacity.set(k,roadCapacity(state,k,N));
  for(const r of routines)for(const trip of r.trips){
   const steps=trip.path.length-1;if(steps<1)continue;const dt=(trip.end-trip.start)/steps;
@@ -152,10 +174,18 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
    const headway=1.5+Math.min(6,Math.max(0,occupancy)*3);
    const release=Math.max(item.time,next)+(occupancy>=1?Math.min(6,occupancy*2):0);
    next=release+headway;
-   const waits=mergeWait.get(item.trip)||new Map();waits.set(item.index,release-item.time);mergeWait.set(item.trip,waits);
+   const delay=release-item.time,waits=mergeWait.get(item.trip)||new Map();waits.set(item.index,delay);mergeWait.set(item.trip,waits);
+   // Long queues also consume capacity on up to four upstream parcels.
+   // Attribute pressure to the arrival bucket; keep this bounded.
+   const depth=Math.min(4,Math.floor(delay/6));
+   for(let back=0;back<depth;back++){
+    const upstream=item.trip.path[item.index-back];if(upstream===undefined)break;
+    const key=bucketKey(upstream,item.time),pressure=Math.min(2,delay/(12*(back+1)));
+    spillback.set(key,Math.max(spillback.get(key)||0,pressure));
+   }
   }
  }
- return {load,capacity,laneLoad,mainline,mergeWait};
+ return {load,capacity,laneLoad,mainline,mergeWait,spillback};
 }
 function retimeTrip(trip,start,forecast){
  const steps=trip.path.length-1,free=trip.end-trip.start;
@@ -164,7 +194,8 @@ function retimeTrip(trip,start,forecast){
  for(let i=0;i<steps;i++){
   const k=trip.path[i+1],e=trip.segments?.[i],ratio=(forecast.load.get(bucketKey(k,minute))||0)/(forecast.capacity.get(k)||3);
   const laneRatio=e?.capacity?(forecast.laneLoad.get(laneKey(e,Math.floor(minute/TRAFFIC_BUCKET)))||0)/e.capacity:0;
-  const factor=1+Math.min(1.5,Math.max(0,Math.max(ratio,laneRatio)-1)*.65);
+  const spill=forecast.spillback.get(bucketKey(k,minute))||0;
+  const factor=1+Math.min(1.5,Math.max(0,Math.max(ratio,laneRatio)-1)*.65+spill*.35);
   const motion=(e?.minutes??dt)*factor,wait=forecast.mergeWait.get(trip)?.get(i)||0;
   segmentMotion.push(motion);segmentWait.push(wait);
   minute+=motion+wait;segmentEnds.push(minute);
@@ -186,9 +217,36 @@ function congestedRoutine(trips,forecast){
  }
  return result;
 }
+// Build a conservative peak-period penalty per parcel. A single bounded
+// rerouting pass avoids unstable repeated changes within the same forecast.
+export function routingPenalties(forecast){
+ const penalties=new Map();
+ for(const [key,count] of forecast.load){const k=Number(key.split(":")[0]),cap=forecast.capacity.get(k)||3,pressure=Math.min(1.5,Math.max(0,count/cap-1)*.65);if(pressure>0)penalties.set(k,Math.max(penalties.get(k)||0,pressure));}
+ for(const [key,count] of forecast.spillback){const k=Number(key.split(":")[0]);penalties.set(k,Math.min(2,Math.max(penalties.get(k)||0,count*.35)));}
+ return penalties;
+}
+export function rerouteCitizens(state,baseline,forecast){
+ if(!state.tiles?.some(isHighway))return baseline;
+ const penalties=routingPenalties(forecast);if(!penalties.size)return baseline;
+ const cache=new Map(),maxTrees=128;
+ function routeCost(path){let cost=0;for(let i=1;i<path.length;i++)cost+=roadEdgeMinutes(state,path[i-1],path[i])*(1+(penalties.get(path[i])||0));return cost;}
+ function alternative(path){
+  if(!Array.isArray(path)||path.length<2)return path;
+  const start=path[0],end=path.at(-1);
+  if(!cache.has(start)){if(cache.size>=maxTrees)return path;cache.set(start,fastestRoadTree(state,[start],null,penalties));}
+  const candidate=fastestRoadPath(cache.get(start),[end]);
+  return candidate&&routeCost(candidate)<routeCost(path)*.9?candidate:path;
+ }
+ return baseline.map(r=>{
+  const c=r.citizen,route=alternative(c.route),shoppingRoute=alternative(c.shoppingRoute);
+  return route===c.route&&shoppingRoute===c.shoppingRoute?r:{citizen:c,trips:dailyRoutine({...c,route,shoppingRoute},state)};
+ });
+}
 export function commuterPool(state,limit=MAX_VISIBLE_CARS){
- const baseline=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c,state)}));
- const forecast=forecastLoad(state,baseline);
+ const initial=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c,state)}));
+ const firstForecast=forecastLoad(state,initial);
+ const baseline=rerouteCitizens(state,initial,firstForecast);
+ const forecast=baseline===initial?firstForecast:forecastLoad(state,baseline);
  const routines=baseline.map(r=>({citizen:r.citizen,trips:congestedRoutine(r.trips,forecast)}));
  let workDelay=0,workMinutes=0,plannedWorkMinutes=0,workers=0;
  for(let i=0;i<routines.length;i++){
