@@ -1715,3 +1715,21 @@ console.log('Signed road decks, underground crossing, ramp and save passed');
  assert.equal(deckHeight(s.tiles[c]),0);
 }
 console.log('Long grade-separated spans and layer conflict checks passed');
+
+{
+ const e=createEngine(24),s=e.fresh('smart-zoning');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:15,y:15},'citystreet','diagonal').error,null);
+ const options={density:1,frontage:true},p=e.plan(s,{x:11,y:11},{x:16,y:16},'residential','grid',0,options);
+ assert.equal(p.error,null);assert.ok(p.skipped.length>0);assert.ok(p.cells.length>0);
+ const before=s.money;
+ assert.equal(e.buildArea(s,{x:11,y:11},{x:16,y:16},'residential','grid',0,options).error,null);
+ assert.equal(s.money,before-p.cost);
+ for(const k of p.changes){assert.equal(s.tiles[k].zoneDensity,1);assert.ok(e.accessRoads(s,k).length);assert.equal(e.densityCeiling(s,k),1);}
+ assert.equal(s.tiles[e.id(13,13)].kind,'road');
+ assert.equal(s.tiles[e.id(11,16)].zone,null);
+ const k=p.changes[0],x=k%24,y=Math.floor(k/24);
+ const update=e.buildArea(s,{x,y},{x,y},'residential','grid',0,{density:2,frontage:true});assert.equal(update.cost,0);assert.equal(e.densityCeiling(s,k),2);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(saved.tiles[k].zoneDensity,2);assert.equal(saved.tiles[k].zoneFrontage,true);
+}
+console.log('Street-frontage zoning, density limits, cost and migration passed');
