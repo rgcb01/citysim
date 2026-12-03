@@ -1781,3 +1781,18 @@ import {chooseWalkingPath,pedestrianFrame} from './traffic.mjs';
  assert.equal(chooseWalkingPath(s,home,job,route),null);
 }
 console.log('Walking mode, traffic exclusion, pedestrian animation and return trips passed');
+
+{
+ const e=createEngine(24),s=e.fresh('modular-parks');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=10000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:14,y:12},'footpath').error,null);
+ const k=e.id(15,12),before=s.money;assert.equal(e.place(s,15,12,'park'),null);
+ assert.ok(e.active(s,k,e.reachable(s)));
+ assert.equal(e.place(s,15,11,'parkplaza',k),null);assert.equal(e.place(s,16,12,'parkgarden',k),null);
+ assert.equal(e.moduleOwner(s,e.id(15,11)),k);assert.equal(e.ownedModules(s,k).length,2);assert.equal(s.money,before-70-60-45);
+ assert.equal(e.facilityLayout(s).groups.get(k).members.length,3);
+ assert.ok(e.place(s,15,12,'bulldoze'));
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(e.moduleOwner(saved,e.id(16,12)),k);
+ assert.equal(e.place(saved,13,12,'bulldoze'),null);assert.ok(!e.active(saved,k,e.reachable(saved)));
+}
+console.log('Modular parks, pedestrian access, ownership, costs and save checks passed');
