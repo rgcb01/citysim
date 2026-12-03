@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,isHighway,roadTransition,fastestRoadTree} from './traffic.mjs?v=0.12.5';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.5';
+import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,isHighway,roadTransition,fastestRoadTree} from './traffic.mjs?v=0.12.6';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.6';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;

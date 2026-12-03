@@ -1,6 +1,6 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells} from './simulation.mjs?v=0.12.5';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,roadTransition,accessCurve,curvePoint} from './traffic.mjs?v=0.12.5';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.5';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells} from './simulation.mjs?v=0.12.6';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,roadTransition,accessCurve,curvePoint,signalPhase} from './traffic.mjs?v=0.12.6';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.6';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -137,6 +137,25 @@ function drawRoad(x,y,k,road,overlayColor){
  }
  if(!overlayColor)for(let i=0;i<neighbors.length;i++)if(roadTransition(t,state.tiles[neighbors[i]])!=="through"){
   const end=ends[i];ctx.beginPath();ctx.moveTo(center[0],center[1]);if(controls[i])ctx.quadraticCurveTo(...controls[i],...end);else ctx.lineTo(...end);ctx.strokeStyle='#ebc879';ctx.lineWidth=Math.max(1,1.6*zoom);ctx.setLineDash([3*zoom,2*zoom]);ctx.stroke();ctx.setLineDash([]);
+ }
+ // Derived traffic control; nothing is persisted and no new toolbar button.
+ const junction=trafficPool.forecast.controls.get(k);
+ if(junction&&!overlayColor){
+  const phase=junction.kind==="signal"?signalPhase(junction,state.minute):junction.major;
+  for(const [axis,approaches] of junction.axes.entries())for(const j of approaches){
+   const p=roadPoint(state,j,N),dx=p.x-anchor.x,dy=p.y-anchor.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
+   const x=anchor.x+ux*.34-uy*.23,y=anchor.y+uy*.34+ux*.23,z=roadDeck(t)*9+2;
+   const base=project(x,y,z);
+   if(junction.kind==="signal"){
+    const top=project(x,y,z+8);
+    line(base,top,'#354145',Math.max(1,1.4*zoom));
+    ctx.fillStyle='#283438';ctx.fillRect(top[0]-2.6*zoom,top[1]-2.6*zoom,5.2*zoom,5.2*zoom);
+    ctx.fillStyle=phase===axis?'#62d981':phase===-1?'#f5c867':'#eb635b';ctx.beginPath();ctx.arc(top[0],top[1],Math.max(1.3,1.8*zoom),0,Math.PI*2);ctx.fill();
+   }else if(axis!==junction.major){
+    const top=project(x,y,z+5);line(base,top,'#354145',Math.max(1,zoom));
+    ctx.fillStyle='#f1e8d3';ctx.strokeStyle='#b45748';ctx.lineWidth=Math.max(.7,zoom);ctx.beginPath();ctx.moveTo(top[0]-2.5*zoom,top[1]-2*zoom);ctx.lineTo(top[0]+2.5*zoom,top[1]-2*zoom);ctx.lineTo(top[0],top[1]+2.5*zoom);ctx.closePath();ctx.fill();ctx.stroke();
+   }
+  }
  }
  ctx.restore();
 }
@@ -576,7 +595,7 @@ function updateInspector(a=stats(state)){
  updateModulePanel(selectedKey);
  $('inspect-title').textContent=data.title;
  $('inspect-status').textContent=data.status;
- if(state.tiles[id(selected.x,selected.y)].kind==='road'){const k=id(selected.x,selected.y),live=trafficCell(state,k,trafficCache,trafficPool,state.minute),forecast=trafficCell(state,k,trafficCache,trafficPool,state.minute,'forecast');data.rows.push(['Current vehicles',String(live.count)],['Road capacity',String(live.capacity)],['Traffic',live.level.label],['Current load',Math.round(live.ratio*100)+'%'],['Forecast load',Math.round(forecast.ratio*100)+'%']);}
+ if(state.tiles[id(selected.x,selected.y)].kind==='road'){const k=id(selected.x,selected.y),live=trafficCell(state,k,trafficCache,trafficPool,state.minute),forecast=trafficCell(state,k,trafficCache,trafficPool,state.minute,'forecast');data.rows.push(['Current vehicles',String(live.count)],['Road capacity',String(live.capacity)],['Traffic',live.level.label],['Current load',Math.round(live.ratio*100)+'%'],['Forecast load',Math.round(forecast.ratio*100)+'%']);const c=trafficPool.forecast.controls.get(k);if(c)data.rows.push(['Intersection control',c.kind==='signal'?'Automatic traffic lights':'Yield / priority'],...(c.kind==='signal'?[['Signal phase',['East / west','North / south'][signalPhase(c,state.minute)]||'All red']]:[]));}
  $('inspect-rows').replaceChildren(...data.rows.flatMap(([key,value])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=value;return [dt,dd];}));
 }
 function updateModulePanel(parent){
