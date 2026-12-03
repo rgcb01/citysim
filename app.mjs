@@ -143,7 +143,7 @@ function drawRoad(x,y,k,road,overlayColor){
 function drawCar(car){
  const za=roadDeck(state.tiles[car.from])*9,zb=roadDeck(state.tiles[car.to])*9;
  const ground=za+(zb-za)*car.alpha;
- const halfL=.18,halfW=.10;
+ const halfL=.18,halfW=car.highway?.065:.10;
  const corner=(l,w,z)=>project(car.x+car.dx*l-car.dy*w,car.y+car.dy*l+car.dx*w,ground+z);
  const a=corner(-halfL,-halfW,4),b=corner(halfL,-halfW,4),c=corner(halfL,halfW,4),d=corner(-halfL,halfW,4);
  const base=[corner(-halfL,-halfW,0),corner(halfL,-halfW,0),corner(halfL,halfW,0),corner(-halfL,halfW,0)];

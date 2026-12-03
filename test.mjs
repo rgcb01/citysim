@@ -1579,3 +1579,23 @@ import {highwaySegments,forecastLoad as laneForecast} from './traffic.mjs';
  assert.ok(laneForecast(s,[{citizen:c,trips}]).laneLoad.size>0);
 }
 console.log('Directional highway lanes, access acceleration and lane capacity passed');
+
+import {spaceTraffic} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('merge-queue');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:14,y:12},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:14,y:12},{x:20,y:12},'highway').error,null);
+ const path=[14,15,16,17].map(x=>e.id(x,12)),main=path.slice(1),c={id:1,home:path[0],job:path.at(-1),route:path};
+ const trip=dailyRoutine(c,s)[0],first={citizen:c,trips:[trip]},second={citizen:{...c,id:2},trips:[{...trip}]};
+ const free=laneForecast(s,[first,second]);assert.equal(free.mergeWait.get(trip).get(0),0);assert.ok(free.mergeWait.get(second.trips[0]).get(0)>0);
+ // Demand from outer-lane mainline traffic raises merge headway.
+ const through={id:3,home:main[0],job:main.at(-1),route:main},base=dailyRoutine(through,s)[0];
+ // Construct synthetic approach-aligned mainline demand for the target tile.
+ const entryNode=path[1],incoming={a:path[2],b:entryNode,lane:0,highway:true,transition:'through',capacity:5,minutes:10};
+ const mainTrip={path:[path[2],entryNode],start:trip.start,end:trip.segmentEnds[0]+1,segments:[incoming],segmentEnds:[trip.segmentEnds[0]+1]};
+ const busy=laneForecast(s,[first,second,...Array.from({length:30},(_,i)=>({citizen:{id:i+100},trips:[mainTrip]}))]);
+ assert.ok(busy.mergeWait.get(trip).get(0)>0);
+ const car=carPosition(c,trip.start+(trip.segmentEnds[0]-trip.start)*.9,24,[trip]);assert.ok(car);
+ const spaced=spaceTraffic([car,{...car,id:2},{...car,id:3}]);assert.ok(spaced.length<3);assert.ok(spaced.every((v,i)=>!i||spaced[i-1].alpha-v.alpha>=.39));
+}
+console.log('FIFO merge reservations, mainline priority and visible queue spacing passed');
