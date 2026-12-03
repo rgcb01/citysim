@@ -567,7 +567,7 @@ function elevatedPlan(s,from,to,kind,mode,level){
    const a=cells[i-1],b=cells[i+1],dx=c.x-a.x,dy=c.y-a.y;
    if(Math.abs(dx)+Math.abs(dy)!==1||b.x-c.x!==dx||b.y-c.y!==dy)return fail("Cross occupied parcels in a straight line");
    if(v.kind==="road"){
-    const lower=roadNeighbors(s,k,N);if(!lower.length||lower.some(j=>(j%N-c.x)*dx+(Math.floor(j/N)-c.y)*dy!==0))return fail("Cross existing roads at a right angle");
+    const lower=roadNeighbors(s,k,N);if(!lower.some(j=>(j%N-c.x)*dx+(Math.floor(j/N)-c.y)*dy===0))return fail("Cross existing roads at a right angle");
    }
   }
   const anchor=c.anchor??(validRoadAnchor(v.roadAnchor)?v.roadAnchor:null);

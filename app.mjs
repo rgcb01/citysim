@@ -255,7 +255,29 @@ function drawUrbanFootprint(bounds,b,root){
   for(let u=X+.13;u<wallX-.12;u+=pitch)line(localProject(u,wallY,4),localProject(u+.10,wallY,10),'#82765f',2.4*zoom);
  }
 }
+const hudLevels=Array.from({length:7},(_,i)=>{const el=document.createElement('span');el.textContent=i===3?'0':i>3?'+'+(i-3):String(i-3);$('road-hud-levels').append(el);return el;});
+function updateRoadHUD(p=null){
+ const hud=$('road-build-hud'),visible=isRoadTool(tool);hud.hidden=!visible;if(!visible)return;
+ $('road-hud-tool').textContent=labels[tool];$('road-hud-level').textContent=roadLevel===0?'Ground':roadLevel>0?'+'+roadLevel+' · Elevated':roadLevel+' · Tunnel';
+ hudLevels.forEach((el,i)=>el.dataset.active=String(i-3===roadLevel));
+ const panel=$('road-hud-plan');panel.hidden=!p;hud.dataset.invalid=String(!!p?.error);if(!p)return;
+ $('road-hud-length').textContent=p.cells.length+' parcels';$('road-hud-cost').textContent='$'+p.cost.toLocaleString('en-US');
+ const profile=p.profile||[],graph=$('road-hud-profile');graph.hidden=profile.length<2;
+ let detail=p.error||'Ready to build';
+ if(!p.error&&profile.length){
+  const first=profile[0],last=profile.at(-1),rise=last.deck-first.deck,skips=profile.filter(v=>v.skip).length;
+  detail=(rise>0?'Climb +'+rise:rise<0?'Descent '+rise:'Level deck')+' height units'+(skips?' · '+skips+' separated crossing(s)':'');
+ }
+ if(!p.error&&p.ramps)detail+=' · '+p.ramps+' highway access';
+ $('road-hud-detail').textContent=detail;
+ if(!graph.hidden){
+  const ground=profile.map(v=>state.tiles[v.k].elevation||0),deck=profile.map(v=>v.deck),lo=Math.min(...ground,...deck)-1,hi=Math.max(...ground,...deck)+1;
+  const path=values=>values.map((v,i)=>(i?'L':'M')+(5+i*210/(values.length-1)).toFixed(1)+' '+(51-(v-lo)/(hi-lo)*46).toFixed(1)).join(' ');
+  $('road-hud-ground').setAttribute('d',path(ground));$('road-hud-deck').setAttribute('d',path(deck));
+ }
+}
 function render(){
+ updateRoadHUD();
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#d8e2d2';ctx.fillRect(0,0,w,h);
  pickFaces=[];groundFaces=[];deckFaces=[];const roads=roadCache,cityStats=cityStatsCache;frameCars=trafficFrame(trafficPool,state.minute,N);const carsByCell=new Map();for(const car of frameCars){if(!carsByCell.has(car.cell))carsByCell.set(car.cell,[]);carsByCell.get(car.cell).push(car);}
  // Clip traversal to a padded isometric viewport. Include tall buildings
@@ -432,9 +454,18 @@ function render(){
  if(moduleBuild){const option=moduleOptions(state,moduleBuild.parent).find(o=>o.kind===moduleBuild.kind);for(const k of option?.cells||[])tile(k%N,Math.floor(k/N),'#8bcaa477','#3a855b');}
  if(brush){
   const p=plan(state,brush.from,brush.to,brush.kind,brush.mode,brush.level);
+  if(isRoadTool(brush.kind))updateRoadHUD(p);
   if(p.elevated){
    const pts=p.profile.map(c=>project(c.x+(c.anchor?(c.anchor[0]+.5)/4:.5),c.y+(c.anchor?(c.anchor[1]+.5)/4:.5),(p.tunnel?heightAt(c.x,c.y):c.deck*9)+3));
    for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],p.error?'#d35e54':p.tunnel?'#8f77db':'#fff',Math.max(3,6*zoom));
+   // Mark endpoints and each change of slope; show the actual deck level.
+   for(let i=0;i<pts.length;i++){
+    const v=p.profile[i],before=p.profile[i-1],after=p.profile[i+1];
+    if(i&&after&&v.deck-before.deck===after.deck-v.deck&&!v.skip)continue;
+    const [px,py]=pts[i];ctx.save();ctx.font=Math.max(10,11*zoom)+'px system-ui';ctx.textAlign='center';
+    const relative=v.deck-(state.tiles[v.k].elevation||0),label=(relative>0?'+':'')+relative;
+    const width=ctx.measureText(label).width+10;ctx.fillStyle=p.error?'#91463e':'#26382f';ctx.fillRect(px-width/2,py-19*zoom,width,14*zoom);ctx.fillStyle='#fff';ctx.fillText(label,px,py-8*zoom);ctx.restore();
+   }
    if(p.error)for(const c of p.cells)tile(c.x,c.y,'#d35e5433','#b5483c');
   }else{
   if(isRoadTool(brush.kind)&&p.cells.length>1&&!p.fine){

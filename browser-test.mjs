@@ -254,7 +254,12 @@ try{
  await roadPage.mouse.move(rx+96,ry-36,{steps:8});
  await roadPage.keyboard.press('PageUp');
  assert.equal(await roadPage.locator('#road-level').inputValue(),'1');
+ assert.match(await roadPage.locator('#road-hud-level').textContent(),/\+1/);
+ assert.equal(await roadPage.locator('#road-hud-plan').isVisible(),true);
+ assert.equal(await roadPage.locator('#road-hud-profile').isVisible(),true);
+ assert.match(await roadPage.locator('#road-hud-detail').textContent(),/Climb \+3/);
  await roadPage.mouse.up();
+ assert.equal(await roadPage.locator('#road-hud-plan').isVisible(),false);
  await roadPage.locator('#save').click();
  const raisedSave=await roadPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
  assert.equal(raisedSave.tiles[roadEngine.id(64,60)].roadDeck,3);
