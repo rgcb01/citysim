@@ -139,7 +139,7 @@ const urbanDensityLevels=[{key:'low',label:'Low density',color:'#9ab7a0'},{key:'
 const urbanQualityLevels=[{key:'economy',label:'Economy / basic',color:'#c7b598'},{key:'standard',label:'Standard / modern',color:'#a5b6c5'},{key:'premium',label:'Premium / advanced',color:'#746a9a'}];
 export function urbanOverlay(state,catalog,axis){
  const levels=axis==='density'?urbanDensityLevels:urbanQualityLevels,cells=new Map();
- for(let k=0;k<state.tiles.length;k++){const b=catalog?.[state.tiles[k].kind];if(b?.urban)cells.set(k,{value:b[axis],level:levels[b[axis]-1]});}
+ for(let k=0;k<state.tiles.length;k++){const t=state.tiles[k],b=catalog?.[t.kind||state.tiles[t.urbanOwner]?.kind];if(b?.urban)cells.set(k,{value:b[axis],level:levels[b[axis]-1]});}
  return cells;
 }
 export const overlayRegistry={

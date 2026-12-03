@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.9.3, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.9.4, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -69,3 +69,5 @@ Urban-first roadmap: pause M8.2–M8.6, retain completed industries and inventor
 M9.2–3 urban variants: residential and commercial buildings use independent density (1–3) and quality (1–3) attributes, with nine archetypes per use. Existing home/shop remain economy low-density starters. Mansions house four people while affordable towers house 64. Retail capacity and jobs are separate: offices create jobs but no shopping destinations. New construction starts low-density; quality is selected from local land value, amenities and safety. Redevelopment checks road ceiling, occupancy, demand and incremental utility capacity; quality upgrades never evict existing occupants. One redevelopment per use per growth cycle. Density and quality overlays and inspector rows added. Quality is building quality, not yet citizen wealth or rent; commercial archetypes are provisional, industrial density remains M9.4. Run #37 validated M9.1.
 
 M9.4: zoned factories gain nine independent density/technology archetypes. All use the existing construction-material recipe, with higher technology trading electricity for throughput and lower emissions per output. Industrial technology uses local utility/access/safety and land-value thresholds as a provisional proxy until education arrives. Occupancy, demand, road ceiling and utility headroom gate redevelopment. Factory-family modules retain compatibility and ownership across variants, and compatible local stocks are retained. Existing specialized industries remain unchanged. Run #38 validated and deployed M9.2–3.
+
+M9.5: contiguous, flat, same-zone vacant parcels can be reserved by one urban building during development/redevelopment. Mansions and high-density buildings prefer 2×2; supermarkets and medium-density buildings generally prefer 1×2 or 2×1. Fallback to smaller footprints is allowed. Root holds all capacity, inventory and citizen references; access can use any parcel frontage. Reserved cells cannot be independently zoned or constructed; demolition clears the entire footprint and recovers root inventory. Overlay/inspector cover the whole footprint, and the isometric renderer draws a single larger building. Existing single-tile buildings remain valid; no forced mergers of occupied sites, no footprints above 2×2 yet. Run #39 validated and deployed M9.4.
