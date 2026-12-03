@@ -1052,3 +1052,26 @@ assert.equal(moduleOwner(closedFactory,closedModule),closedRoot);
 assert.equal(canReopen(closedFactory,closedRoot),false); // no workforce
 assert.equal(place(closedFactory,15,11,"bulldoze"),"Remove modules first");
 console.log("Daily urban deterioration, grace period, abandonment, reopening, saved recovery and modular closure passed");
+
+import {urbanAppearance} from './simulation.mjs';
+const styleCity=fresh("urban-art");for(const t of styleCity.tiles){t.terrain="grass";t.elevation=0;}
+styleCity.money=30000;
+assert.equal(buildArea(styleCity,{x:12,y:12},{x:20,y:12},"avenue").error,null);
+for(let x=12;x<=20;x++)assert.equal(place(styleCity,x,13,"home"),null);
+const styles=Array.from({length:9},(_,i)=>urbanAppearance(styleCity,id(12+i,13)));
+assert.equal(new Set(styles.map(a=>a.variant)).size,3);
+assert.equal(new Set(styles.map(a=>a.roof)).size,3);
+const styleBefore=urbanAppearance(styleCity,id(12,13));
+styleCity.day=12;styleCity.minute=960;
+assert.deepEqual(urbanAppearance(styleCity,id(12,13)),styleBefore);
+const styleReload=migrate(JSON.parse(JSON.stringify(styleCity)));
+assert.deepEqual(urbanAppearance(styleReload,id(12,13)),styleBefore);
+styleCity.tiles[id(12,13)].zone="residential";styleCity.tiles[id(12,13)].condition=25;
+assert.equal(urbanAppearance(styleCity,id(12,13)).condition,25);
+styleCity.tiles[id(12,13)].abandoned=true;
+assert.equal(urbanAppearance(styleCity,id(12,13)).closed,true);
+assert.equal(urbanAppearance(styleCity,id(12,13)).variant,styleBefore.variant);
+assert.equal(urbanAppearance(styleCity,id(12,12)),null);
+assert.equal(urbanAppearance(lotCity,mansionFar).style,urbanAppearance(lotCity,mansionRoot).style);
+assert(inspectTile(styleCity,12,13).rows.some(([k,v])=>k==="Architecture"&&v===styleBefore.style));
+console.log("Deterministic architecture, visual variation, condition, multi-lot style identity and save stability passed");

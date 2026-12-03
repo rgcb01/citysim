@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.9.5';
-import {generateTerrain} from './terrain.mjs?v=0.9.5';
+import {commuterPool,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.9.6';
+import {generateTerrain} from './terrain.mjs?v=0.9.6';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
 const resources={stone:{name:"Stone",minimum:25},coal:{name:"Coal",minimum:25},iron:{name:"Iron ore",minimum:25},oil:{name:"Crude oil",minimum:25},crops:{name:"Crops",minimum:25},timber:{name:"Timber",minimum:25}};
@@ -279,6 +279,23 @@ function modulePlan(s,parent,kind,k){
 function moduleOptions(s,parent){
  const t=s.tiles[parent];if(!t)return [];
  return Object.entries(catalog).filter(([,b])=>compatibleParent(t.kind,b.parent)).map(([kind,b])=>({kind,name:b.name,cost:b.cost,jobs:b.jobs||0,power:b.power||0,water:b.water||0,waste:b.waste||0,processing:b.processing||0,stoneStorage:b.stoneStorage||0,goodsStorage:b.goodsStorage||0,dispatch:b.dispatch||0,fire:b.fire||0,health:b.health||0,security:b.security||0,extraction:b.extraction||0,resource:b.resource||null,rawStorage:b.rawStorage||{},productStorage:b.productStorage||{},recipe:b.recipe||null,...operatingProfile(kind),cells:neighbors(parent%N,Math.floor(parent/N)).filter(k=>!modulePlan(s,parent,kind,k))}));
+}
+// Appearance is derived from seed and root position, never from animation time.
+function urbanAppearance(s,k){
+ const root=urbanRoot(s,k);if(root===null)return null;
+ const t=s.tiles[root],b=catalog[t.kind],q=b.quality,d=b.density;
+ let hash=2166136261;
+ for(const c of String(s.seed)+":"+root+":"+t.kind){hash=Math.imul(hash^c.charCodeAt(0),16777619);}
+ const variant=(hash>>>0)%3,condition=urbanCondition(t),res=b.urban==="residential",industrial=b.urban==="industrial";
+ const palettes=industrial?[
+  ["#b4a18e","#b9b29b","#a6aca0"],["#a7b9b3","#9fb5b9","#bbc4ae"],["#c2d2cd","#b4c8d5","#d4ddd2"]
+ ]:res?[
+  ["#c8ac93","#b9b7a0","#c9b8ac"],["#e0c9af","#c1ccc2","#d5c9ad"],["#efe5d5","#e5ddd2","#d4e0d9"]
+ ]:[
+  ["#a5b5af","#bea98d","#b0b7a3"],["#9eb6c5","#c3c9ba","#a8b7ba"],["#c3d3d5","#d8ddd1","#bccbdc"]
+ ];
+ const styles=industrial?(q===1?["Brick shed","Sawtooth shed","Heavy workshop"]:q===2?["Modern shed","Ribbed hall","Assembly hall"]:["Clean manufacturing","Technical campus","Precision hall"]):res?(d===1?(q===3?["Courtyard villa","Modern villa","Garden mansion"]:["Gabled house","Flat-roof house","Hipped house"]):["Balcony block","Ribbon windows","Stepped block"]):b.retail?["Awning frontage","Glazed storefront","Corner market"]:["Ribbon office","Glass office","Setback office"];
+ return {variant,style:styles[variant],roof:palettes[q-1][variant],height:industrial?16+d*5:d===1?17:d===2?36+variant*2:60+variant*4,condition,closed:t.abandoned===true};
 }
 function urbanCondition(t){return Number.isFinite(t?.condition)?Math.max(0,Math.min(100,Math.round(t.condition))):100;}
 function closedBuilding(s,k){
@@ -786,6 +803,7 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
  if(z&&!b)for(const [key,label] of [["power","Power coverage"],["water","Water coverage"]]){const c=a.utilities[key].coverage.get(k);rows.push([label,c?.distance==null?"Out of range":c.distance+" road tiles · "+c.remaining+" spare capacity"]);}
  if(b){
   if(b.urban){
+   rows.push(["Architecture",urbanAppearance(s,k).style]);
    rows.push(["Building condition",urbanCondition(t)+" / 100"],["Lifecycle",t.abandoned?"Abandoned":urbanCondition(t)<100?"Deteriorating / repairing":"Healthy"],["Days under stress",String(t.badDays||0)]);
    if(t.abandoned)rows.push(["Recovery progress",(t.recoveryDays||0)+" / 3 healthy days"]);
    const bounds=urbanBounds(s,k);rows.push(["Building footprint",bounds.width+" × "+bounds.height+" ("+bounds.lots.length+" tiles)"]);
@@ -1101,6 +1119,6 @@ function advanceTime(s,minutes){
  }
  return {changed,days};
 }
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance}=engine();

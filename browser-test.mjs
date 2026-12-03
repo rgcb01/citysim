@@ -121,6 +121,7 @@ try{
  assert.match(await page.locator('#inspect-rows').innerText(),/Technology level/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Building footprint/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Building condition/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Architecture/);
  assert.match(await page.locator('[data-module=processor]').innerText(),/\+4 stone\/day/);
  await page.locator('[data-module=processor]').click();
  await page.mouse.click(mx+48,my+60);
