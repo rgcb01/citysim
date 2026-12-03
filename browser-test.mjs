@@ -91,7 +91,8 @@ try{
   assert.match(await page.locator('#resource-summary').textContent(),/Crops/);
   await page.locator('[data-tool=depot]').click();assert.equal(await page.locator('[data-tool=depot]').getAttribute('aria-pressed'),'true');
   for(const kind of ['steelmill','refinery','sawmill','foodplant','cementplant']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
-  assert.match(await page.locator('#product-summary').textContent(),/steel/);
+  for(const kind of ['toolworks','machineworks','furnitureworks','precastworks']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
+  assert.match(await page.locator('#product-summary').textContent(),/machinery/);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }

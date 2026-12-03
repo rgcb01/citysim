@@ -1,14 +1,14 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand} from './simulation.mjs?v=0.8.1';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.8.1';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.8.1';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand} from './simulation.mjs?v=0.8.2';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.8.2';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.8.2';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
 let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 let overlay='none',overlayMode='live',overlayCells=new Map(),trafficCache=null;
 let lastClockPaint=0,trafficPool=commuterPool(state),lastFrame=null,lastPaint=0,cityStatsCache=stats(state),roadCache=reachable(state),frameCars=[],facilityView=facilityLayout(state),operationsCache=null;
-const colors={steelmill:'#a7a4a2',blastfurnace:'#9c9894',refinery:'#aeb4a5',distillation:'#9eaba1',sawmill:'#b9a184',sawline:'#a98e6e',foodplant:'#c3c6aa',packline:'#b5bca2',cementplant:'#b8b5a5',cementkiln:'#ada89a',home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',crusher:'#9d998d',coalmine:'#777f7a',coalshaft:'#888f88',ironmine:'#b39983',ironshaft:'#ad9584',oilwell:'#b8ae8c',oilpump:'#a5a18c',farm:'#bcad81',cropfield:'#a8b476',forestry:'#829b7c',loggingplot:'#72936b',depot:'#adb6b0',bulkstorage:'#b6aa94',grainstorage:'#d4c5a4',oilstorage:'#a2b0b4',timberstorage:'#ad9576',goodsdepot:'#aab7b9',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79',firestation:'#b77d70',firebay:'#c7a391',clinic:'#d0ded4',ward:'#c4d5cd',police:'#91a6b8',patrol:'#a5b7c1'};
-const labels={road:'Road',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',coalmine:'Coal mine',ironmine:'Iron mine',oilwell:'Oil well',farm:'Farm',forestry:'Forestry',depot:'Storage',steelmill:'Steel mill',refinery:'Refinery',sawmill:'Sawmill',foodplant:'Food plant',cementplant:'Cement',power:'Power',water:'Water',recycle:'Recycle',park:'Park',firestation:'Fire',clinic:'Clinic',police:'Police',bulldoze:'Remove',inspect:'Inspect'};
+const colors={toolworks:'#a5b6b4',toolline:'#95a9a6',machineworks:'#a7adbd',machineline:'#979eaf',furnitureworks:'#c0aa8d',furnitureline:'#b29c82',precastworks:'#bab6ac',precastline:'#aaa99e',steelmill:'#a7a4a2',blastfurnace:'#9c9894',refinery:'#aeb4a5',distillation:'#9eaba1',sawmill:'#b9a184',sawline:'#a98e6e',foodplant:'#c3c6aa',packline:'#b5bca2',cementplant:'#b8b5a5',cementkiln:'#ada89a',home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',crusher:'#9d998d',coalmine:'#777f7a',coalshaft:'#888f88',ironmine:'#b39983',ironshaft:'#ad9584',oilwell:'#b8ae8c',oilpump:'#a5a18c',farm:'#bcad81',cropfield:'#a8b476',forestry:'#829b7c',loggingplot:'#72936b',depot:'#adb6b0',bulkstorage:'#b6aa94',grainstorage:'#d4c5a4',oilstorage:'#a2b0b4',timberstorage:'#ad9576',goodsdepot:'#aab7b9',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79',firestation:'#b77d70',firebay:'#c7a391',clinic:'#d0ded4',ward:'#c4d5cd',police:'#91a6b8',patrol:'#a5b7c1'};
+const labels={road:'Road',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',coalmine:'Coal mine',ironmine:'Iron mine',oilwell:'Oil well',farm:'Farm',forestry:'Forestry',depot:'Storage',steelmill:'Steel mill',refinery:'Refinery',sawmill:'Sawmill',foodplant:'Food plant',cementplant:'Cement',toolworks:'Tools',machineworks:'Machinery',furnitureworks:'Furniture',precastworks:'Precast',power:'Power',water:'Water',recycle:'Recycle',park:'Park',firestation:'Fire',clinic:'Clinic',police:'Police',bulldoze:'Remove',inspect:'Inspect'};
 const zoneColors={residential:'#86bb82',commercial:'#83a9d4',industrial:'#d9b66f'};
 function origin(){return {x:w/2+pan.x,y:h*.45-N*12*zoom+pan.y};}
 function project(x,y,z=0){const o=origin();return [o.x+(x-y)*24*zoom,o.y+((x+y)*12-z)*zoom];}
@@ -34,6 +34,7 @@ function tile(x,y,fill,stroke){const z=heightAt(x,y);polygon([project(x,y,z),pro
 function block(x,y,dx,dy,z,c){const a=localProject(x,y,z),b=localProject(x+dx,y,z),d=localProject(x+dx,y+dy,z),e=localProject(x,y+dy,z);polygon([b,d,localProject(x+dx,y+dy),localProject(x+dx,y)],'#788c83');polygon([e,d,localProject(x+dx,y+dy),localProject(x,y+dy)],'#a0afa2');polygon([a,b,d,e],c,'#64796c');}
 function line(a,b,c,width){ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=c;ctx.lineWidth=width;ctx.stroke();}
 const facilityPalettes={
+ toolworks:{pad:'#b7c2ba',edge:'#858b7e',link:'#d3ccba'},machineworks:{pad:'#b8bdc5',edge:'#858b7e',link:'#d3ccba'},furnitureworks:{pad:'#c5b9a5',edge:'#858b7e',link:'#d3ccba'},precastworks:{pad:'#c7c3b6',edge:'#858b7e',link:'#d3ccba'},
  steelmill:{pad:'#b6b7ae',edge:'#858b7e',link:'#d3ccba'},refinery:{pad:'#bdc1b3',edge:'#858b7e',link:'#d3ccba'},sawmill:{pad:'#c1b89f',edge:'#858b7e',link:'#d3ccba'},foodplant:{pad:'#c3ccbc',edge:'#858b7e',link:'#d3ccba'},cementplant:{pad:'#c3bca9',edge:'#858b7e',link:'#d3ccba'},
  depot:{pad:'#b8bdb1',edge:'#859388',link:'#d1d6c8'},
  farm:{pad:'#b9b78c',edge:'#8d936a',link:'#d4c9a3'},forestry:{pad:'#a6bb9c',edge:'#728b70',link:'#c6d0b1'},
@@ -132,6 +133,19 @@ function render(){
      for(let i=0;i<3;i++)block(x+.15,y+.19+i*.22,.68,.13,v==='timberstorage'?7:10,v==='timberstorage'?'#947354':['#aba59a','#626f69','#af8973'][i]);
     }else{
      block(x+.10,y+.14,.80,.70,v==='depot'?18:23,colors[v]);for(let i=0;i<3;i++)block(x+.18+i*.23,y+.64,.17,.20,7,'#d3d4c6');
+    }
+   }else if(['toolworks','toolline','machineworks','machineline','furnitureworks','furnitureline','precastworks','precastline'].includes(v)){
+    const group=catalog[v].recipe;
+    block(x+.10,y+.12,.78,.73,group==='machinery'?25:19,colors[v]);
+    if(group==='machinery'||group==='tools'){
+     block(x+.18,y+.22,.28,.28,group==='machinery'?29:22,'#a3a9a7');
+     for(let i=0;i<3;i++)block(x+.21+i*.22,y+.68,.15,.12,7,'#73847f');
+    }else if(group==='furniture'){
+     for(let i=0;i<3;i++)block(x+.18,y+.65+i*.065,.58,.045,6,'#947455');
+     block(x+.52,y+.18,.22,.24,22,'#d2c4aa');
+    }else{
+     for(let i=0;i<3;i++)block(x+.16+i*.23,y+.62,.17,.24,8,'#d0cdc1');
+     block(x+.60,y+.17,.17,.20,25,'#a5aa9c');
     }
    }else if(['steelmill','blastfurnace','refinery','distillation','sawmill','sawline','foodplant','packline','cementplant','cementkiln'].includes(v)){
     const group=catalog[v].recipe;

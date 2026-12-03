@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.8.1, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.8.2, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -53,3 +53,5 @@ M6.6: a Storage depot provides additional stone and goods capacity; attach bulk 
 M7.1: the recipe registry supports integer batches, multiple inputs and outputs, independent storage constraints, non-mutating previews and deterministic settlement. Existing factory/processing/manufacturing modules use the construction-material recipe; legacy daily production and retail economics are preserved. Steel, fuel, lumber, food and cement recipes and saved product stocks are defined but have no production buildings or buyers yet. Product stocks have provisional separate 100-unit capacities. Production is still pooled citywide. Run #29 validated and deployed M6.6.
 
 M7.2: build steel mills, oil refineries, sawmills, food processing plants and cement plants; each has a dedicated physical production expansion, jobs, utilities, upkeep, waste and emission profiles. Their staffed recipe batch capacities feed the shared recipe engine. Distribution warehouse modules add 60 each steel/lumber/food/cement capacity, oil tanks add 120 fuel capacity, preserving stocks on disconnection. Inspect recipes, effective complex output and stocks; product balances appear in the sidebar. No buyers for new products yet; consumption and secondary recipes follow. Run #30 validated and deployed M7.1.
+
+M7.3: tool, machinery, furniture and precast factories have modular production lines, differentiated jobs, utility requirements, maintenance, emissions and storage. Primary recipes settle before secondary recipes each day so new intermediate products can be consumed the same day. Scarce shared inputs are allocated deterministically in registry order (tools, machinery, furniture, components); no ingredient is spent for an incomplete batch. Existing saves receive zero-valued new stocks; distribution warehouse modules add 60 capacity each. No new buyers or construction requirements yet; consumption follows M7.4. Run #31 validated and deployed M7.2.

@@ -640,7 +640,7 @@ assert.equal(newFlow.recipes.fuel.batches,2);
 assert.equal(runRecipe(recipeCity,recipeStats,"missing",2),null);
 assert.equal(runRecipe(recipeCity,recipeStats,"food",-2).batches,0);
 assert.equal(migrate(JSON.parse(JSON.stringify(recipeCity))).food,9);
-assert.equal(Object.keys(recipes).length,6);
+assert.equal(Object.keys(recipes).length,10);
 console.log("Data-driven recipes, atomic integer batches, multiple inputs, capacity, deterministic flow and saves passed");
 
 const primaryCity=fresh("primary-industry");for(const t of primaryCity.tiles){t.terrain="grass";t.elevation=0;}
@@ -682,3 +682,44 @@ assert.equal(migrate(JSON.parse(JSON.stringify(primaryCity))).steel,16);
 console.log("Primary industries, modular recipes, staffed production, product storage and disconnected capacity passed");
 
 import {catalog} from './simulation.mjs';
+
+const secondaryCity=fresh("secondary-industry");for(const t of secondaryCity.tiles){t.terrain="grass";t.elevation=0;}
+secondaryCity.money=30000;
+assert.equal(buildArea(secondaryCity,{x:12,y:12},{x:20,y:12},"road").error,null);
+const secondaryCases=[[12,"toolworks","toolline","tools",6],[13,"machineworks","machineline","machinery",5],[14,"furnitureworks","furnitureline","furniture",6],[15,"precastworks","precastline","components",6]];
+for(const [x,kind,module,key,total] of secondaryCases){
+ const k=id(x,11);assert.equal(place(secondaryCity,x,11,kind),null);
+ assert.equal(place(secondaryCity,x,10,module,k),null);
+ assert.equal(stats(secondaryCity).recipeCapacity[key],total);
+ assert.equal(moduleOptions(secondaryCity,k)[0].recipe,key);
+ assert(inspectTile(secondaryCity,x,11).rows.some(([label,value])=>label==="Complex recipe batches / day"&&value===String(total)));
+}
+assert.equal(place(secondaryCity,16,11,"power"),null);
+assert.equal(place(secondaryCity,17,11,"water"),null);
+assert.equal(place(secondaryCity,18,11,"depot"),null);
+assert.equal(place(secondaryCity,18,10,"goodsdepot",id(18,11)),null);
+assert.equal(stockCapacity(stats(secondaryCity),"machinery"),160);
+assert.equal(stockCapacity(stats(secondaryCity),"components"),160);
+secondaryCity.steel=40;secondaryCity.lumber=30;secondaryCity.fuel=20;secondaryCity.cement=20;
+secondaryCity.citizens=[];let secondaryWorker=1;
+for(const [x,kind,module] of secondaryCases)for(const [y,type] of [[11,kind],[10,module]])for(let i=0;i<catalog[type].jobs;i++)secondaryCity.citizens.push({id:secondaryWorker++,worker:true,job:id(x,y),route:[id(x,12)]});
+const secondaryStats=stats(secondaryCity),secondaryOps=operationReport(secondaryCity,secondaryStats,1);
+for(const [,,,key,total] of secondaryCases)assert.equal(secondaryOps.totals.recipes[key],total);
+const secondaryFlow=industrialFlow(secondaryCity,secondaryStats,1,secondaryOps.totals);
+assert.equal(secondaryCity.tools,12);assert.equal(secondaryCity.machinery,5);assert.equal(secondaryCity.furniture,12);assert.equal(secondaryCity.components,12);
+assert.equal(secondaryCity.steel,7);assert.equal(secondaryCity.lumber,6);assert.equal(secondaryCity.fuel,10);assert.equal(secondaryCity.cement,8);
+assert.equal(secondaryFlow.recipes.machinery.batches,5);
+const chainCity=fresh("same-day-chain"),chainStats=stats(chainCity);
+chainCity.iron=12;chainCity.coal=6;chainCity.timber=8;chainCity.oil=4;chainCity.stone=4;
+const chain=industrialFlow(chainCity,chainStats,1,{extraction:0,processing:0,retail:0,dispatch:0,raw:{},recipes:{steel:6,lumber:4,fuel:2,cement:2,tools:2,machinery:2,furniture:2,components:2}});
+assert.equal(chain.recipes.tools.batches,2);assert.equal(chain.recipes.machinery.batches,2);assert.equal(chain.recipes.furniture.batches,2);assert.equal(chain.recipes.components.batches,2);
+assert.equal(chainCity.steel,0);assert.equal(chainCity.lumber,4);assert.equal(chainCity.fuel,2);assert.equal(chainCity.cement,2);
+assert.equal(chainCity.tools,4);assert.equal(chainCity.machinery,2);assert.equal(chainCity.furniture,4);assert.equal(chainCity.components,4);
+const limitedChain=fresh("limited-chain");limitedChain.steel=3;limitedChain.lumber=2;limitedChain.fuel=10;
+const limitedFlow=industrialFlow(limitedChain,stats(limitedChain),1,{extraction:0,processing:0,retail:0,dispatch:0,recipes:{tools:2,machinery:2}});
+assert.equal(limitedFlow.recipes.tools.batches,1);assert.equal(limitedFlow.recipes.machinery.batches,0);assert.equal(limitedChain.fuel,10);
+assert.equal(migrate(JSON.parse(JSON.stringify(chainCity))).components,4);
+assert.equal(place(secondaryCity,13,12,"bulldoze"),null);
+assert.equal(stats(secondaryCity).recipeCapacity.machinery,undefined);
+assert.equal(secondaryCity.machinery,5);
+console.log("Secondary manufacturing, same-day primary chains, scarce input allocation, storage and saves passed");
