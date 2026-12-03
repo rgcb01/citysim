@@ -143,3 +143,6 @@ The Terrain tool retains reference-height leveling and adds Raise, Lower, and Sm
 
 ### Pedestrian paths (0.13.3)
 Footpath is a separate $6/parcel drag tool using existing grid, diagonal and curve layouts. Paths join adjacent surface streets, form a distinct walking graph, support reciprocal diagonal links, persist in saves and can be demolished. Highways, elevated and underground road decks do not provide pedestrian connectivity. Paths do not provide vehicle or utility access and do not count as operational buildings. Walking-route queries are available for future trip-mode selection; citizens do not yet choose walking or animate pedestrians. Paths are surface-only and reserve whole parcels.
+
+### Walking trips (0.13.4)
+Citizens with an existing work/shop assignment can choose a short pedestrian route using at least one dedicated footpath if its estimated time is competitive with driving (including an abstract parking allowance). Routes are bounded to twelve nodes and cached per origin/destination. Walking outbound and return trips do not contribute to road congestion or visible car capacity. A separate pedestrian animation pool and live walking count are provided. Existing vehicle-only cities retain behavior; pedestrian-only development and public transport remain future work. Travel times are provisional city-minute values.

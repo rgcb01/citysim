@@ -1,6 +1,6 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,walkingNeighbors} from './simulation.mjs?v=0.13.3';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase} from './traffic.mjs?v=0.13.3';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.3';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,walkingNeighbors} from './simulation.mjs?v=0.13.4';
+import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase} from './traffic.mjs?v=0.13.4';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.4';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -215,6 +215,15 @@ function drawRoad(x,y,k,road,overlayColor){
  }
  ctx.restore();
 }
+function drawPedestrian(p){
+ const za=heightAt(p.from%N,Math.floor(p.from/N)),zb=heightAt(p.to%N,Math.floor(p.to/N)),z=za+(zb-za)*p.alpha;
+ const [x,y]=project(p.x,p.y,z+1);if(x<0||x>w||y<0||y>h+10)return;
+ ctx.save();ctx.lineCap='round';line([x,y],[x+2*zoom,y],'#27383055',2*zoom);
+ const step=Math.sin(p.alpha*18)*zoom;
+ line([x,y-3*zoom],[x+step,y],'#384747',1.3*zoom);line([x,y-3*zoom],[x-step,y],'#384747',1.3*zoom);
+ line([x,y-3*zoom],[x,y-7*zoom],p.color,3*zoom);
+ ctx.fillStyle='#dbb99c';ctx.beginPath();ctx.arc(x,y-8*zoom,1.5*zoom,0,Math.PI*2);ctx.fill();ctx.restore();
+}
 function drawCar(car){
  if(buriedRoad(state.tiles[car.from])||buriedRoad(state.tiles[car.to]))return;
  const za=roadDeck(state.tiles[car.from])*9,zb=roadDeck(state.tiles[car.to])*9;
@@ -382,7 +391,7 @@ function render(){
  $('zoning-controls').hidden=!zones[tool];$('terrain-controls').hidden=tool!=='flatten';$('terrain-radius').disabled=terrainMode==='level';$('terrain-strength').disabled=terrainMode==='level';
  updateRoadHUD();
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#d8e2d2';ctx.fillRect(0,0,w,h);
- pickFaces=[];groundFaces=[];deckFaces=[];const roads=roadCache,cityStats=cityStatsCache;frameCars=trafficFrame(trafficPool,state.minute,N);const carsByCell=new Map();for(const car of frameCars){if(!carsByCell.has(car.cell))carsByCell.set(car.cell,[]);carsByCell.get(car.cell).push(car);}
+ pickFaces=[];groundFaces=[];deckFaces=[];const roads=roadCache,cityStats=cityStatsCache;frameCars=trafficFrame(trafficPool,state.minute,N);const walkersByCell=new Map();for(const p of pedestrianFrame(trafficPool,state.minute)){const list=walkersByCell.get(p.cell)||[];list.push(p);walkersByCell.set(p.cell,list);}const carsByCell=new Map();for(const car of frameCars){if(!carsByCell.has(car.cell))carsByCell.set(car.cell,[]);carsByCell.get(car.cell).push(car);}
  // Clip traversal to a padded isometric viewport. Include tall buildings
  // and the frontmost parcel of merged lots even if the ground is offscreen.
  const raised=[];const o=origin(),padX=120*zoom,padY=240*zoom;
@@ -411,11 +420,12 @@ function render(){
   if(t.kind==='road'){
    const road=roadTypes[roadClass(t)];if(buriedRoad(t)){/* underground routes are drawn in the depth view */}else if(raisedRoad(t))raised.push({x,y,k,road});else drawRoad(x,y,k,road,overlayCells.get(k)?.level.color);
    for(const car of (carsByCell.get(k)||[]).sort((a,b)=>(a.x+a.y)-(b.x+b.y)))if(!raisedRoad(state.tiles[car.from])&&!raisedRoad(state.tiles[car.to]))drawCar(car);
+   for(const p of walkersByCell.get(k)||[])drawPedestrian(p);
   }else if(t.kind==='footpath'){
    const center=project(x+.5,y+.5,z+1),links=walkingNeighbors(state,k);ctx.save();ctx.lineCap='round';
    if(!links.length){ctx.fillStyle='#d9c9a7';ctx.beginPath();ctx.arc(center[0],center[1],3*zoom,0,Math.PI*2);ctx.fill();}
    for(const j of links){const b=roadPoint(state,j,N),end=project((x+.5+b.x)/2,(y+.5+b.y)/2,(z+heightAt(j%N,Math.floor(j/N)))/2+1);line(center,end,'#9b947e',8*zoom);line(center,end,'#d9c9a7',6*zoom);if(state.tiles[j].kind==='road')line(end,project(b.x,b.y,heightAt(j%N,Math.floor(j/N))+1),'#d9c9a7',3*zoom);}
-   ctx.restore();
+   ctx.restore();for(const p of walkersByCell.get(k)||[])drawPedestrian(p);
   }else if(t.kind){
    const v=t.kind;if(facilityView.cells.has(k))drawFacilityPad(x,y,k);else tile(x,y,t.zone?zoneColors[t.zone]:'#a6b59e');
    if(v==='park'){drawPark(x,y,k);}
@@ -693,7 +703,7 @@ function refresh(){if(state.inventoryVersion!==1)initializeInventories(state);co
 function updateClock(){
  const minute=state.minute??360,r=routineSummary(trafficPool,minute),traffic=trafficStatus(trafficPool,minute);trafficCache=traffic;updateOverlay();
  $('city-clock').textContent=clockLabel(minute);
- $('traffic-summary').textContent=r.roadTrips+' on the road · '+r.working+' working · '+r.shopping+' shopping';$('congestion-summary').textContent=traffic.congested+' congested tiles · '+Math.round(traffic.averageDelay)+' min avg. work delay · '+Math.round(traffic.productivity*100)+'% expected work efficiency';
+ $('traffic-summary').textContent=r.roadTrips+' driving · '+r.walking+' walking · '+r.working+' working · '+r.shopping+' shopping';$('congestion-summary').textContent=traffic.congested+' congested tiles · '+Math.round(traffic.averageDelay)+' min avg. work delay · '+Math.round(traffic.productivity*100)+'% expected work efficiency';
 }
 function updateOverlay(){
  overlayCells=sampleOverlay(overlay,{state,traffic:trafficCache,pool:trafficPool,minute:state.minute??360,mode:overlayMode,utilities:cityStatsCache.utilities,waste:cityStatsCache.wasteReport,pollution:cityStatsCache.pollution,emergency:cityStatsCache.emergency,neighborhood:cityStatsCache.neighborhood,industry:industryCache,catalog,demandForLot:(zone,type)=>utilityDemand(zones[zone]?.building,type)});

@@ -156,11 +156,63 @@ export function highwaySegments(state,path,citizenId){
  }
  return edges;
 }
+export function walkable(t){return t?.kind==="footpath"||t?.kind==="road"&&!separatedRoad(t)&&!isHighway(t);}
+export function walkingNeighbors(s,k,N=s.size||Math.sqrt(s.tiles.length)){
+ const t=s.tiles[k];if(!walkable(t))return [];
+ const x=k%N,y=Math.floor(k/N),out=[];
+ if(t.kind==="road")for(const j of roadNeighbors(s,k,N))if(walkable(s.tiles[j]))out.push(j);
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+  if(!dx&&!dy||x+dx<0||y+dy<0||x+dx>=N||y+dy>=N)continue;
+  const j=(y+dy)*N+x+dx,v=s.tiles[j];if(!walkable(v)||out.includes(j)||t.kind==="road"&&v.kind==="road"||Math.abs((t.elevation||0)-(v.elevation||0))>1)continue;
+  if(dx&&dy&&(t.kind!=="footpath"||v.kind!=="footpath"||!t.walkLinks?.includes(dx+","+dy)||!v.walkLinks?.includes(-dx+","+-dy)))continue;
+  out.push(j);
+ }
+ return out.sort((a,b)=>a-b);
+}
+// Short walking trips are bounded to twelve network nodes, and must make
+// use of a dedicated pedestrian path in this initial rollout.
+const WALK_LIMIT=12;
+function walkAccess(state,k,N){
+ if(!Number.isInteger(k)||!state.tiles[k])return [];
+ if(walkable(state.tiles[k]))return [k];
+ const root=state.tiles[k].urbanOwner??k,lots=[root],x=root%N,y=Math.floor(root/N);
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+  if(x+dx<0||y+dy<0||x+dx>=N||y+dy>=N)continue;
+  const j=(y+dy)*N+x+dx;if(state.tiles[j].urbanOwner===root)lots.push(j);
+ }
+ const result=new Set();
+ for(const j of lots)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+  const x=j%N+dx,y=Math.floor(j/N)+dy;if(x<0||y<0||x>=N||y>=N)continue;
+  const l=y*N+x;if(walkable(state.tiles[l]))result.add(l);
+ }
+ return [...result].sort((a,b)=>a-b);
+}
+function walkMinutes(path,state){return Math.max(6,Math.ceil(6+path.slice(1).reduce((n,k,i)=>{const a=roadPoint(state,path[i]),b=roadPoint(state,k);return n+12*Math.hypot(a.x-b.x,a.y-b.y);},0)));}
+export function chooseWalkingPath(state,from,to,carPath,cache=new Map()){
+ if(!state?.tiles||!carPath?.length)return null;
+ const key=from+":"+to;let path=cache.get(key);
+ if(path===undefined){
+  const N=state.size||Math.sqrt(state.tiles.length),ends=new Set(walkAccess(state,to,N)),queue=[],seen=new Set();
+  // Track whether a route uses a dedicated path, not merely a sidewalk.
+  for(const k of walkAccess(state,from,N)){const used=state.tiles[k].kind==='footpath',key=k+':'+used;queue.push({path:[k],used});seen.add(key);}
+  path=null;
+  for(let i=0;i<queue.length;i++){
+   const cur=queue[i],k=cur.path.at(-1);
+   if(cur.used&&ends.has(k)&&cur.path.length>1){path=cur.path;break;}
+   if(cur.path.length>=WALK_LIMIT)continue;
+   for(const j of walkingNeighbors(state,k,N)){if(cur.path.includes(j))continue;const used=cur.used||state.tiles[j].kind==='footpath',key=j+':'+used;if(seen.has(key))continue;seen.add(key);queue.push({path:[...cur.path,j],used});}
+  }
+  if(cache.size<2048)cache.set(key,path);
+ }
+ // Parking/vehicle access adds eight abstract minutes to mode comparison.
+ return path&&walkMinutes(path,state)<=travelMinutes(carPath,state)+8?path:null;
+}
 function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;}
-export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),routeCache=new Map()){
+export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),routeCache=new Map(),walkCache=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
  const trips=[];
- const add=(purpose,path,departure,reverse=false)=>{let route=reverse?[...path].reverse():path;
+ const add=(purpose,path,departure,reverse=false,walking=null)=>{let route=reverse?[...(walking||path)].reverse():(walking||path);
+  if(walking){const duration=walkMinutes(route,state);trips.push({purpose,mode:'walk',path:route,start:departure,end:departure+duration,points:route.map(k=>roadPoint(state,k))});return departure+duration;}
   if(roundabouts.size&&route.some((k,i)=>i>0&&roundabouts.get(route[i-1])?.previous===k)){
    const start=route[0],end=route.at(-1);if(!routeCache.has(start))routeCache.set(start,fastestRoadTree(state,[start],null,null,roundabouts));
    route=fastestRoadPath(routeCache.get(start),[end])||route;
@@ -170,8 +222,10 @@ export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),r
   let cursor=departure;
   const segmentEnds=segments?segments.map(e=>{e.minutes=e.minutes/sum*duration;return cursor+=e.minutes;}):null;
   trips.push({purpose,path:route,start:departure,end:departure+duration,...(segments?{segments,segmentEnds}:{}),...(curves.some(Boolean)?{curves}:{}),...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
- if(work){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true);}
- if(shop){const depart=work?1170+offset(c.id,7,35):600+offset(c.id,7,120);const arrive=add('shopping',c.shoppingRoute,depart);add('home',c.shoppingRoute,arrive+45,true);}
+ const wc=walkCache??(state?.tiles?.some(t=>t.kind==='footpath')?new Map():null);
+ const workWalk=wc&&work?chooseWalkingPath(state,c.home,c.job,c.route,wc):null,shopWalk=wc&&shop?chooseWalkingPath(state,c.home,c.shop,c.shoppingRoute,wc):null;
+ if(work){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart,false,workWalk);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true,workWalk);}
+ if(shop){const depart=work?1170+offset(c.id,7,35):600+offset(c.id,7,120);const arrive=add('shopping',c.shoppingRoute,depart,false,shopWalk);add('home',c.shoppingRoute,arrive+45,true,shopWalk);}
  return trips.sort((a,b)=>a.start-b.start);
 }
 export function routineAt(c,minute,trips=dailyRoutine(c)){
@@ -221,6 +275,7 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
  const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),mergeWait=new Map(),spillback=new Map(),approachLoad=new Map(),controls=new Map(),peaks=new Map(),ringLoad=new Map();
  for(let k=0;k<(state.tiles?.length||0);k++)if(state.tiles[k].kind==='road')capacity.set(k,roadCapacity(state,k,N));
  for(const r of routines)for(const trip of r.trips){
+  if(trip.mode==='walk')continue;
   const steps=trip.path.length-1;if(steps<1)continue;const dt=(trip.end-trip.start)/steps;
   for(let i=0;i<steps;i++){
    const k=trip.path[i+1],begin=i===0?trip.start:trip.segmentEnds?.[i-1]??trip.start+i*dt,end=trip.segmentEnds?.[i]??begin+dt,e=trip.segments?.[i];
@@ -268,6 +323,7 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
 }
 function retimeTrip(trip,start,forecast){
  const steps=trip.path.length-1,free=trip.end-trip.start;
+ if(trip.mode==='walk')return {...trip,start,end:start+free,delay:0};
  if(steps<1)return {...trip,start,end:start+free,segmentEnds:[],delay:0};
  const dt=free/steps,segmentEnds=[],segmentMotion=[],segmentWait=[];let minute=start;
  for(let i=0;i<steps;i++){
@@ -316,7 +372,7 @@ export function routingPenalties(forecast){
  return penalties;
 }
 export function rerouteCitizens(state,baseline,forecast){
- const rings=forecast.roundabouts||detectRoundabouts(state),returnCache=new Map();
+ const rings=forecast.roundabouts||detectRoundabouts(state),returnCache=new Map(),walkCache=state.tiles?.some(t=>t.kind==='footpath')?new Map():null;
  if(!rings.size&&!state.tiles?.some(isHighway))return baseline;
  const penalties=routingPenalties(forecast);if(!penalties.size)return baseline;
  const cache=new Map(),maxTrees=128;
@@ -330,12 +386,12 @@ export function rerouteCitizens(state,baseline,forecast){
  }
  return baseline.map(r=>{
   const c=r.citizen,route=alternative(c.route),shoppingRoute=alternative(c.shoppingRoute);
-  return route===c.route&&shoppingRoute===c.shoppingRoute?r:{citizen:c,trips:dailyRoutine({...c,route,shoppingRoute},state,rings,returnCache)};
+  return route===c.route&&shoppingRoute===c.shoppingRoute?r:{citizen:c,trips:dailyRoutine({...c,route,shoppingRoute},state,rings,returnCache,walkCache)};
  });
 }
 export function commuterPool(state,limit=MAX_VISIBLE_CARS){
- const rings=detectRoundabouts(state),returnCache=new Map();
- const initial=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c,state,rings,returnCache)}));
+ const rings=detectRoundabouts(state),returnCache=new Map(),walkCache=state.tiles?.some(t=>t.kind==='footpath')?new Map():false;
+ const initial=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c,state,rings,returnCache,walkCache)}));
  const firstForecast=forecastLoad(state,initial,state.size||Math.sqrt(state.tiles?.length||576),rings);
  const baseline=rerouteCitizens(state,initial,firstForecast);
  const forecast=baseline===initial?firstForecast:forecastLoad(state,baseline,firstForecast.N,rings);
@@ -359,7 +415,7 @@ export function trafficStatus(pool,minute){
 export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  minute=((minute%1440)+1440)%1440;
  const status=routineAt(c,minute,trips),trip=status.trip;
- if(!trip||trip.path.length<2)return null;
+ if(!trip||trip.mode==='walk'||trip.path.length<2)return null;
  const path=trip.path,steps=path.length-1;let i,alpha;
  if(trip.segmentEnds?.length){i=trip.segmentEnds.findIndex(end=>minute<end);if(i<0)i=steps-1;const start=i?trip.segmentEnds[i-1]:trip.start;alpha=Math.max(0,Math.min(1,(minute-start)/(trip.segmentEnds[i]-start)));}
  else{const t=status.progress*steps;i=Math.min(steps-1,Math.floor(t));alpha=t-i;}
@@ -407,9 +463,19 @@ export function trafficFrame(pool,minute,N=pool.size||24){
  if(cars.length<=pool.limit)return cars;
  return Array.from({length:pool.limit},(_,i)=>cars[Math.floor(i*cars.length/pool.limit)]);
 }
+export function pedestrianFrame(pool,minute,limit=64){
+ const out=[],N=pool.size||24;
+ for(const r of pool.routines){
+  const status=routineAt(r.citizen,minute,r.trips),trip=status.trip;if(trip?.mode!=='walk'||trip.path.length<2)continue;
+  const progress=status.progress*(trip.path.length-1),i=Math.min(trip.path.length-2,Math.floor(progress)),alpha=progress-i;
+  const a=trip.points[i],b=trip.points[i+1],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
+  out.push({id:r.citizen.id,x:a.x+dx*alpha-dy/d*.12,y:a.y+dy*alpha+dx/d*.12,from:trip.path[i],to:trip.path[i+1],alpha,cell:alpha<.5?trip.path[i]:trip.path[i+1],color:palette[r.citizen.id%palette.length]});
+ }
+ return out.length<=limit?out:Array.from({length:limit},(_,i)=>out[Math.floor(i*out.length/limit)]);
+}
 export function routineSummary(pool,minute){
- const result={resting:0,home:0,working:0,shopping:0,travel:0,roadTrips:0};
- for(const r of pool.routines){const a=routineAt(r.citizen,minute,r.trips);result[a.activity]++;if(a.trip?.path.length>1)result.roadTrips++;}
+ const result={resting:0,home:0,working:0,shopping:0,travel:0,roadTrips:0,walking:0};
+ for(const r of pool.routines){const a=routineAt(r.citizen,minute,r.trips);result[a.activity]++;if(a.trip?.path.length>1){if(a.trip.mode==='walk')result.walking++;else result.roadTrips++;}}
  return result;
 }
 export function clockLabel(minute){

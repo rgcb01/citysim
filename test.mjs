@@ -1764,3 +1764,20 @@ console.log('Terrain brush radius, strength, deterministic smoothing, protected 
  assert.ok(!e.walkingNeighbors(s,root).includes(e.id(12,11)));
 }
 console.log('Independent pedestrian paths, diagonal links, walking routes, budget and demolition passed');
+
+import {chooseWalkingPath,pedestrianFrame} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('walking-trips');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ const home=e.id(12,13),job=e.id(16,13);s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:16,y:12},'citystreet').error,null);
+ s.tiles[home].kind='home';s.tiles[job].kind='shop';
+ assert.equal(e.buildArea(s,{x:13,y:13},{x:15,y:13},'footpath').error,null);
+ const route=e.roadRoute(s,home,job);assert.ok(route?.length);
+ const walk=chooseWalkingPath(s,home,job,route);assert.deepEqual(walk,[e.id(13,13),e.id(14,13),e.id(15,13)]);
+ const c={id:7,home,job,route};s.citizens=[c];const pool=commuterPool(s),trip=pool.routines[0].trips[0],mid=(trip.start+trip.end)/2;
+ assert.equal(trip.mode,'walk');assert.equal(pool.routines[0].trips[1].mode,'walk');assert.equal(pool.forecast.load.size,0);
+ assert.equal(trafficStatus(pool,mid).cells.size,0);assert.equal(pedestrianFrame(pool,mid).length,1);assert.equal(pool.productivity,1);
+ assert.equal(e.place(s,14,13,'bulldoze'),null);
+ assert.equal(chooseWalkingPath(s,home,job,route),null);
+}
+console.log('Walking mode, traffic exclusion, pedestrian animation and return trips passed');

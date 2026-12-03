@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.3';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.3';
+import {walkable,walkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.4';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.4';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;
@@ -673,19 +673,6 @@ function zoningPlan(s,from,to,kind,options){
 }
 // Separate pedestrian graph: surface streets have sidewalks, but highways
 // and separated road decks never acquire an implicit pedestrian edge.
-function walkable(t){return t?.kind==="footpath"||t?.kind==="road"&&!separatedRoad(t)&&!isHighway(t);}
-function walkingNeighbors(s,k){
- const t=s.tiles[k];if(!walkable(t))return [];
- const x=k%N,y=Math.floor(k/N),out=[];
- if(t.kind==="road")for(const j of roadNeighbors(s,k,N))if(walkable(s.tiles[j]))out.push(j);
- for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-  if(!dx&&!dy||!validCell({x:x+dx,y:y+dy}))continue;
-  const j=id(x+dx,y+dy),v=s.tiles[j];if(!walkable(v)||out.includes(j)||t.kind==="road"&&v.kind==="road"||Math.abs(terrainElevation(t)-terrainElevation(v))>1)continue;
-  if(dx&&dy&&(t.kind!=="footpath"||v.kind!=="footpath"||!t.walkLinks?.includes(dx+","+dy)||!v.walkLinks?.includes(-dx+","+-dy)))continue;
-  out.push(j);
- }
- return out.sort((a,b)=>a-b);
-}
 function walkingAccess(s,k){
  if(walkable(s.tiles[k]))return [k];
  const root=urbanRoot(s,k),lots=root===null?[k]:urbanLots(s,root);
