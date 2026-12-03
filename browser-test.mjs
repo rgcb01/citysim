@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
-import {fresh,place,buildArea,tick,id} from './simulation.mjs';
+import {createEngine} from './simulation.mjs';
+const {fresh,place,buildArea,tick,id}=createEngine(24),largeId=(x,y)=>(y+52)*128+x+52;
 const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1'],{stdio:'ignore'});
 let browser;
 try{
@@ -84,9 +85,10 @@ try{
   await toggle.selectOption('water');assert.match(await legend.innerText(),/units delivered/);assert.equal(await title.textContent(),'Water tower');
   await toggle.selectOption('none');
   await page.locator('#save').click();const moduleSave=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
-  assert.equal(moduleSave.tiles[13*24+13].owner,13*24+12);
-  assert.equal(moduleSave.tiles[11*24+13].kind,'turbine');assert.equal(moduleSave.tiles[11*24+13].owner,11*24+12);
-  assert.equal(moduleSave.tiles[12*24+10].kind,'pump');assert.equal(moduleSave.tiles[12*24+10].owner,12*24+11);
+  assert.equal(moduleSave.size,128);assert.equal(moduleSave.tiles.length,16384);
+  assert.equal(moduleSave.tiles[largeId(13,13)].owner,largeId(12,13));
+  assert.equal(moduleSave.tiles[largeId(13,11)].kind,'turbine');assert.equal(moduleSave.tiles[largeId(13,11)].owner,largeId(12,11));
+  assert.equal(moduleSave.tiles[largeId(10,12)].kind,'pump');assert.equal(moduleSave.tiles[largeId(10,12)].owner,largeId(11,12));
   const frozen=await page.locator('#city-clock').textContent();await page.waitForTimeout(350);assert.equal(await page.locator('#city-clock').textContent(),frozen);
   assert.deepEqual(errors,[]);
   await page.locator('[data-tool=mine]').click();assert.equal(await toggle.inputValue(),'resourceStone');assert.match(await legend.innerText(),/STONE RICHNESS/);
@@ -182,9 +184,10 @@ try{
  await page.locator('#tax-close').click();
  await page.locator('#save').click();
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(saved.size,128);assert.equal(saved.tiles.length,16384);
  assert.equal(saved.taxRates.residential,15);assert(saved.budgetHistory.length>0);assert(saved.pendingCapital);
- assert.equal(saved.inventoryVersion,1);assert(saved.tiles[id(15,13)].inventory);
- assert.equal(saved.tiles[id(15,13)].kind,'processor');assert.equal(saved.tiles[id(15,13)].owner,id(14,13));
+ assert.equal(saved.inventoryVersion,1);assert(saved.tiles[largeId(15,13)].inventory);
+ assert.equal(saved.tiles[largeId(15,13)].kind,'processor');assert.equal(saved.tiles[largeId(15,13)].owner,largeId(14,13));
  assert(saved.citizens.every(c=>Number.isFinite(c.savings)&&Number.isFinite(c.averageIncome)&&Number.isInteger(c.householdId)&&Number.isInteger(c.qualification)));
  assert(saved.citizens.length>0);assert(saved.minute>=420);assert(saved.citizens.some(c=>c.job!==null));
  await page.reload();

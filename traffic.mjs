@@ -31,14 +31,14 @@ export function routineAt(c,minute,trips=dailyRoutine(c)){
 }
 // Forecast simultaneous demand in 15-minute buckets using all citizens, not only visible cars.
 export const TRAFFIC_BUCKET=15;
-export function roadCapacity(state,k,N=24){
+export function roadCapacity(state,k,N=state.size||Math.sqrt(state.tiles?.length||576)){
  if(state.tiles?.[k]?.kind!=="road")return 3;
  const x=k%N,y=Math.floor(k/N);
  const exits=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N&&state.tiles[b*N+a]?.kind==="road").length;
  const type=roadTypes[roadClass(state.tiles[k])];return exits>=3?type.intersection:type.capacity;
 }
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
-export function forecastLoad(state,routines,N=24){
+export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?.length||576)){
  const load=new Map(),capacity=new Map();
  for(let k=0;k<(state.tiles?.length||0);k++)if(state.tiles[k].kind==='road')capacity.set(k,roadCapacity(state,k,N));
  for(const r of routines)for(const trip of r.trips){
@@ -91,11 +91,11 @@ export function commuterPool(state,limit=MAX_VISIBLE_CARS){
   workers++;const planned=Math.max(0,free[1].start-free[0].end),effective=Math.max(0,actual[1].start-actual[0].end);
   plannedWorkMinutes+=planned;workMinutes+=Math.min(planned,effective);workDelay+=actual[0].delay;
  }
- return {total:routines.filter(r=>r.trips.some(t=>t.path.length>1)).length,routines,forecast,workDelay:workers?workDelay/workers:0,productivity:plannedWorkMinutes?workMinutes/plannedWorkMinutes:1,limit:Math.max(0,Math.floor(limit))};
+ return {size:state.size||Math.sqrt(state.tiles?.length||576),total:routines.filter(r=>r.trips.some(t=>t.path.length>1)).length,routines,forecast,workDelay:workers?workDelay/workers:0,productivity:plannedWorkMinutes?workMinutes/plannedWorkMinutes:1,limit:Math.max(0,Math.floor(limit))};
 }
 export function trafficStatus(pool,minute){
  const cells=new Map();
- for(const r of pool.routines){const car=carPosition(r.citizen,minute,24,r.trips);if(car)cells.set(car.cell,(cells.get(car.cell)||0)+1);}
+ for(const r of pool.routines){const car=carPosition(r.citizen,minute,pool.size||24,r.trips);if(car)cells.set(car.cell,(cells.get(car.cell)||0)+1);}
  let congested=0,peak=0;
  for(const [k,count] of cells){const ratio=count/(pool.forecast.capacity.get(k)||3);peak=Math.max(peak,ratio);if(ratio>1)congested++;}
  return {cells,congested,peak,averageDelay:pool.workDelay,productivity:pool.productivity};
@@ -111,7 +111,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  if(Math.abs(dx)+Math.abs(dy)!==1)return null;
  return {id:c.id,from:a,to:b,alpha,x:ax+dx*alpha-dy*.15,y:ay+dy*alpha+dx*.15,dx,dy,cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }
-export function trafficFrame(pool,minute,N=24){
+export function trafficFrame(pool,minute,N=pool.size||24){
  const cars=[];for(const r of pool.routines){const p=carPosition(r.citizen,minute,N,r.trips);if(p)cars.push(p);}
  if(cars.length<=pool.limit)return cars;
  return Array.from({length:pool.limit},(_,i)=>cars[Math.floor(i*cars.length/pool.limit)]);
