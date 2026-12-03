@@ -46,6 +46,47 @@ export function roadNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.lengt
  }
  return out;
 }
+// Recognize small, explicitly connected diagonal street rings, not ordinary
+// rectangular city blocks. An empty island and three approaches are required.
+const roundaboutPatterns=[
+ [[1,0],[2,1],[1,2],[0,1]],
+ [[1,0],[2,0],[3,0],[4,1],[4,2],[4,3],[3,4],[2,4],[1,4],[0,3],[0,2],[0,1]]
+];
+export function detectRoundabouts(state,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
+ const result=new Map();if(!state?.tiles)return result;
+ for(let k=0;k<state.tiles.length;k++){
+  const top=state.tiles[k];if(top?.kind!=="road"||isHighway(top)||raisedRoad(top)||!top.roadLinks?.length||result.has(k))continue;
+  const ox=k%N-1,oy=Math.floor(k/N);
+  for(const pattern of roundaboutPatterns){
+   const extent=pattern.length===4?2:4;
+   if(ox<0||oy<0||ox+extent>=N||oy+extent>=N)continue;
+   const nodes=pattern.map(([x,y])=>(oy+y)*N+ox+x),set=new Set(nodes),deck=roadDeck(top);
+   if(nodes.some(j=>{const v=state.tiles[j];return v?.kind!=="road"||isHighway(v)||raisedRoad(v)||roadDeck(v)!==deck||result.has(j);}))continue;
+   const cx=ox+extent/2,cy=oy+extent/2;
+   let clear=true;
+   for(let y=oy+1;y<oy+extent;y++)for(let x=ox+1;x<ox+extent;x++){
+    const j=y*N+x,v=state.tiles[j];if(!set.has(j)&&(v.kind||v.zone||v.urbanOwner!==undefined||v.terrain==="water"))clear=false;
+   }
+   if(!clear)continue;
+   const approaches=new Set(),records=[];
+   for(let i=0;i<nodes.length;i++){
+    const j=nodes[i],prev=nodes[(i+nodes.length-1)%nodes.length],next=nodes[(i+1)%nodes.length],links=roadNeighbors(state,j,N);
+    if(!links.includes(prev)||!links.includes(next)||links.some(l=>set.has(l)&&l!==prev&&l!==next)){clear=false;break;}
+    const external=links.filter(l=>!set.has(l)),jx=j%N-cx,jy=Math.floor(j/N)-cy;
+    if(external.some(l=>isHighway(state.tiles[l])||raisedRoad(state.tiles[l])||((l%N-cx)*jx+(Math.floor(l/N)-cy)*jy)<=jx*jx+jy*jy)){clear=false;break;}
+    for(const l of external)approaches.add(l);
+    // Counterclockwise circulation in map coordinates (right-hand traffic).
+    records.push([j,{id:nodes[0],next:prev,previous:next,external,cx,cy,size:nodes.length}]);
+   }
+   if(clear&&approaches.size>=3){for(const [j,record] of records)result.set(j,record);break;}
+  }
+ }
+ return result;
+}
+export function drivingNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.length||576),roundabouts=detectRoundabouts(state,N)){
+ const ring=roundabouts.get(k),links=roadNeighbors(state,k,N);
+ return ring?links.filter(j=>j!==ring.previous):links;
+}
 export const ROAD_SUBDIVISIONS=4;
 export function validRoadAnchor(a){return Array.isArray(a)&&a.length===2&&a.every(v=>Number.isInteger(v)&&v>=0&&v<4);}
 export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
@@ -54,14 +95,14 @@ export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length|
 }
 // Multi-source Dijkstra, in travel minutes. Service coverage still uses
 // parcel distance; this tree is for trips only.
-export function fastestRoadTree(state,starts,roads=null,penalties=null){
+export function fastestRoadTree(state,starts,roads=null,penalties=null,roundabouts=detectRoundabouts(state)){
  const size=state.tiles.length,N=state.size||Math.sqrt(size),prev=new Int32Array(size).fill(-1),distance=new Float64Array(size).fill(-1),heap=[];
  const less=(a,b)=>a.d<b.d||a.d===b.d&&a.k<b.k;
  function push(v){let i=heap.length;heap.push(v);while(i>0){const p=(i-1)>>1;if(!less(v,heap[p]))break;heap[i]=heap[p];i=p;}heap[i]=v;}
  function pop(){const root=heap[0],v=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&less(heap[j+1],heap[j]))j++;if(!less(heap[j],v))break;heap[i]=heap[j];i=j;}heap[i]=v;}return root;}
  for(const k of starts)if(Number.isInteger(k)&&state.tiles[k]?.kind==="road"&&(!roads||roads.has(k))&&distance[k]<0){distance[k]=0;push({k,d:0});}
  while(heap.length){const {k,d}=pop();if(d!==distance[k])continue;
-  for(const j of roadNeighbors(state,k,N)){
+  for(const j of drivingNeighbors(state,k,N,roundabouts)){
    if(roads&&!roads.has(j))continue;
    const edge=roadEdgeMinutes(state,k,j),extra=penalties?.get(j)||0,next=d+edge*(1+Math.max(0,extra));
    if(distance[j]<0||next<distance[j]-1e-9){distance[j]=next;prev[j]=k;push({k:j,d:next});}
@@ -113,10 +154,15 @@ export function highwaySegments(state,path,citizenId){
  return edges;
 }
 function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;}
-export function dailyRoutine(c,state=null){
+export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),routeCache=new Map()){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
  const trips=[];
- const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state),curves=route.slice(1).map((k,i)=>accessCurve(state,route[i],k)),segments=highwaySegments(state,route,c.id);
+ const add=(purpose,path,departure,reverse=false)=>{let route=reverse?[...path].reverse():path;
+  if(roundabouts.size&&route.some((k,i)=>i>0&&roundabouts.get(route[i-1])?.previous===k)){
+   const start=route[0],end=route.at(-1);if(!routeCache.has(start))routeCache.set(start,fastestRoadTree(state,[start],null,null,roundabouts));
+   route=fastestRoadPath(routeCache.get(start),[end])||route;
+  }
+  const duration=travelMinutes(route,state),curves=route.slice(1).map((k,i)=>accessCurve(state,route[i],k)),segments=highwaySegments(state,route,c.id);
   const sum=segments?.reduce((n,e)=>n+e.minutes,0)||1;
   let cursor=departure;
   const segmentEnds=segments?segments.map(e=>{e.minutes=e.minutes/sum*duration;return cursor+=e.minutes;}):null;
@@ -168,8 +214,8 @@ export function signalWait(control,axis,minute){
 }
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
 const laneKey=(e,bin)=>e.a+">"+e.b+":"+e.lane+":"+bin;
-export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?.length||576)){
- const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),mergeWait=new Map(),spillback=new Map(),approachLoad=new Map(),controls=new Map(),peaks=new Map();
+export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?.length||576),roundabouts=detectRoundabouts(state,N)){
+ const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),mergeWait=new Map(),spillback=new Map(),approachLoad=new Map(),controls=new Map(),peaks=new Map(),ringLoad=new Map();
  for(let k=0;k<(state.tiles?.length||0);k++)if(state.tiles[k].kind==='road')capacity.set(k,roadCapacity(state,k,N));
  for(const r of routines)for(const trip of r.trips){
   const steps=trip.path.length-1;if(steps<1)continue;const dt=(trip.end-trip.start)/steps;
@@ -184,6 +230,7 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
     const key=k+":"+bin;load.set(key,(load.get(key)||0)+overlap/TRAFFIC_BUCKET);
     peaks.set(k,Math.max(peaks.get(k)||0,load.get(key)));
     const ak=key+":"+approachAxis(trip.path[i],k,N);approachLoad.set(ak,(approachLoad.get(ak)||0)+overlap/TRAFFIC_BUCKET);
+    const ring=roundabouts.get(k);if(ring&&roundabouts.get(trip.path[i])?.id===ring.id)ringLoad.set(key,(ringLoad.get(key)||0)+overlap/TRAFFIC_BUCKET);
     if(e?.capacity){const lane=laneKey(e,bin);laneLoad.set(lane,(laneLoad.get(lane)||0)+overlap/TRAFFIC_BUCKET);}
     if(e?.highway&&e.lane===0){mainline.set(key,(mainline.get(key)||0)+overlap/TRAFFIC_BUCKET);}
    }
@@ -212,9 +259,9 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
   }
  }
  for(const k of capacity.keys()){
-  const c=intersectionControl(state,k,peaks.get(k)||0,N);if(c)controls.set(k,c);
+  const ring=roundabouts.get(k),c=ring?{kind:'roundabout',...ring}:intersectionControl(state,k,peaks.get(k)||0,N);if(c)controls.set(k,c);
  }
- return {load,capacity,laneLoad,mainline,mergeWait,spillback,controls,approachLoad,N};
+ return {load,capacity,laneLoad,mainline,mergeWait,spillback,controls,approachLoad,N,roundabouts,ringLoad};
 }
 function retimeTrip(trip,start,forecast){
  const steps=trip.path.length-1,free=trip.end-trip.start;
@@ -229,7 +276,9 @@ function retimeTrip(trip,start,forecast){
   let wait=forecast.mergeWait.get(trip)?.get(i)||0;
   if(control&&i<steps-1){
    const axis=approachAxis(trip.path[i],k,forecast.N),arrival=minute+motion*.8;
-   if(control.kind==="signal")wait+=signalWait(control,axis,arrival);
+   if(control.kind==="roundabout"){
+    if(forecast.roundabouts.get(trip.path[i])?.id!==control.id){const circulating=forecast.ringLoad.get(bucketKey(k,arrival))||0;wait+=Math.min(6,Math.max(0,circulating)*1.5);}
+   }else if(control.kind==="signal")wait+=signalWait(control,axis,arrival);
    else if(axis!==control.major){
     const competing=forecast.approachLoad.get(bucketKey(k,arrival)+":"+control.major)||0;
     wait+=Math.min(4,Math.max(0,competing-1)*.7);
@@ -264,27 +313,29 @@ export function routingPenalties(forecast){
  return penalties;
 }
 export function rerouteCitizens(state,baseline,forecast){
- if(!state.tiles?.some(isHighway))return baseline;
+ const rings=forecast.roundabouts||detectRoundabouts(state),returnCache=new Map();
+ if(!rings.size&&!state.tiles?.some(isHighway))return baseline;
  const penalties=routingPenalties(forecast);if(!penalties.size)return baseline;
  const cache=new Map(),maxTrees=128;
  function routeCost(path){let cost=0;for(let i=1;i<path.length;i++)cost+=roadEdgeMinutes(state,path[i-1],path[i])*(1+(penalties.get(path[i])||0));return cost;}
  function alternative(path){
   if(!Array.isArray(path)||path.length<2)return path;
   const start=path[0],end=path.at(-1);
-  if(!cache.has(start)){if(cache.size>=maxTrees)return path;cache.set(start,fastestRoadTree(state,[start],null,penalties));}
+  if(!cache.has(start)){if(cache.size>=maxTrees)return path;cache.set(start,fastestRoadTree(state,[start],null,penalties,rings));}
   const candidate=fastestRoadPath(cache.get(start),[end]);
   return candidate&&routeCost(candidate)<routeCost(path)*.9?candidate:path;
  }
  return baseline.map(r=>{
   const c=r.citizen,route=alternative(c.route),shoppingRoute=alternative(c.shoppingRoute);
-  return route===c.route&&shoppingRoute===c.shoppingRoute?r:{citizen:c,trips:dailyRoutine({...c,route,shoppingRoute},state)};
+  return route===c.route&&shoppingRoute===c.shoppingRoute?r:{citizen:c,trips:dailyRoutine({...c,route,shoppingRoute},state,rings,returnCache)};
  });
 }
 export function commuterPool(state,limit=MAX_VISIBLE_CARS){
- const initial=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c,state)}));
- const firstForecast=forecastLoad(state,initial);
+ const rings=detectRoundabouts(state),returnCache=new Map();
+ const initial=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c,state,rings,returnCache)}));
+ const firstForecast=forecastLoad(state,initial,state.size||Math.sqrt(state.tiles?.length||576),rings);
  const baseline=rerouteCitizens(state,initial,firstForecast);
- const forecast=baseline===initial?firstForecast:forecastLoad(state,baseline);
+ const forecast=baseline===initial?firstForecast:forecastLoad(state,baseline,firstForecast.N,rings);
  const routines=baseline.map(r=>({citizen:r.citizen,trips:congestedRoutine(r.trips,forecast)}));
  let workDelay=0,workMinutes=0,plannedWorkMinutes=0,workers=0;
  for(let i=0;i<routines.length;i++){

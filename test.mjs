@@ -1644,3 +1644,24 @@ import {intersectionControl,signalPhase,signalWait,approachAxis} from './traffic
  assert.equal(e.place(s,12,11,'bulldoze'),null);assert.equal(intersectionControl(s,k,0,24).kind,'priority');
 }
 console.log('Automatic intersection control, signal phases and stopped traffic passed');
+
+import {detectRoundabouts,drivingNeighbors} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('automatic-roundabout');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ const draw=(x,y,u,v,mode='grid')=>assert.equal(e.buildArea(s,{x,y},{x:u,y:v},'citystreet',mode).error,null);
+ // Four diagonal edges around an empty central island.
+ draw(12,12,13,12);draw(13,12,14,12);draw(14,12,15,11,'diagonal');
+ draw(15,11,16,12,'diagonal');draw(16,12,15,13,'diagonal');draw(15,13,14,12,'diagonal');
+ draw(16,12,18,12);draw(15,11,15,9);
+ const west=e.id(14,12),north=e.id(15,11),east=e.id(16,12),south=e.id(15,13),start=e.id(13,12),end=e.id(17,12);
+ const rings=detectRoundabouts(s,24);assert.equal(rings.size,4);
+ assert.equal(rings.get(west).next,south);assert.ok(drivingNeighbors(s,west,24,rings).includes(south));assert.ok(!drivingNeighbors(s,west,24,rings).includes(north));
+ const route=e.roadRoute(s,start,end);assert.deepEqual(route,[start,west,south,east,end]);
+ const c={id:1,home:start,job:end,route},trips=dailyRoutine(c,s);
+ assert.deepEqual(trips[1].path,[end,east,north,west,start]);
+ s.citizens=[c];const pool=commuterPool(s);assert.equal(pool.forecast.controls.get(west).kind,'roundabout');
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(detectRoundabouts(saved,24).size,4);
+ assert.equal(e.place(s,15,13,'bulldoze'),null);assert.equal(detectRoundabouts(s,24).size,0);
+}
+console.log('Automatic roundabout detection, one-way routing, return trips and removal passed');

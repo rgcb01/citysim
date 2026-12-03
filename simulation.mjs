@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,isHighway,roadTransition,fastestRoadTree} from './traffic.mjs?v=0.12.6';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.6';
+import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.12.7';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.7';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;
@@ -1114,7 +1114,7 @@ function pathFromTree(tree,ends){
 }
 function roadRoute(s,from,to){
  const roads=reachable(s),starts=accessRoads(s,from,roads),ends=accessRoads(s,to,roads);
- return pathFromTree(s.tiles.some(isHighway)?fastestRoadTree(s,starts,roads):roadTree(s,starts,roads),ends);
+ const rings=detectRoundabouts(s,N);return pathFromTree(rings.size||s.tiles.some(isHighway)?fastestRoadTree(s,starts,roads,null,rings):roadTree(s,starts,roads),ends);
 }
 // Personal balances are deliberately separate from the municipal budget.
 const citizenEconomyRules={startingSavings:15,basicExpenses:5,middleIncome:8,middleSavings:35,highIncome:16,highSavings:120};
@@ -1407,8 +1407,8 @@ function syncCitizens(s,cityStats=null){
  // Household units (especially mansions) can be exhausted before bed capacity.
  // No split placement; households without a free unit leave the city.
  for(let i=list.length-1;i>=0;i--)if(!assigned.has(list[i].id))list.splice(i,1);
- const trees=new Map(),paths=new Map(),hasHighways=s.tiles.some(isHighway);
- function commute(home,job){const key=home+":"+job;if(paths.has(key))return paths.get(key);if(!trees.has(home))trees.set(home,hasHighways?fastestRoadTree(s,homes.get(home).access,roads):roadTree(s,homes.get(home).access,roads));const path=pathFromTree(trees.get(home),jobs.get(job).access);paths.set(key,path);return path;}
+ const trees=new Map(),paths=new Map(),rings=detectRoundabouts(s,N),hasHighways=rings.size>0||s.tiles.some(isHighway);
+ function commute(home,job){const key=home+":"+job;if(paths.has(key))return paths.get(key);if(!trees.has(home))trees.set(home,hasHighways?fastestRoadTree(s,homes.get(home).access,roads,null,rings):roadTree(s,homes.get(home).access,roads));const path=pathFromTree(trees.get(home),jobs.get(job).access);paths.set(key,path);return path;}
  const eligible=(c,j,role)=>laborRoles.indexOf(role)<=c.qualification&&j.filled[role]<j.roles[role];
  const score=(k,role,route)=>roleWage(s.tiles[k].kind,role)*(utilities.cells.get(k)?.service||0)-Math.max(0,route.length-1)*1.5;
  function hire(c,k,role,route){const j=jobs.get(k);if(c.job!==k||c.jobRole!==role)c.lastJobChangeDay=s.day;c.job=k;c.jobRole=role;c.route=route;j.used++;j.filled[role]++;}
