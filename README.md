@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.12.1, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.12.2, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -95,3 +95,5 @@ M11.2: Government dialog combines Taxes and Budget tabs. Exact existing maintena
 UX.1: pause new simulation features at M11.2; production engine uses 128×128 tiles (16,384) with a larger flat central starter and wider resource deposits. Existing 24×24 saves are embedded in the center of the expanded seed terrain, remapping ownership, residents and route references; old historical coordinates remain centered on screen. Traffic uses the real grid width. Canvas visits only padded visible isometric rows/columns rather than drawing the whole world each frame. Legacy 24×24 regression fixtures use the same configurable engine, plus new 128×128 tests; browser fixtures validate actual migration. No camera/UI redesign yet. Full large-city performance is not yet benchmarked; service ranges and economic balance unchanged. Run #50 validated M11.2.
 
 UX.1a terrain: new 128×128 seeds generate broader hills, ridges and valleys up to 12 discrete levels, with a gradual coastal/starter transition and height-dependent ground colors. Existing saved heights are preserved. Level terrain drags a rectangular selection from the first tile's height, previews cut/fill and cost ($4 per changed elevation step per tile), then atomically applies the change and records earthworks in the capital budget. Water and elevation changes under occupied structures/roads are blocked; forest tiles changed by earthworks become grass. Underground resources are unchanged. No separate raising/lowering brush or hydraulic simulation yet. Fix regression test initialization order from run #51 (legacy engine bindings now hoisted).
+
+UX.1b: road layout selector (orthogonal grid, diagonal, quadratic curve). Quarter-tile path sampling rasterizes into a connected parcel road graph; diagonal edges are explicitly reciprocal, persisted and removed on demolition. Road routing, traffic capacity, vehicles and commute durations recognize diagonals. Corner clearance and diagonal height differences are checked. Roads render as class-width ribbons with rounded junctions and corners rather than whole colored squares. Legacy grid mode and construction prices remain. This is not a separate high-resolution occupancy grid yet: roads still reserve whole parcels, and curves are approximated by connected parcel centers with visual smoothing. Ramps/bridges and finer placement remain future tasks. Run #52 validated 128×128 and earthworks.

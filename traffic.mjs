@@ -9,7 +9,20 @@ export const roadTypes={
 };
 export function roadClass(tile){return Object.hasOwn(roadTypes,tile?.roadType)?tile.roadType:"road";}
 export function isRoadTool(kind){return Object.hasOwn(roadTypes,kind);}
-const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k)=>n+roadTypes[roadClass(state?.tiles?.[k])].minutes,0)));
+// Orthogonal road contacts remain automatic. Diagonal contacts must be
+// explicitly built in both directions; mere corner contact never connects.
+export function roadNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.length||576)){
+ const t=state.tiles?.[k];if(t?.kind!=="road")return [];
+ const x=k%N,y=Math.floor(k/N),out=[];
+ for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]]){
+  const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N)continue;
+  const j=ny*N+nx,other=state.tiles[j];if(other?.kind!=="road")continue;
+  if(dx&&dy&&(!t.roadLinks?.includes(dx+","+dy)||!other.roadLinks?.includes(-dx+","+-dy)))continue;
+  out.push(j);
+ }
+ return out;
+}
+const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k,i)=>{const N=state?.size||Math.sqrt(state?.tiles?.length||576),j=path[i],diagonal=k%N!==j%N&&Math.floor(k/N)!==Math.floor(j/N);return n+roadTypes[roadClass(state?.tiles?.[k])].minutes*(diagonal?Math.SQRT2:1);},0)));
 function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;}
 export function dailyRoutine(c,state=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
@@ -33,8 +46,7 @@ export function routineAt(c,minute,trips=dailyRoutine(c)){
 export const TRAFFIC_BUCKET=15;
 export function roadCapacity(state,k,N=state.size||Math.sqrt(state.tiles?.length||576)){
  if(state.tiles?.[k]?.kind!=="road")return 3;
- const x=k%N,y=Math.floor(k/N);
- const exits=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N&&state.tiles[b*N+a]?.kind==="road").length;
+ const exits=roadNeighbors(state,k,N).length;
  const type=roadTypes[roadClass(state.tiles[k])];return exits>=3?type.intersection:type.capacity;
 }
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
@@ -108,8 +120,9 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  if(trip.segmentEnds?.length){i=trip.segmentEnds.findIndex(end=>minute<end);if(i<0)i=steps-1;const start=i?trip.segmentEnds[i-1]:trip.start;alpha=Math.max(0,Math.min(1,(minute-start)/(trip.segmentEnds[i]-start)));}
  else{const t=status.progress*steps;i=Math.min(steps-1,Math.floor(t));alpha=t-i;}
  const a=path[i],b=path[i+1],ax=a%N+.5,ay=Math.floor(a/N)+.5,bx=b%N+.5,by=Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
- if(Math.abs(dx)+Math.abs(dy)!==1)return null;
- return {id:c.id,from:a,to:b,alpha,x:ax+dx*alpha-dy*.15,y:ay+dy*alpha+dx*.15,dx,dy,cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
+ if(Math.max(Math.abs(dx),Math.abs(dy))!==1)return null;
+ const length=Math.hypot(dx,dy),ux=dx/length,uy=dy/length;
+ return {id:c.id,from:a,to:b,alpha,x:ax+dx*alpha-uy*.15,y:ay+dy*alpha+ux*.15,dx:ux,dy:uy,cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }
 export function trafficFrame(pool,minute,N=pool.size||24){
  const cars=[];for(const r of pool.routines){const p=carPosition(r.citizen,minute,N,r.trips);if(p)cars.push(p);}

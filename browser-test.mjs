@@ -218,4 +218,23 @@ try{
  assert.deepEqual(earthErrors,[]);
  await earthPage.close();
  console.log('Large-map terrain leveling drag, cost preview and save passed');
+ const roadEngine=createEngine(128),roadsCity=roadEngine.fresh('browser-road-layout');
+ for(let y=60;y<=74;y++)for(let x=60;x<=74;x++){const t=roadsCity.tiles[roadEngine.id(x,y)];t.terrain='grass';t.elevation=0;}
+ const roadPage=await browser.newPage({viewport:{width:1280,height:800}}),roadErrors=[];
+ roadPage.on('pageerror',e=>roadErrors.push(e.message));
+ await roadPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
+ await roadPage.goto('http://127.0.0.1:8765/');
+ await roadPage.locator('#pause').click();
+ await roadPage.locator('[data-tool=road]').click();
+ await roadPage.locator('#road-mode').selectOption('diagonal');
+ const rm=await roadPage.locator('#map').boundingBox(),rx=rm.x+rm.width/2,ry=rm.y+rm.height*.45;
+ await roadPage.mouse.move(rx,ry+12);await roadPage.mouse.down();await roadPage.mouse.move(rx,ry+60,{steps:8});await roadPage.mouse.up();
+ await roadPage.locator('#save').click();
+ const roadSaved=await roadPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(roadSaved.tiles[roadEngine.id(65,65)].kind,'road');
+ assert(roadSaved.tiles[roadEngine.id(65,65)].roadLinks.includes('1,1'));
+ assert.equal(roadSaved.tiles[roadEngine.id(66,66)].kind,'road');
+ assert.deepEqual(roadErrors,[]);
+ await roadPage.close();
+ console.log('Road layout selector, diagonal drag and save passed');
 }finally{await browser?.close();server.kill();}

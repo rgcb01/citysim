@@ -1396,3 +1396,41 @@ point(66,65).kind=null;earth.money=0;assert(largeEngine.buildArea(earth,{x:65,y:
 const earthReload=largeEngine.migrate(JSON.parse(JSON.stringify(earth)));
 assert.equal(earthReload.tiles[largeEngine.id(65,65)].elevation,2);assert.equal(earthReload.pendingCapital.earthworks,earthPlan.cost);
 console.log("Expanded relief, atomic cut/fill earthworks, cost preview, protected tiles, treasury and persistence passed");
+
+import {roadNeighbors} from './traffic.mjs';
+const roadArt=largeEngine.fresh("road-geometry");
+for(let y=60;y<=78;y++)for(let x=60;x<=78;x++){const t=roadArt.tiles[largeEngine.id(x,y)];t.terrain="grass";t.elevation=0;}
+roadArt.money=30000;
+const roadStart={x:64,y:64},roadEnd={x:68,y:68},keyRoad=(x,y)=>largeEngine.id(x,y);
+const diag=largeEngine.plan(roadArt,roadStart,roadEnd,"road","diagonal");
+assert.equal(diag.cells.length,5);assert.equal(diag.cost,60);assert.equal(diag.links.length,4);
+const oldRoadCash=roadArt.money;
+assert.equal(largeEngine.buildArea(roadArt,roadStart,roadEnd,"road","diagonal").error,null);
+assert.equal(roadArt.money,oldRoadCash-60);
+assert.equal(largeEngine.reachable(roadArt).size,5);
+assert(roadNeighbors(roadArt,keyRoad(66,66)).includes(keyRoad(67,67)));
+assert.equal(largeEngine.buildArea(roadArt,roadStart,roadEnd,"road","diagonal").cost,0);
+const pathRoad=largeEngine.roadRoute(roadArt,keyRoad(64,64),keyRoad(68,68));
+assert.equal(pathRoad.length,5);
+const diagCitizen={id:1,job:keyRoad(68,68),home:keyRoad(64,64),route:pathRoad};
+const diagTrips=dailyRoutine(diagCitizen,roadArt);
+const diagCar=carPosition(diagCitizen,diagTrips[0].start+3,128,diagTrips);
+assert(diagCar);assert(Math.abs(Math.hypot(diagCar.dx,diagCar.dy)-1)<1e-9);
+const diagReload=largeEngine.migrate(JSON.parse(JSON.stringify(roadArt)));
+assert.equal(largeEngine.reachable(diagReload).size,5);
+assert.equal(largeEngine.place(diagReload,66,66,"bulldoze"),null);
+assert.equal(largeEngine.reachable(diagReload).size,2);
+assert.equal(diagReload.tiles[keyRoad(65,65)].roadLinks.length,1);
+const curve=largeEngine.plan(roadArt,{x:68,y:68},{x:76,y:75},"street","curve");
+assert.equal(curve.error,null);assert(curve.links.length>0);
+assert.deepEqual(curve.cells[0],{x:68,y:68});assert.deepEqual(curve.cells.at(-1),{x:76,y:75});
+assert(curve.cells.every((p,i)=>i===0||Math.max(Math.abs(p.x-curve.cells[i-1].x),Math.abs(p.y-curve.cells[i-1].y))===1));
+assert.equal(largeEngine.buildArea(roadArt,{x:68,y:68},{x:76,y:75},"street","curve").error,null);
+assert(largeEngine.reachable(roadArt).has(keyRoad(76,75)));
+const roadBlock=largeEngine.fresh("road-corner");
+for(let y=64;y<=66;y++)for(let x=64;x<=66;x++){const t=roadBlock.tiles[keyRoad(x,y)];t.terrain="grass";t.elevation=0;}
+roadBlock.tiles[keyRoad(65,64)].kind="park";
+const roadBlockSnapshot=JSON.stringify(roadBlock);
+assert(largeEngine.buildArea(roadBlock,{x:64,y:64},{x:65,y:65},"road","diagonal").error);
+assert.equal(JSON.stringify(roadBlock),roadBlockSnapshot);
+console.log("Diagonal graph connectivity, quarter-tile path sampling, curve layouts, traffic, demolition and save persistence passed");
