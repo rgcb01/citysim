@@ -94,7 +94,7 @@ try{
   for(const kind of ['steelmill','refinery','sawmill','foodplant','cementplant']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
   for(const kind of ['toolworks','machineworks','furnitureworks','precastworks']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
   assert.match(await page.locator('#product-summary').textContent(),/machinery/);
-  await page.locator('#market-open').click();assert.equal(await page.locator('#market-panel').isVisible(),true);assert.equal(await page.locator('#market-rows tr').count(),16);assert.match(await page.locator('#market-summary').textContent(),/shortages/);await page.locator('#market-tab-chains').click();assert.equal(await page.locator('#market-chains-view').isVisible(),true);assert.equal(await page.locator('#chain-rows tr').count(),10);await page.locator('#market-tab-balance').click();assert.equal(await page.locator('#market-balance-view').isVisible(),true);await page.locator('#market-close').click();assert.equal(await page.locator('#market-panel').isVisible(),false);
+  await page.locator('#market-open').click();assert.equal(await page.locator('#market-panel').isVisible(),true);assert.equal(await page.locator('#market-rows tr').count(),16);assert.match(await page.locator('#market-summary').textContent(),/shortages/);assert.match(await page.locator('#inventory-summary').textContent(),/local inventories/);await page.locator('#market-tab-chains').click();assert.equal(await page.locator('#market-chains-view').isVisible(),true);assert.equal(await page.locator('#chain-rows tr').count(),10);await page.locator('#market-tab-balance').click();assert.equal(await page.locator('#market-balance-view').isVisible(),true);await page.locator('#market-close').click();assert.equal(await page.locator('#market-panel').isVisible(),false);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }
@@ -135,6 +135,7 @@ try{
  assert.match(await page.locator('#inspect-rows').innerText(),/Land value/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Effective batches/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Production bottleneck/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Local inventory/);
  assert.match(await page.locator('#production-summary').textContent(),/Production last day/);
  assert.match(await page.locator('#consumption-summary').textContent(),/Local consumption/);
  await page.mouse.click(mx+48,my+42);
@@ -155,6 +156,7 @@ try{
  await page.locator('#pause').click();
  await page.locator('#save').click();
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(saved.inventoryVersion,1);assert(saved.tiles[id(15,13)].inventory);
  assert.equal(saved.tiles[id(15,13)].kind,'processor');assert.equal(saved.tiles[id(15,13)].owner,id(14,13));
  assert(saved.citizens.length>0);assert(saved.minute>=420);assert(saved.citizens.some(c=>c.job!==null));
  await page.reload();
