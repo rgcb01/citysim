@@ -164,7 +164,7 @@ try{
  assert.match(await page.locator('#employment-summary').textContent(),/workers employed/);
  await page.locator('#demand-breakdown summary').click();assert.equal(await page.locator('#demand-breakdown .demand-row').count(),9);assert.match(await page.locator('#pressure-residential-1').textContent(),/^\d+$/);await page.locator('#demand-breakdown summary').click();
  assert.match(await page.locator('#citizen-economy-summary').textContent(),/low.*middle.*high income/);assert.match(await page.locator('#citizen-finance-summary').textContent(),/Savings/);assert.match(await page.locator('#household-summary').textContent(),/households/);assert.match(await page.locator('#labor-summary').textContent(),/operational.*technical.*professional/);assert.match(await page.locator('#qualification-summary').textContent(),/Qualified workers/);assert.match(await page.locator('#household-consumption-summary').textContent(),/Household purchases/);assert.match(await page.locator('#migration-summary').textContent(),/Migration:/);assert.match(await page.locator('#migration-pressure').textContent(),/affordable beds/);
- assert.match(await page.locator('#traffic-summary').textContent(),/on the road/);
+ assert.match(await page.locator('#traffic-summary').textContent(),/driving.*walking/);
  assert.match(await page.locator('#congestion-summary').textContent(),/expected work efficiency/);
  await page.waitForTimeout(400);assert.equal(await page.locator('#city-clock').textContent(),clock);
  await page.locator('#pause').click();
