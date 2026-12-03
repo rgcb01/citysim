@@ -196,4 +196,26 @@ try{
  assert.deepEqual(errors,[]);
  console.log('Populated city: time, workforce, traffic, pause and save/reload passed');
  await page.close();
+ const earthEngine=createEngine(128),earth=earthEngine.fresh('browser-earthworks');
+ for(let y=60;y<=70;y++)for(let x=60;x<=70;x++){const t=earth.tiles[earthEngine.id(x,y)];t.terrain='grass';t.elevation=0;}
+ earth.tiles[earthEngine.id(66,65)].elevation=2;
+ const earthPage=await browser.newPage({viewport:{width:1280,height:800}}),earthErrors=[];
+ earthPage.on('pageerror',e=>earthErrors.push(e.message));
+ await earthPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},earth);
+ await earthPage.goto('http://127.0.0.1:8765/');
+ await earthPage.locator('#pause').click();
+ await earthPage.locator('[data-tool=flatten]').click();
+ const em=await earthPage.locator('#map').boundingBox(),ex=em.x+em.width/2,ey=em.y+em.height*.45;
+ await earthPage.mouse.move(ex,ey+36);await earthPage.mouse.down();
+ await earthPage.mouse.move(ex+24,ey+30,{steps:5});
+ assert.match(await earthPage.locator('#notice').textContent(),/Cut 2.*\$8/);
+ await earthPage.mouse.up();
+ await earthPage.locator('#save').click();
+ const earthSave=await earthPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(earthSave.tiles[66+65*128].elevation,0);
+ assert.equal(earthSave.pendingCapital.earthworks,8);
+ assert.equal(earthSave.money,earth.money-8);
+ assert.deepEqual(earthErrors,[]);
+ await earthPage.close();
+ console.log('Large-map terrain leveling drag, cost preview and save passed');
 }finally{await browser?.close();server.kill();}

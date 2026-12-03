@@ -1,6 +1,6 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast} from './simulation.mjs?v=0.12.0';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.12.0';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.0';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST} from './simulation.mjs?v=0.12.1';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.12.1';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.1';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -8,7 +8,7 @@ let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=
 let overlay='none',overlayMode='live',overlayCells=new Map(),trafficCache=null;
 let lastClockPaint=0,trafficPool=commuterPool(state),lastFrame=null,lastPaint=0,cityStatsCache=stats(state),roadCache=reachable(state),frameCars=[],facilityView=facilityLayout(state),operationsCache=null,marketCache=null,industryCache=null;
 const colors={toolworks:'#a5b6b4',toolline:'#95a9a6',machineworks:'#a7adbd',machineline:'#979eaf',furnitureworks:'#c0aa8d',furnitureline:'#b29c82',precastworks:'#bab6ac',precastline:'#aaa99e',steelmill:'#a7a4a2',blastfurnace:'#9c9894',refinery:'#aeb4a5',distillation:'#9eaba1',sawmill:'#b9a184',sawline:'#a98e6e',foodplant:'#c3c6aa',packline:'#b5bca2',cementplant:'#b8b5a5',cementkiln:'#ada89a',home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',crusher:'#9d998d',coalmine:'#777f7a',coalshaft:'#888f88',ironmine:'#b39983',ironshaft:'#ad9584',oilwell:'#b8ae8c',oilpump:'#a5a18c',farm:'#bcad81',cropfield:'#a8b476',forestry:'#829b7c',loggingplot:'#72936b',depot:'#adb6b0',bulkstorage:'#b6aa94',grainstorage:'#d4c5a4',oilstorage:'#a2b0b4',timberstorage:'#ad9576',goodsdepot:'#aab7b9',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79',firestation:'#b77d70',firebay:'#c7a391',clinic:'#d0ded4',ward:'#c4d5cd',police:'#91a6b8',patrol:'#a5b7c1'};
-const labels={road:'Local road',street:'Main street',avenue:'Avenue',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',coalmine:'Coal mine',ironmine:'Iron mine',oilwell:'Oil well',farm:'Farm',forestry:'Forestry',depot:'Storage',steelmill:'Steel mill',refinery:'Refinery',sawmill:'Sawmill',foodplant:'Food plant',cementplant:'Cement',toolworks:'Tools',machineworks:'Machinery',furnitureworks:'Furniture',precastworks:'Precast',power:'Power',water:'Water',recycle:'Recycle',park:'Park',firestation:'Fire',clinic:'Clinic',police:'Police',bulldoze:'Remove',inspect:'Inspect'};
+const labels={road:'Local road',street:'Main street',avenue:'Avenue',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',coalmine:'Coal mine',ironmine:'Iron mine',oilwell:'Oil well',farm:'Farm',forestry:'Forestry',depot:'Storage',steelmill:'Steel mill',refinery:'Refinery',sawmill:'Sawmill',foodplant:'Food plant',cementplant:'Cement',toolworks:'Tools',machineworks:'Machinery',furnitureworks:'Furniture',precastworks:'Precast',power:'Power',water:'Water',recycle:'Recycle',park:'Park',firestation:'Fire',clinic:'Clinic',police:'Police',flatten:'Level terrain',bulldoze:'Remove',inspect:'Inspect'};
 const zoneColors={residential:'#86bb82',commercial:'#83a9d4',industrial:'#d9b66f'};
 function origin(){return {x:w/2+pan.x,y:h*.45-N*12*zoom+pan.y};}
 function project(x,y,z=0){const o=origin();return [o.x+(x-y)*24*zoom,o.y+((x+y)*12-z)*zoom];}
@@ -166,7 +166,7 @@ function render(){
  pickFaces=[];groundFaces=[];const roads=roadCache,cityStats=cityStatsCache;frameCars=trafficFrame(trafficPool,state.minute,N);const carsByCell=new Map();for(const car of frameCars){if(!carsByCell.has(car.cell))carsByCell.set(car.cell,[]);carsByCell.get(car.cell).push(car);}
  // Clip traversal to a padded isometric viewport. Include tall buildings
  // and the frontmost parcel of merged lots even if the ground is offscreen.
- const o=origin(),padX=120*zoom,padY=120*zoom;
+ const o=origin(),padX=120*zoom,padY=240*zoom;
  const minSum=Math.max(0,Math.floor((-o.y-padY)/(12*zoom))),maxSum=Math.min(2*N-2,Math.ceil((h-o.y+padY)/(12*zoom)));
  const minDiff=(-o.x-padX)/(24*zoom),maxDiff=(w-o.x+padX)/(24*zoom);
  for(let sum=minSum;sum<=maxSum;sum++)for(let x=Math.max(0,sum-N+1,Math.floor((sum+minDiff)/2));x<=Math.min(N-1,sum,Math.ceil((sum+maxDiff)/2));x++){
@@ -174,7 +174,9 @@ function render(){
   const east=heightAt(x+1,y),south=heightAt(x,y+1);
   if(z>east)polygon([project(x+1,y,z),project(x+1,y+1,z),project(x+1,y+1,east),project(x+1,y,east)],'#889980');
   if(z>south)polygon([project(x,y+1,z),project(x+1,y+1,z),project(x+1,y+1,south),project(x,y+1,south)],'#9dad91');
-  const land=t.terrain==='water'?'#9bbdc3':t.terrain==='sand'?'#d5cba9':t.terrain==='forest'?'#a1bb93':(x+y)%2?'#b6c8a7':'#bdcfad';
+  const level=t.elevation||0;
+  const greens=['#b8cda4','#b5c99e','#b0c59a','#a9bf93','#a3b98d','#9eb38a','#97ab85','#91a47f','#8c9d79','#8b9774','#919877','#9ca083','#a9ab8e'];
+  const land=t.terrain==='water'?'#9bbdc3':t.terrain==='sand'?'#d5cba9':t.terrain==='forest'?(level>=8?'#8b9e7c':'#9fb990'):greens[Math.min(12,level)];
   tile(x,y,(overlay==='air'||overlay==='soil'||overlay.startsWith('resource'))?overlayCells.get(k)?.level.color||land:land,'#aabd9e');groundFaces.push(pickFaces[pickFaces.length-1]);
   const root=urbanRoot(state,k),bounds=root!==null?urbanBounds(state,root):null;
   if(bounds&&bounds.lots.length>1){
@@ -319,7 +321,18 @@ function render(){
  pickCell=null;
  drawFacilitySelection();
  if(moduleBuild){const option=moduleOptions(state,moduleBuild.parent).find(o=>o.kind===moduleBuild.kind);for(const k of option?.cells||[])tile(k%N,Math.floor(k/N),'#8bcaa477','#3a855b');}
- if(brush){const p=plan(state,brush.from,brush.to,brush.kind);for(const c of p.cells)tile(c.x,c.y,p.error?'#d35e5477':isRoadTool(brush.kind)?roadTypes[brush.kind].color+'a0':zoneColors[brush.kind]+'a0',p.error?'#b5483c':'#fff');}
+ if(brush){
+  const p=plan(state,brush.from,brush.to,brush.kind);
+  for(const c of p.cells){
+   const color=p.error?'#d35e5477':brush.kind==='flatten'?'#f0d07b55':isRoadTool(brush.kind)?roadTypes[brush.kind].color+'a0':zoneColors[brush.kind]+'a0';
+   tile(c.x,c.y,color,p.error?'#b5483c':'#fff');
+   if(brush.kind==='flatten'&&!p.error&&heightAt(c.x,c.y)!==p.target*9){
+    const z=p.target*9;
+    polygon([project(c.x,c.y,z),project(c.x+1,c.y,z),project(c.x+1,c.y+1,z),project(c.x,c.y+1,z)],'#ffe6a24d','#d99a37');
+    line(project(c.x+.5,c.y+.5,heightAt(c.x,c.y)),project(c.x+.5,c.y+.5,z),'#d99a37',1.5*zoom);
+   }
+  }
+ }
  for(const p of [selected,hover])if(p&&p.x>=0&&p.y>=0&&p.x<N&&p.y<N){
   const k=id(p.x,p.y),lots=urbanLots(state,k);
   for(const j of lots.length?lots:[k])tile(j%N,Math.floor(j/N),p===hover?'#ffffff22':'#ffeb7833',p===hover?'#fff':'#e3a94d');
@@ -370,7 +383,7 @@ function updateTaxPanel(){
 }
 $('tax-open').onclick=()=>{updateTaxPanel();$('tax-panel').showModal();};
 $('tax-close').onclick=()=>$('tax-panel').close();
-const budgetLabels={residential:'Residential',commercial:'Commercial',industrial:'Industrial',power:'Electricity',water:'Water',waste:'Waste',fire:'Fire protection',health:'Healthcare',security:'Police',parks:'Parks',logistics:'Logistics',other:'Other',roads:'Roads',zoning:'Zoning'};
+const budgetLabels={residential:'Residential',commercial:'Commercial',industrial:'Industrial',power:'Electricity',water:'Water',waste:'Waste',fire:'Fire protection',health:'Healthcare',security:'Police',parks:'Parks',logistics:'Logistics',other:'Other',roads:'Roads',zoning:'Zoning',earthworks:'Earthworks'};
 function budgetTab(show){
  $('budget-view').hidden=!show;$('tax-view').hidden=show;
  $('budget-tab').setAttribute('aria-pressed',String(show));$('tax-tab').setAttribute('aria-pressed',String(!show));
@@ -493,7 +506,7 @@ $('facility-parent').onclick=()=>{if(!selected)return;const owner=moduleOwner(st
 $('module-cancel').onclick=()=>{moduleBuild=null;say('Expansion cancelled');refresh();};
 $('close-inspector').onclick=()=>{moduleBuild=null;inspectOpen=false;selected=null;refresh();};
 function say(t){$('notice').textContent=t;}
-for(const [k,label] of Object.entries(labels)){const b=document.createElement('button');b.type='button';b.textContent=label;const small=document.createElement('small');small.textContent=isRoadTool(k)?'$'+roadTypes[k].cost+'/tile':zones[k]?'$'+zones[k].cost+'/tile':catalog[k]?'$'+catalog[k].cost:'—';b.append(small);b.dataset.tool=k;b.classList.toggle('selected',k===tool);b.setAttribute('aria-pressed',String(k===tool));if(k==='inspect')b.setAttribute('aria-controls','inspector');b.onclick=()=>{tool=k;document.querySelectorAll('[data-tool]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});brush=null;moduleBuild=null;inspectOpen=k==='inspect';if(k!=='inspect')selected=null;canvas.style.cursor=k==='inspect'?'pointer':'crosshair';if(catalog[k]?.resource){const r=catalog[k].resource;setOverlay('resource'+r[0].toUpperCase()+r.slice(1));}say(k==='inspect'?'Click a building, zone or terrain to inspect':zones[k]||isRoadTool(k)?'Click and drag to build or upgrade':catalog[k]?.parent?'Place beside a recycling center':label+' selected');refresh();};$('tools').append(b);}
+for(const [k,label] of Object.entries(labels)){const b=document.createElement('button');b.type='button';b.textContent=label;const small=document.createElement('small');small.textContent=k==='flatten'?'$'+EARTHWORK_COST+'/level':isRoadTool(k)?'$'+roadTypes[k].cost+'/tile':zones[k]?'$'+zones[k].cost+'/tile':catalog[k]?'$'+catalog[k].cost:'—';b.append(small);b.dataset.tool=k;b.classList.toggle('selected',k===tool);b.setAttribute('aria-pressed',String(k===tool));if(k==='inspect')b.setAttribute('aria-controls','inspector');b.onclick=()=>{tool=k;document.querySelectorAll('[data-tool]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});brush=null;moduleBuild=null;inspectOpen=k==='inspect';if(k!=='inspect')selected=null;canvas.style.cursor=k==='inspect'?'pointer':'crosshair';if(catalog[k]?.resource){const r=catalog[k].resource;setOverlay('resource'+r[0].toUpperCase()+r.slice(1));}say(k==='inspect'?'Click a building, zone or terrain to inspect':k==='flatten'?'Drag from a reference elevation to level an area. Water and occupied tiles are protected.':zones[k]||isRoadTool(k)?'Click and drag to build or upgrade':catalog[k]?.parent?'Place beside a recycling center':label+' selected');refresh();};$('tools').append(b);}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const inside=p=>p.x>=0&&p.y>=0&&p.x<N&&p.y<N;
 canvas.addEventListener('pointerdown',e=>{
@@ -504,16 +517,16 @@ canvas.addEventListener('pointerdown',e=>{
   const {parent,kind}=moduleBuild,err=place(state,p.x,p.y,kind,parent);
   if(err){say(err);return;}selected={x:parent%N,y:Math.floor(parent/N)};moduleBuild=null;say(catalog[kind].name+' added to facility');refresh();return;}
  if(tool==='inspect')inspectOpen=true;if(!inside(p)){if(tool==='inspect'){selected=null;refresh();}return;}selected=p;
- if(isRoadTool(tool)||zones[tool]){brush={from:p,to:p,kind:tool};canvas.setPointerCapture(e.pointerId);const b=plan(state,p,p,tool);say(b.error||labels[tool]+' · $'+b.cost);}
+ if(isRoadTool(tool)||zones[tool]||tool==='flatten'){brush={from:p,to:p,kind:tool};canvas.setPointerCapture(e.pointerId);const b=plan(state,p,p,tool);say(b.error||(tool==='flatten'?'Level '+b.target+' · drag to select area':labels[tool]+' · $'+b.cost));}
  else if(tool!=='inspect'){const err=place(state,p.x,p.y,tool);say(err||labels[tool]+' placed');}else say('Inspecting '+inspectTile(state,p.x,p.y).title);refresh();
 });
 canvas.addEventListener('pointermove',e=>{
  if(drag){pan.x+=e.clientX-drag.x;pan.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};}
- else{hover=pointerCell(e);if(brush&&inside(hover)){brush.to=hover;const b=plan(state,brush.from,brush.to,brush.kind);say(b.error||labels[brush.kind]+' · '+b.changes.length+' tiles · $'+b.cost);}}
+ else{hover=pointerCell(e);if(brush&&inside(hover)){brush.to=hover;const b=plan(state,brush.from,brush.to,brush.kind);say(b.error||(brush.kind==='flatten'?'Level '+b.target+' · Cut '+b.cut+' · Fill '+b.fill+' · $'+b.cost:labels[brush.kind]+' · '+b.changes.length+' tiles · $'+b.cost));}}
  render();
 });
 canvas.addEventListener('pointerup',e=>{
- if(brush){const p=pointerCell(e);if(inside(p)){const b=buildArea(state,brush.from,p,brush.kind);say(b.error||b.changes.length+(zones[brush.kind]?' tiles zoned · buildings develop automatically':' road tiles built')+' · $'+b.cost);selected=p;}else say('Construction cancelled');brush=null;}
+ if(brush){const p=pointerCell(e);if(inside(p)){const b=buildArea(state,brush.from,p,brush.kind);say(b.error||b.changes.length+(brush.kind==='flatten'?' tiles leveled to '+b.target:zones[brush.kind]?' tiles zoned · buildings develop automatically':' road tiles built')+' · $'+b.cost);selected=p;}else say('Construction cancelled');brush=null;}
  drag=null;refresh();
 });
 for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{if(brush)say('Construction cancelled');brush=null;drag=null;render();});

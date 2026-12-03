@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createEngine} from './simulation.mjs';
 const smallEngine=createEngine(24);
-const {fresh,place,stats,tick,migrate,buildArea,footprint,plan,demand,id,zoneStatus,growthSummary,inspectTile,roadRoute,syncCitizens,citizenSummary,advanceTime}=smallEngine;
+const {fresh,place,stats,tick,migrate,buildArea,footprint,plan,demand,id,zoneStatus,growthSummary,inspectTile,roadRoute,syncCitizens,citizenSummary,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operationReport,operatingProfile,utilityNetwork,utilityRanges,wasteNetwork,settleWaste,wasteHousingFactor,WASTE_RANGE,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,catalog,localConsumption,consumptionPrices,growCity,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind,taxRates,setTaxRate,taxPressure,businessTaxReport,budgetCategory,budgetExpenses,budgetForecast,normalizeBudget}=smallEngine;
 const s=fresh();
 for(const [x,y,k] of [[11,12,'home'],[13,12,'power'],[12,11,'water'],[12,13,'recycle'],[13,13,'incinerator']])assert.equal(place(s,x,y,k),null);
 assert.equal(stats(s).waste,60);
@@ -164,7 +164,6 @@ assert.equal(trafficCell(intersection,root,liveStatus,layerPool,420,'forecast').
 assert.equal(overlayRegistry.traffic.legend.length,4);
 console.log("Overlay thresholds, live counts, forecast and road-only sampling passed");
 
-const {moduleOwner,ownedModules,modulePlan,moduleOptions}=smallEngine;
 import {DAY_SECONDS} from './traffic.mjs';
 assert.equal(DAY_SECONDS,72);
 const complex=fresh("modules");
@@ -235,7 +234,6 @@ assert.equal(place(offlineWater,13,12,"road"),null);assert.equal(stats(offlineWa
 assert.equal(place(offlineWater,13,12,"bulldoze"),null);assert.equal(stats(offlineWater).water,0);
 console.log("Water expansion, capacities, costs, ownership, connectivity and saves passed");
 
-const {industrialFlow}=smallEngine;
 const industry=fresh("industry"),factorySite=id(12,11);
 assert.equal(place(industry,12,11,"factory"),null);
 assert.deepEqual(moduleOptions(industry,factorySite).map(o=>o.kind),["rawyard","processor","assembly","warehouse","loadingdock"]);
@@ -271,7 +269,6 @@ assert.equal(place(disconnectedIndustry,13,12,"road"),null);assert.equal(stats(d
 assert.equal(place(disconnectedIndustry,13,12,"bulldoze"),null);assert.equal(stats(disconnectedIndustry).processing,0);
 console.log("Industry modules, production, storage limits, dispatch, overflow preservation and access passed");
 
-const {facilityLayout}=smallEngine;
 const visualCity=fresh("complex-visual");
 assert.equal(place(visualCity,12,13,"recycle"),null);
 assert.equal(place(visualCity,13,12,"recycle"),null);
@@ -293,7 +290,6 @@ assert.deepEqual(layout.groups.get(id(12,13)).members,[id(12,13)]);
 assert.equal(layout.cells.has(id(13,13)),false);
 console.log("Complex footprints, shared edges, entrance and separate adjacent owners passed");
 
-const {operationReport,operatingProfile}=smallEngine;
 const operatingCity=fresh("operating");
 for(const [x,y,k] of [[12,11,"factory"],[12,13,"home"],[11,12,"power"],[13,12,"water"]])assert.equal(place(operatingCity,x,y,k),null);
 assert.equal(place(operatingCity,13,11,"processor",id(12,11)),null);
@@ -317,7 +313,6 @@ assert.equal(operatingCity.lastBudget.upkeep,16);
 assert.equal(operatingCity.lastBudget.net,operatingCity.lastBudget.taxes+operatingCity.lastBudget.sales-16);
 console.log("Operating profiles, local staffing, actual production, utility demand and budget accounting passed");
 
-const {utilityNetwork,utilityRanges}=smallEngine;
 const networkCity=fresh("utility-range");
 for(const t of networkCity.tiles){t.terrain="grass";t.elevation=0;}
 assert.equal(buildArea(networkCity,{x:12,y:12},{x:23,y:12},"road").error,null);
@@ -370,7 +365,6 @@ assert.equal(distantLayer.get(id(23,13)).level.key,'range');
 assert.equal(sampleOverlay('power',{state:limited,utilities:supply,demandForLot:()=>6}).size,powerLayer.size);
 console.log("Utility overlays distinguish sources, actual supply, spare capacity and disconnected zones");
 
-const {wasteNetwork,settleWaste,wasteHousingFactor,WASTE_RANGE}=smallEngine;
 import {wasteOverlay} from './overlays.mjs';
 const refuse=fresh("waste-test");
 for(const t of refuse.tiles){t.terrain="grass";t.elevation=0;}
@@ -399,7 +393,6 @@ assert.equal(place(refuse,23,13,"bulldoze"),null);assert.equal(refuse.tiles[farW
 assert(inspectTile(refuse,12,13).rows.some(([k,v])=>k==="Garbage stored"&&v==="100"));
 console.log("Persistent garbage, daily collection, route range, capacity, housing penalty, save and overlay passed");
 
-const {pollutionReport,settlePollution}=smallEngine;
 import {pollutionOverlay} from './overlays.mjs';
 const environmentCity=fresh("environment");for(const t of environmentCity.tiles){t.terrain="grass";t.elevation=0;}
 assert.equal(buildArea(environmentCity,{x:12,y:12},{x:16,y:12},"road").error,null);
@@ -430,7 +423,6 @@ assert.equal(pollutionOverlay(environmentCity,pollutionReport(environmentCity),"
 assert(inspectTile(environmentCity,13,13).rows.some(([k])=>k==="Soil pollution"));
 console.log("Pollution spread, greenery, persistent soil, recovery, garbage emissions and overlays passed");
 
-const {emergencyNetwork,emergencyRanges}=smallEngine;
 import {emergencyOverlay} from './overlays.mjs';
 const safetyCity=fresh("safety");for(const t of safetyCity.tiles){t.terrain="grass";t.elevation=0;}
 assert.equal(buildArea(safetyCity,{x:12,y:12},{x:23,y:12},"road").error,null);
@@ -462,7 +454,6 @@ assert.equal(emergencyNetwork(safetyCity).cells.get(id(23,13)).fire.covered,0);
 for(const type of ["fire","health","security"]){const service=emergencyNetwork(safetyCity)[type];assert(service.covered<=service.capacity);}
 console.log("Emergency facilities, modular capacity, coverage, environmental demand, save and overlays passed");
 
-const {neighborhoodReport}=smallEngine;
 import {neighborhoodOverlay} from './overlays.mjs';
 const neighborhoodCity=fresh("neighborhood");for(const t of neighborhoodCity.tiles){t.terrain="grass";t.elevation=0;}
 assert.equal(buildArea(neighborhoodCity,{x:12,y:12},{x:20,y:12},"road").error,null);
@@ -491,7 +482,6 @@ assert(stats(priorityCity).neighborhood.cells.get(id(16,13)).residential>stats(p
 tick(priorityCity);assert.equal(priorityCity.tiles[id(16,13)].kind,"home");assert.equal(priorityCity.tiles[id(12,13)].kind,null);
 console.log("Neighborhood wellbeing, land value, residential preference, development priority and overlay passed");
 
-const {resources,richness,extractionRate}=smallEngine;
 import {resourceOverlay} from './overlays.mjs';
 const geologyCity=fresh("geology");
 const geologySnapshot=JSON.stringify(geologyCity.tiles.map(t=>t.geology));
@@ -520,7 +510,6 @@ assert.equal(JSON.stringify(migrate(JSON.parse(JSON.stringify(geologyCity))).til
 assert.notEqual(geologySnapshot,JSON.stringify(geologyCity.tiles.map(t=>t.geology)));
 console.log("Underground resource fields, independent surface, quarry richness and legacy migration passed");
 
-const {siteExtraction}=smallEngine;
 const extractionCity=fresh("specialized-extraction");for(const t of extractionCity.tiles){t.terrain="grass";t.elevation=0;}
 assert.equal(buildArea(extractionCity,{x:12,y:12},{x:16,y:12},"road").error,null);
 for(const [x,y,key,kind,module] of [[12,11,"coal","coalmine","coalshaft"],[13,11,"iron","ironmine","ironshaft"],[14,11,"oil","oilwell","oilpump"],[15,11,"stone","mine","crusher"]]){
@@ -619,7 +608,6 @@ assert.equal(stats(storageCity).rawStorage.oil,220);
 assert.equal(place(storageCity,13,11,"bulldoze"),"Remove modules first");
 console.log("Specialized storage, modular expansion, capacity, overflow preservation, road access and saves passed");
 
-const {recipes,recipePlan,runRecipe,stockCapacity}=smallEngine;
 const recipeCity=fresh("recipe-engine"),recipeStats=stats(recipeCity);
 assert.equal(stockCapacity(recipeStats,"steel"),100);
 assert.equal(stockCapacity(recipeStats,"materials"),100);
@@ -683,7 +671,6 @@ assert.equal(primaryCity.fuel,24);
 assert.equal(migrate(JSON.parse(JSON.stringify(primaryCity))).steel,16);
 console.log("Primary industries, modular recipes, staffed production, product storage and disconnected capacity passed");
 
-const {catalog}=smallEngine;
 
 const secondaryCity=fresh("secondary-industry");for(const t of secondaryCity.tiles){t.terrain="grass";t.elevation=0;}
 secondaryCity.money=30000;
@@ -726,7 +713,6 @@ assert.equal(stats(secondaryCity).recipeCapacity.machinery,undefined);
 assert.equal(secondaryCity.machinery,5);
 console.log("Secondary manufacturing, same-day primary chains, scarce input allocation, storage and saves passed");
 
-const {localConsumption,consumptionPrices}=smallEngine;
 const marketCity=fresh("local-consumption");
 marketCity.pop=24;marketCity.citizens=Array.from({length:24},(_,i)=>({id:i+1,shoppingRoute:[id(12,12)],route:i%2===0?[id(12,12)]:null}));
 marketCity.food=10;marketCity.furniture=5;marketCity.tools=5;marketCity.machinery=4;marketCity.fuel=6;marketCity.materials=12;
@@ -757,9 +743,7 @@ const soldFlow=industrialFlow(saleCity,stats(saleCity),1,{extraction:0,processin
 assert.equal(soldFlow.recipes.food.produced.food,6);assert.equal(soldFlow.consumption.products.food.sold,2);assert.equal(soldFlow.sale,2);assert.equal(saleCity.food,4);assert.equal(soldFlow.consumption.revenue,26);
 console.log("Local consumption, shared retail priority, industrial purchases, construction acceleration and revenue passed");
 
-const {growCity}=smallEngine;
 
-const {marketBalance}=smallEngine;
 const balanceCity=fresh("market-forecast");
 balanceCity.pop=24;balanceCity.citizens=Array.from({length:24},(_,i)=>({id:i+1,shoppingRoute:[id(12,12)],route:i%2===0?[id(12,12)]:null}));
 balanceCity.iron=8;balanceCity.coal=2;balanceCity.timber=4;balanceCity.food=10;balanceCity.oil=100;balanceCity.constructionComponentsUsed=2;
@@ -780,7 +764,6 @@ assert.equal(forecast.projectedRevenue,actualFlow.consumption.revenue);
 assert.equal(marketBalance(fresh("empty-market")).rows.steel.status,"idle");
 console.log("Supply-demand forecasts, nonmutation, stock conservation, shortages, blocked retail, surplus and full storage passed");
 
-const {industryDiagnostics}=smallEngine;
 import {industryOverlay} from './overlays.mjs';
 const diagnosticCity=fresh("industry-diagnostics");
 for(const t of diagnosticCity.tiles){t.terrain="grass";t.elevation=0;}
@@ -814,7 +797,6 @@ assert.equal(place(diagnosticCity,13,12,"bulldoze"),null);
 assert.equal(industryDiagnostics(diagnosticCity).cells.get(id(13,11)).status,"offline");
 console.log("Industrial chain diagnostics, proportional pooled output, bottlenecks, inspector and overlay passed");
 
-const {inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement}=smallEngine;
 const ledgerCity=fresh("local-ledger");for(const t of ledgerCity.tiles){t.terrain="grass";t.elevation=0;}
 ledgerCity.money=20000;
 assert.equal(buildArea(ledgerCity,{x:12,y:12},{x:17,y:12},"road").error,null);
@@ -884,7 +866,6 @@ assert.equal(place(hierarchy,14,12,"bulldoze"),null);assert.equal(hierarchy.tile
 assert.equal(roadRoute(hierarchy,id(12,13),id(16,13)),null);
 console.log("Road hierarchy, upgrade costs, connectivity, intersection capacity, travel time and saves passed");
 
-const {urbanTier,densityCeiling,qualityTarget,urbanUpgrade}=smallEngine;
 import {urbanOverlay} from './overlays.mjs';
 const urbanCity=fresh("urban-density-quality");for(const t of urbanCity.tiles){t.terrain="grass";t.elevation=0;}
 urbanCity.money=30000;
@@ -970,7 +951,6 @@ assert.equal(stats(restoredIndustrial).processing,16);
 assert.equal(facilityLayout(restoredIndustrial).cells.get(iModule).root,iRoot);
 console.log("Industrial density and technology, factory module compatibility, capacity, upgrade eligibility and saves passed");
 
-const {urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots}=smallEngine;
 const lotCity=fresh("merged-lots");for(const t of lotCity.tiles){t.terrain="grass";t.elevation=0;}
 lotCity.money=30000;
 assert.equal(buildArea(lotCity,{x:12,y:12},{x:18,y:12},"avenue").error,null);
@@ -1010,7 +990,6 @@ assert.equal(claimUrbanLots(cliff,mansionRoot,"mansion").length,1);
 assert.equal(cliff.tiles[id(12,14)].kind,"park");
 console.log("Rectangular multi-parcel buildings, single capacity, reserved zoning, inspection, demolition, overlays and migration passed");
 
-const {urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle}=smallEngine;
 import {conditionOverlay} from './overlays.mjs';
 const decayCity=fresh("urban-lifecycle");for(const t of decayCity.tiles){t.terrain="grass";t.elevation=0;}
 decayCity.money=30000;
@@ -1060,7 +1039,6 @@ assert.equal(canReopen(closedFactory,closedRoot),false); // no workforce
 assert.equal(place(closedFactory,15,11,"bulldoze"),"Remove modules first");
 console.log("Daily urban deterioration, grace period, abandonment, reopening, saved recovery and modular closure passed");
 
-const {urbanAppearance}=smallEngine;
 const styleCity=fresh("urban-art");for(const t of styleCity.tiles){t.terrain="grass";t.elevation=0;}
 styleCity.money=30000;
 assert.equal(buildArea(styleCity,{x:12,y:12},{x:20,y:12},"avenue").error,null);
@@ -1083,7 +1061,6 @@ assert.equal(urbanAppearance(lotCity,mansionFar).style,urbanAppearance(lotCity,m
 assert(inspectTile(styleCity,12,13).rows.some(([k,v])=>k==="Architecture"&&v===styleBefore.style));
 console.log("Deterministic architecture, visual variation, condition, multi-lot style identity and save stability passed");
 
-const {citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy}=smallEngine;
 import {residentWealthOverlay} from './overlays.mjs';
 const socialCity=fresh("personal-economy");for(const t of socialCity.tiles){t.terrain="grass";t.elevation=0;}
 socialCity.money=30000;
@@ -1125,7 +1102,6 @@ assert.equal(citizenClass({averageIncome:20,savings:150}),"high");
 assert.equal(citizenClass({averageIncome:20,savings:1}),"low");
 console.log("Personal wages, dependent support, balance conservation, income classes, savings migration and financial stress passed");
 
-const {householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary}=smallEngine;
 assert.equal(housingUnits("mansion"),1);assert.equal(housingUnits("budgettower"),32);
 assert.equal(housingRent("home"),2);assert.equal(housingRent("mansion"),12);
 const familyCity=fresh("households");
@@ -1164,7 +1140,6 @@ assert.equal(familyReload.citizens[0].home,familyReload.citizens[1].home);
 assert(familyReload.citizens[0].home!==villa);
 console.log("Persistent households, rent, affordability, dwelling limits, joint relocation and balance conservation passed");
 
-const {laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket}=smallEngine;
 const laborCity=fresh("qualified-jobs");
 for(const t of laborCity.tiles){t.terrain="grass";t.elevation=0;}
 laborCity.money=30000;
@@ -1200,7 +1175,6 @@ assert(inspectTile(laborCity,14,13).rows.some(([k,v])=>k==="Professional jobs"&&
 assert.equal(normalizeQualification({id:1,qualification:7,experience:-1}).qualification,2);
 console.log("Qualified job slots, role wages, vacancy counts, experience, career mobility and save compatibility passed");
 
-const {householdClass,householdShopping}=smallEngine;
 const tradeCity=fresh("household-trade");for(const t of tradeCity.tiles){t.terrain="grass";t.elevation=0;}
 tradeCity.money=30000;tradeCity.day=0;
 assert.equal(buildArea(tradeCity,{x:12,y:12},{x:18,y:12},"road").error,null);
@@ -1239,7 +1213,6 @@ assert.equal(tradeSettled.consumption.retailUsed,4);
 assert.equal(tradeSettled.consumption.revenue,32);
 console.log("Income-based household shopping, food priority, cash conservation, store throughput, unmet causes and forecast purity passed");
 
-const {migrationReport,migrationLedger,householdMigrationStress,settleMigration}=smallEngine;
 const migrationCity=fresh("household-migration");for(const t of migrationCity.tiles){t.terrain="grass";t.elevation=0;}migrationCity.money=30000;
 assert.equal(buildArea(migrationCity,{x:12,y:12},{x:18,y:12},"road").error,null);
 for(const [x,y,kind] of [[12,11,"power"],[13,11,"water"],[12,13,"home"],[13,13,"mansion"],[14,13,"factory"]])assert.equal(place(migrationCity,x,y,kind),null);
@@ -1273,7 +1246,6 @@ assert.equal(movedReload.migration.reasons.Utilities,2);
 const noHomes=fresh("no-immigration");assert.equal(migrationReport(noHomes).arrivalCapacity,0);
 console.log("Migration opportunity, household mobility, persistent stress, whole-family departures and save compatibility passed");
 
-const {demandByTier,preferredUrbanKind}=smallEngine;
 const segmentCity=fresh("tier-demand");for(const t of segmentCity.tiles){t.terrain="grass";t.elevation=0;}segmentCity.money=30000;
 assert.equal(buildArea(segmentCity,{x:12,y:12},{x:20,y:12},"avenue").error,null);
 for(const [x,y,kind] of [[12,11,"power"],[13,11,"water"],[12,13,"budgettower"]])assert.equal(place(segmentCity,x,y,kind),null);
@@ -1303,7 +1275,6 @@ assert.equal(segments.segments.residential[2].supply,32);
 const segmentSnapshot=JSON.stringify(segmentCity);demandByTier(segmentCity);assert.equal(JSON.stringify(segmentCity),segmentSnapshot);
 console.log("Independent RCI market segments, affordability, qualified labor, local quality limits and demand saturation passed");
 
-const {taxRates,setTaxRate,taxPressure,businessTaxReport}=smallEngine;
 const fiscal=fresh("tax-policy");for(const t of fiscal.tiles){t.terrain="grass";t.elevation=0;}fiscal.money=30000;
 assert.equal(buildArea(fiscal,{x:12,y:12},{x:18,y:12},"road").error,null);
 for(const [x,y,kind] of [[12,11,"power"],[13,11,"water"],[12,13,"home"],[14,13,"shop"],[15,13,"factory"]])assert.equal(place(fiscal,x,y,kind),null);
@@ -1336,7 +1307,6 @@ assert.equal(fiscal.lastBudget.taxes,Object.values(fiscal.lastBudget.bySector).r
 assert.equal(fiscal.lastBudget.bySector.commercial,0);
 console.log("Tax configuration, after-tax household income, business activity assessment, demand, immigration, treasury and migration passed");
 
-const {budgetCategory,budgetExpenses,budgetForecast,normalizeBudget}=smallEngine;
 const ledgerBudget=fresh("municipal-budget");for(const t of ledgerBudget.tiles){t.terrain="grass";t.elevation=0;}
 ledgerBudget.money=30000;
 const openingBudget=ledgerBudget.money;
@@ -1401,3 +1371,28 @@ assert.deepEqual(expanded.citizens.map(c=>c.id),oldExpanded.citizens.map(c=>c.id
 assert.equal(largeEngine.migrate(JSON.parse(JSON.stringify(expanded))).tiles.length,16384);
 assert.equal(largeEngine.migrate({...expanded,tiles:expanded.tiles.slice(0,10)}),null);
 console.log("128x128 terrain, centered entrance, real large-grid routes, traffic sizing and centered legacy-save migration passed");
+
+const earth=largeEngine.fresh("terrain-tools");
+const hills=earth.tiles.map(t=>t.elevation),uniqueHeights=new Set(hills);
+assert(uniqueHeights.size>=7);assert(Math.max(...hills)>=7);assert(Math.max(...hills)<=12);
+assert.equal(earth.tiles[largeEngine.id(64,64)].elevation,0);
+const point=(x,y)=>earth.tiles[largeEngine.id(x,y)];
+for(let y=65;y<=67;y++)for(let x=65;x<=67;x++){point(x,y).terrain="grass";point(x,y).elevation=4;}
+point(65,65).elevation=2;point(66,65).elevation=0;point(67,65).terrain="forest";
+const earthBefore=earth.money,earthSnapshot=JSON.stringify(earth),earthPlan=largeEngine.flattenPlan(earth,{x:65,y:65},{x:67,y:67});
+assert.equal(earthPlan.error,null);assert.equal(earthPlan.target,2);assert.equal(earthPlan.cut,14);assert.equal(earthPlan.fill,2);
+assert.equal(earthPlan.cost,16*largeEngine.EARTHWORK_COST);assert.equal(JSON.stringify(earth),earthSnapshot);
+const earthResult=largeEngine.buildArea(earth,{x:65,y:65},{x:67,y:67},"flatten");
+assert.equal(earthResult.cost,earthPlan.cost);assert.equal(earth.money,earthBefore-earthPlan.cost);
+assert.equal(earth.pendingCapital.earthworks,earthPlan.cost);
+for(let y=65;y<=67;y++)for(let x=65;x<=67;x++)assert.equal(point(x,y).elevation,2);
+assert.equal(point(67,65).terrain,"grass");
+assert.equal(largeEngine.buildArea(earth,{x:65,y:65},{x:67,y:67},"flatten").cost,0);
+point(66,65).terrain="water";const waterSnapshot=JSON.stringify(earth);
+assert(largeEngine.buildArea(earth,{x:65,y:65},{x:67,y:67},"flatten").error);assert.equal(JSON.stringify(earth),waterSnapshot);
+point(66,65).terrain="grass";point(66,65).elevation=5;point(66,65).kind="road";
+assert(largeEngine.flattenPlan(earth,{x:65,y:65},{x:67,y:67}).error);
+point(66,65).kind=null;earth.money=0;assert(largeEngine.buildArea(earth,{x:65,y:65},{x:67,y:67},"flatten").error);assert.equal(point(66,65).elevation,5);
+const earthReload=largeEngine.migrate(JSON.parse(JSON.stringify(earth)));
+assert.equal(earthReload.tiles[largeEngine.id(65,65)].elevation,2);assert.equal(earthReload.pendingCapital.earthworks,earthPlan.cost);
+console.log("Expanded relief, atomic cut/fill earthworks, cost preview, protected tiles, treasury and persistence passed");

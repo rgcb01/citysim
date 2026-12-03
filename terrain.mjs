@@ -1,3 +1,4 @@
+export const MAX_ELEVATION=12;
 export function generateTerrain(seed,N=24){
  const hash=s=>{let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
  const base=hash(seed);
@@ -23,6 +24,17 @@ export function generateTerrain(seed,N=24){
   const starter=Math.abs(x-center)<=(N>24?5:2)&&Math.abs(y-center)<=(N>24?5:2);
   const water=x<coast&&!starter,shore=!water&&x===coast;
   let elevation=water||shore||starter?0:Math.max(0,Math.min(3,Math.floor((heightNoise-.33)*5)));
+  if(N>24&&!water&&!shore&&!starter){
+   // Broad rolling hills and ridges, with smaller-scale undulation and a
+   // gradual approach to the coastal plain and flat starter plateau.
+   const regional=.58*noise(x,y,32,30)+.27*noise(x,y,15,31)+.15*noise(x,y,7,32);
+   const ridge=Math.max(0,1-Math.abs(noise(x,y,24,33)-.5)*4);
+   const relief=Math.max(0,(regional-.25)*15+ridge*2.5);
+   const starterDistance=Math.max(Math.abs(x-center),Math.abs(y-center));
+   const approach=smooth(Math.min(1,Math.max(0,(starterDistance-5)/12)));
+   const coastal=smooth(Math.min(1,Math.max(0,(x-coast)/10)));
+   elevation=Math.max(0,Math.min(MAX_ELEVATION,Math.round(relief*approach*coastal)));
+  }
   let terrain=water?"water":shore?"sand":"grass";
   if(!water&&!shore&&!starter){
    if(noise(x,y,4,4)>.53)terrain="forest";
@@ -32,7 +44,7 @@ export function generateTerrain(seed,N=24){
   const farmCore=Math.max(0,1-Math.hypot(x-Math.floor(N*.42),y-Math.floor(N*.33))/(8*scale));
   const forestCore=Math.max(0,1-Math.hypot(x-Math.floor(N*.76),y-Math.floor(N*.67))/(8*scale));
   const bounded=v=>Math.max(0,Math.min(100,Math.round(v)));
-  fields.crops=water?0:bounded(20+45*noise(x,y,7,21)+55*farmCore-8*elevation-(shore?20:0));
+  fields.crops=water?0:bounded(20+45*noise(x,y,7,21)+55*farmCore-(N>24?2.5:8)*elevation-(shore?20:0));
   fields.timber=water?0:bounded(12+45*noise(x,y,6,22)+65*forestCore+(terrain==="forest"?15:0)-(shore?15:0));
   tiles.push({terrain,elevation,kind:null,geology:fields});
  }
