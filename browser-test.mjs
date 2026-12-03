@@ -37,6 +37,7 @@ try{
   await toggle.selectOption('landValue');assert.match(await legend.innerText(),/LAND VALUE/);assert.match(await legend.innerText(),/Mean lot value/);
   await toggle.selectOption('urbanDensity');assert.match(await legend.innerText(),/URBAN DENSITY/);await toggle.selectOption('urbanQuality');assert.match(await legend.innerText(),/BUILDING QUALITY/);
   await toggle.selectOption('buildingCondition');assert.match(await legend.innerText(),/BUILDING CONDITION/);assert.match(await legend.innerText(),/Abandoned/);
+  await toggle.selectOption('residentWealth');assert.match(await legend.innerText(),/RESIDENT INCOME CLASSES/);assert.match(await legend.innerText(),/High income/);
   await toggle.selectOption('industryStatus');assert.match(await legend.innerText(),/INDUSTRY STATUS/);assert.match(await legend.innerText(),/Missing inputs/);
   await toggle.selectOption('resourceCoal');assert.match(await legend.innerText(),/COAL RICHNESS/);assert.match(await legend.innerText(),/25% minimum richness/);
   await toggle.selectOption('resourceOil');assert.match(await legend.innerText(),/OIL RICHNESS/);
@@ -157,6 +158,7 @@ try{
  await page.locator('#close-inspector').click();
  const clock=await page.locator('#city-clock').textContent();
  assert.match(await page.locator('#employment-summary').textContent(),/workers employed/);
+ assert.match(await page.locator('#citizen-economy-summary').textContent(),/low.*middle.*high income/);assert.match(await page.locator('#citizen-finance-summary').textContent(),/Savings/);
  assert.match(await page.locator('#traffic-summary').textContent(),/on the road/);
  assert.match(await page.locator('#congestion-summary').textContent(),/expected work efficiency/);
  await page.waitForTimeout(400);assert.equal(await page.locator('#city-clock').textContent(),clock);
@@ -167,6 +169,7 @@ try{
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
  assert.equal(saved.inventoryVersion,1);assert(saved.tiles[id(15,13)].inventory);
  assert.equal(saved.tiles[id(15,13)].kind,'processor');assert.equal(saved.tiles[id(15,13)].owner,id(14,13));
+ assert(saved.citizens.every(c=>Number.isFinite(c.savings)&&Number.isFinite(c.averageIncome)));
  assert(saved.citizens.length>0);assert(saved.minute>=420);assert(saved.citizens.some(c=>c.job!==null));
  await page.reload();
  await page.locator('[data-tool=inspect]').waitFor();

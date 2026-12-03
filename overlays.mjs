@@ -152,7 +152,24 @@ export function conditionOverlay(state,catalog){
  }
  return cells;
 }
+const residentWealthLevels=[{key:'low',label:'Low income',color:'#c7b598'},{key:'middle',label:'Middle income',color:'#8aaf9f'},{key:'high',label:'High income',color:'#716eaa'},{key:'mixed',label:'Mixed / tied',color:'#a3aab4'}];
+export function residentWealthOverlay(state,catalog){
+ const groups=new Map(),cells=new Map();
+ for(const c of state.citizens||[]){
+  if(!Number.isInteger(c.home)||!catalog?.[state.tiles[c.home]?.kind]?.people)continue;
+  if(!groups.has(c.home))groups.set(c.home,[0,0,0]);
+  const avg=c.averageIncome||0,savings=c.savings||0,group=avg>=16&&savings>=120?2:avg>=8&&savings>=35?1:0;
+  groups.get(c.home)[group]++;
+ }
+ for(let k=0;k<state.tiles.length;k++){
+  const t=state.tiles[k],counts=groups.get(t.kind?k:t.urbanOwner);if(!counts)continue;
+  const max=Math.max(...counts),top=counts.filter(n=>n===max).length,index=top>1?3:counts.indexOf(max);
+  cells.set(k,{value:max,level:residentWealthLevels[index]});
+ }
+ return cells;
+}
 export const overlayRegistry={
+ residentWealth:{name:'Resident income classes',legend:residentWealthLevels,modes:[],sample({state,catalog}){return residentWealthOverlay(state,catalog);}},
  buildingCondition:{name:'Building condition',legend:conditionLevels,modes:[],sample({state,catalog}){return conditionOverlay(state,catalog);}},
  urbanDensity:{name:'Urban density',legend:urbanDensityLevels,modes:[],sample({state,catalog}){return urbanOverlay(state,catalog,'density');}},
  urbanQuality:{name:'Building quality',legend:urbanQualityLevels,modes:[],sample({state,catalog}){return urbanOverlay(state,catalog,'quality');}},

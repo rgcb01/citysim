@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.9.6, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.10.0, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -75,3 +75,5 @@ M9.5: contiguous, flat, same-zone vacant parcels can be reserved by one urban bu
 M9.6: zoned urban buildings track condition, consecutive stress days, abandonment and recovery. Two daily grace days precede 25 condition loss per bad day; healthy days repair 20. Prolonged severe road/service/pollution/garbage problems or vacancy in established low-demand towns can close buildings. Closure retains footprint, modules and isolated stock, removes operational housing/jobs/production and releases utilities. Three consecutive healthy days with demand and sufficient utilities reopen at 60 condition. Condition reduces effective production and residential attractiveness before closure. Manual specialized buildings are excluded. Building condition overlay, inspector and city summary added. Run #40 validated and deployed M9.5.
 
 M9.7: seeded, stable architecture variants for every zoned residential, commercial and industrial archetype (three styles per archetype). Shared footprint renderer for single and multiple parcels adds differentiated roofs, window rhythms, balconies, commercial awnings, industrial equipment, gardens and decorative parking. Condition darkens/desaturates finishes, adds cracks and boarded windows; visual changes do not alter gameplay, parking capacity or traffic. Inspector displays architecture. M9 implemented pending browser validation. No external assets or randomness per frame.
+
+M10.1: residents store daily wages, allocated income, savings, paid basic expenses, unmet essentials and smoothed income. Legacy residents receive a starting balance of 15. Job wages depend on role/technology and actual utility/traffic/condition factors. One earning worker shares half their wage with one nonworking co-resident, a temporary support-pair abstraction (not persistent households). Five units per resident/day represent generic living expenses. Income classes derive from smoothed income and savings, independently of building quality. Personal finances do not alter municipal taxes, industrial purchases, or housing/job assignment yet; wages and expenses are abstract external flows, not business cash accounts. Inspector, sidebar and resident income overlay added. Run #42 validated and deployed M9.7.

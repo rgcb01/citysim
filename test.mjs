@@ -1075,3 +1075,45 @@ assert.equal(urbanAppearance(styleCity,id(12,12)),null);
 assert.equal(urbanAppearance(lotCity,mansionFar).style,urbanAppearance(lotCity,mansionRoot).style);
 assert(inspectTile(styleCity,12,13).rows.some(([k,v])=>k==="Architecture"&&v===styleBefore.style));
 console.log("Deterministic architecture, visual variation, condition, multi-lot style identity and save stability passed");
+
+import {citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy} from './simulation.mjs';
+import {residentWealthOverlay} from './overlays.mjs';
+const socialCity=fresh("personal-economy");for(const t of socialCity.tiles){t.terrain="grass";t.elevation=0;}
+socialCity.money=30000;
+assert.equal(buildArea(socialCity,{x:12,y:12},{x:18,y:12},"road").error,null);
+assert.equal(place(socialCity,12,11,"power"),null);assert.equal(place(socialCity,13,11,"water"),null);
+assert.equal(place(socialCity,12,13,"home"),null);assert.equal(place(socialCity,13,13,"officetower"),null);
+assert.equal(place(socialCity,14,13,"shop"),null);
+const socialHome=id(12,13),socialOffice=id(13,13),socialShop=id(14,13),socialRoute=[id(12,12),id(13,12)];
+socialCity.citizens=[
+ {id:1,home:socialHome,worker:true,job:socialOffice,route:socialRoute},
+ {id:2,home:socialHome,worker:false,job:null,route:null},
+ {id:3,home:socialHome,worker:true,job:socialShop,route:socialRoute},
+ {id:4,home:socialHome,worker:false,job:null,route:null}
+];socialCity.pop=4;
+const cashSocial=socialCity.money;
+assert.equal(jobWage("officetower"),46);assert.equal(jobWage("shop"),16);assert.equal(jobWage("home"),0);
+const daySocial=settleCitizenEconomy(socialCity);
+assert.equal(daySocial.wages,62);assert.equal(daySocial.income,62);
+assert.equal(daySocial.expenses,20);assert.equal(daySocial.savings,102);
+assert.equal(socialCity.money,cashSocial);
+assert.equal(socialCity.citizens[0].income,23);assert.equal(socialCity.citizens[1].income,23);
+assert.equal(socialCity.citizens[2].income,8);assert.equal(socialCity.citizens[3].income,8);
+for(let i=0;i<12;i++)settleCitizenEconomy(socialCity);
+assert.equal(citizenClass(socialCity.citizens[0]),"high");assert.equal(citizenClass(socialCity.citizens[1]),"high");
+assert.equal(citizenClass(socialCity.citizens[2]),"low"); // moving-average income is just below the middle threshold
+assert.equal(citizenEconomySummary(socialCity).classes.high,2);
+assert.equal(residentWealthOverlay(socialCity,catalog).get(socialHome).level.key,"mixed");
+assert(inspectTile(socialCity,12,13).rows.some(([k,v])=>k==="Resident income classes"&&v.includes("2 high")));
+const personalSaved=migrate(JSON.parse(JSON.stringify(socialCity)));
+assert.equal(personalSaved.citizens[0].savings,socialCity.citizens[0].savings);
+assert.equal(personalSaved.citizens[0].averageIncome,socialCity.citizens[0].averageIncome);
+const noIncome={...socialCity,citizens:[{id:99,home:socialHome,worker:true,job:null,savings:3,averageIncome:20}],pop:1};
+const shortage=settleCitizenEconomy(noIncome);
+assert.equal(shortage.savings,0);assert.equal(shortage.expenses,3);assert.equal(shortage.unmet,2);
+assert.equal(shortage.financialStress,1);assert.equal(citizenClass(noIncome.citizens[0]),"low");
+assert.equal(normalizeCitizenEconomy({savings:-50,averageIncome:Infinity}).savings,0);
+assert.equal(citizenClass({averageIncome:12,savings:50}),"middle");
+assert.equal(citizenClass({averageIncome:20,savings:150}),"high");
+assert.equal(citizenClass({averageIncome:20,savings:1}),"low");
+console.log("Personal wages, dependent support, balance conservation, income classes, savings migration and financial stress passed");
