@@ -6,8 +6,8 @@ export const roadTypes={
  road:{name:"Local road",cost:15,capacity:3,intersection:2,minutes:14,color:"#81897e",density:1},
  street:{name:"Main street",cost:30,capacity:6,intersection:4,minutes:10,color:"#697a78",density:2},
  avenue:{name:"Avenue",cost:55,capacity:12,intersection:8,minutes:7,color:"#53686e",density:3},
- citystreet:{name:"Street",cost:15,capacity:6,intersection:4,minutes:10,color:"#77817e",density:3},
- highway:{name:"Highway",cost:60,capacity:20,intersection:14,minutes:4,color:"#47565e",density:0}
+ citystreet:{name:"Street",cost:15,capacity:6,intersection:4,minutes:10,color:"#5c686a",density:3},
+ highway:{name:"Highway",cost:60,capacity:20,intersection:14,minutes:4,color:"#454e55",density:0}
 };
 export function roadClass(tile){return Object.hasOwn(roadTypes,tile?.roadType)?tile.roadType:"road";}
 export function isRoadTool(kind){return Object.hasOwn(roadTypes,kind);}
