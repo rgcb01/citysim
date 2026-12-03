@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.7.1, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.7.2, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -45,3 +45,5 @@ M5.6: derived neighborhood indices (0–100) integrate local utilities, waste se
 M6.1–M6.2: resources are hidden underground richness fields, never terrain types or visible ore blocks. Stone, coal, iron ore and crude oil have independent deterministic regional fields (0–100%). Resource layers expose the fields, and selecting Quarry activates the stone layer. Quarries require at least 25% stone richness; actual staffed extraction scales with the local richness. Existing ore terrain migrates to grass/forest and existing quarries retain full stone richness. Coal/iron/oil are mapped only; extraction, finite reserves and further recipes follow in later milestones. Run #25 validated and deployed M5.6.
 
 M6.4: quarry, coal mine, iron mine and oil well have distinct construction, staff, upkeep, service requirements and emission profiles. Each has an extraction expansion module whose output uses its owner's richness and its own staffing/utility efficiency. Construction tools select the matching underground layer. Coal, iron and oil accrue in separate shared stocks (100 each), with no depletion of geological richness. Stone retains its existing processing recipe. New raw materials have no consumption recipes or export revenue yet; these are M7/M8 work. M6.3 finite reserves is intentionally postponed by user request. Run #26 validated and deployed M6.1–M6.2.
+
+M6.5: deterministic soil fertility and forest productivity fields are independent of harvestable surface objects. Farms and forestry camps extract crops/timber into separate shared stocks; crop fields and managed forest expansion plots use their own local suitability, while inheriting the parent road access. Suitability never depletes. Existing saved geological fields are preserved and only missing renewable fields generated. Selecting Farm or Forestry activates its overlay. Processing crops into food and timber into lumber follows in M7; inventories remain shared until logistics work. Run #27 validated and deployed M6.4.

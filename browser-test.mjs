@@ -86,7 +86,9 @@ try{
   await page.locator('[data-tool=coalmine]').click();assert.equal(await toggle.inputValue(),'resourceCoal');
   await page.locator('[data-tool=ironmine]').click();assert.equal(await toggle.inputValue(),'resourceIron');
   await page.locator('[data-tool=oilwell]').click();assert.equal(await toggle.inputValue(),'resourceOil');
-  assert.match(await page.locator('#resource-summary').textContent(),/Coal/);
+  await page.locator('[data-tool=farm]').click();assert.equal(await toggle.inputValue(),'resourceCrops');assert.match(await legend.innerText(),/SOIL FERTILITY/);
+  await page.locator('[data-tool=forestry]').click();assert.equal(await toggle.inputValue(),'resourceTimber');assert.match(await legend.innerText(),/FOREST PRODUCTIVITY/);
+  assert.match(await page.locator('#resource-summary').textContent(),/Crops/);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }

@@ -27,7 +27,14 @@ export function generateTerrain(seed,N=24){
   if(!water&&!shore&&!starter){
    if(noise(x,y,4,4)>.53)terrain="forest";
   }
-  tiles.push({terrain,elevation,kind:null,geology:geology(x,y,water)});
+  const fields=geology(x,y,water);
+  // Surface suitability is a continuous field, not a harvestable tile.
+  const farmCore=Math.max(0,1-Math.hypot(x-Math.floor(N*.42),y-Math.floor(N*.33))/8);
+  const forestCore=Math.max(0,1-Math.hypot(x-Math.floor(N*.76),y-Math.floor(N*.67))/8);
+  const bounded=v=>Math.max(0,Math.min(100,Math.round(v)));
+  fields.crops=water?0:bounded(20+45*noise(x,y,7,21)+55*farmCore-8*elevation-(shore?20:0));
+  fields.timber=water?0:bounded(12+45*noise(x,y,6,22)+65*forestCore+(terrain==="forest"?15:0)-(shore?15:0));
+  tiles.push({terrain,elevation,kind:null,geology:fields});
  }
  return tiles;
 }

@@ -133,6 +133,6 @@ export const overlayRegistry={
  air:pollutionLayer('air','Air pollution'),soil:pollutionLayer('soil','Soil pollution'),
  fire:emergencyLayer('fire','Fire protection'),health:emergencyLayer('health','Healthcare'),security:emergencyLayer('security','Police'),
  wellbeing:neighborhoodLayer('wellbeing','Wellbeing'),landValue:neighborhoodLayer('landValue','Land value'),
- resourceStone:resourceLayer('stone','Stone richness'),resourceCoal:resourceLayer('coal','Coal richness'),resourceIron:resourceLayer('iron','Iron ore richness'),resourceOil:resourceLayer('oil','Oil richness')
+ resourceStone:resourceLayer('stone','Stone richness'),resourceCoal:resourceLayer('coal','Coal richness'),resourceIron:resourceLayer('iron','Iron ore richness'),resourceOil:resourceLayer('oil','Oil richness'),resourceCrops:resourceLayer('crops','Soil fertility'),resourceTimber:resourceLayer('timber','Forest productivity')
 };
 export function sampleOverlay(key,context){return overlayRegistry[key]?.sample(context)||new Map();}

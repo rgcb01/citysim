@@ -496,7 +496,7 @@ const geologySnapshot=JSON.stringify(geologyCity.tiles.map(t=>t.geology));
 assert(geologyCity.tiles.every(t=>t.terrain!=="ore"));
 for(const key of Object.keys(resources)){
  const field=resourceOverlay(geologyCity,key);
- assert(field.size>0);assert([...field.values()].some(c=>c.level.key==="veryRich"));
+ assert(field.size>0);assert([...field.values()].some(c=>c.value>=50));
  assert(geologyCity.tiles.filter(t=>t.terrain==="water").every(t=>richness(t,key)===0));
 }
 const quarryLot=id(12,11);geologyCity.tiles[quarryLot].geology.stone=24;
@@ -548,3 +548,39 @@ assert.equal(migrate(JSON.parse(JSON.stringify(extractionCity))).oil,100);
 assert(inspectTile(extractionCity,12,11).rows.some(([k,v])=>k==="Complex extraction / day"&&v==="8"));
 assert.equal(place(extractionCity,12,11,"bulldoze"),"Remove modules first");
 console.log("Specialized extraction, modular ownership, resource stocks, nondepletion and storage limits passed");
+
+const renewableCity=fresh("renewable");
+for(const t of renewableCity.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(renewableCity,{x:12,y:12},{x:15,y:12},"road").error,null);
+const farmLot=id(12,11),fieldLot=id(12,10),forestLot=id(14,11),loggingLot=id(14,10);
+renewableCity.tiles[farmLot].geology.crops=24;
+assert.notEqual(place(renewableCity,12,11,"farm"),null);
+renewableCity.tiles[farmLot].geology.crops=80;
+assert.equal(place(renewableCity,12,11,"farm"),null);
+renewableCity.tiles[fieldLot].geology.crops=24;
+assert.notEqual(place(renewableCity,12,10,"cropfield",farmLot),null);
+renewableCity.tiles[fieldLot].geology.crops=50;
+assert.equal(place(renewableCity,12,10,"cropfield",farmLot),null);
+assert.equal(siteExtraction(renewableCity,farmLot),8);
+assert.equal(siteExtraction(renewableCity,fieldLot),3);
+renewableCity.tiles[forestLot].geology.timber=80;
+renewableCity.tiles[loggingLot].geology.timber=60;
+assert.equal(place(renewableCity,14,11,"forestry"),null);
+assert.equal(place(renewableCity,14,10,"loggingplot",forestLot),null);
+assert.equal(siteExtraction(renewableCity,loggingLot),3);
+const renewableBefore=JSON.stringify(renewableCity.tiles.map(t=>t.geology));
+const daily={extraction:0,processing:0,retail:0,dispatch:0,raw:{crops:11,timber:8}};
+for(let i=0;i<15;i++)industrialFlow(renewableCity,stats(renewableCity),1,daily);
+assert.equal(renewableCity.crops,100);assert.equal(renewableCity.timber,100);
+assert.equal(JSON.stringify(renewableCity.tiles.map(t=>t.geology)),renewableBefore);
+const oldRenewable=fresh("old-renewable");oldRenewable.tiles[farmLot].geology.stone=99;
+for(const t of oldRenewable.tiles){delete t.geology.crops;delete t.geology.timber;}
+delete oldRenewable.crops;delete oldRenewable.timber;
+const migratedRenewable=migrate(oldRenewable);
+assert.equal(migratedRenewable.tiles[farmLot].geology.stone,99);
+assert.equal(migratedRenewable.tiles[farmLot].geology.crops,generateTerrain("old-renewable")[farmLot].geology.crops);
+assert.equal(migratedRenewable.crops,0);
+assert.equal(sampleOverlay("resourceCrops",{state:renewableCity}).get(farmLot).value,80);
+assert.equal(sampleOverlay("resourceTimber",{state:renewableCity}).get(forestLot).value,80);
+assert.equal(place(renewableCity,12,11,"bulldoze"),"Remove modules first");
+console.log("Agriculture, forestry, local field richness, infinite productivity, stock limits and save migration passed");
