@@ -1,6 +1,6 @@
 // Daily routines are deterministic from the citizen identity and current assigned roads.
 export const MAX_VISIBLE_CARS=96;
-export const DAY_SECONDS=32;
+export const DAY_SECONDS=72;
 const palette=['#e8d6a7','#b8d5e1','#dc9f88','#e5e6db','#93a9b4','#c8b6d6'];
 const travelMinutes=path=>Math.min(90,Math.max(8,(path.length-1)*14));
 function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;}
