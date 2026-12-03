@@ -19,6 +19,12 @@ jobs:
         with:
           node-version: '22'
       - run: node --check app.mjs && node --check simulation.mjs && node --check terrain.mjs && node test.mjs
+      - name: Install browser test dependency
+        run: npm install --no-save --package-lock=false playwright@1.51.1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test inspector in real browser
+        run: node browser-test.mjs
       - uses: actions/configure-pages@v5
       - run: |
           mkdir site
