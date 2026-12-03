@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.5.3, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.5.4, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -22,4 +22,6 @@ M4.2: power stations now offer turbine halls (+60 power, +3 jobs, $260) and sola
 
 M4.3: water towers accept pumping stations (+45 water, +2 jobs, $180), storage reservoirs (+25 water, +1 job, $140), and treatment units (+70 water, +3 jobs, $290). They have distinct isometric models and contribute only when their owner is road-connected. Water is still a pooled nominal capacity; storage buffers, water quality, extraction and pipe distribution are future service simulation, not implemented by these modules. Run #14 validated and deployed M4.2.
 
-Stability fix v0.5.3: construction and zoning use projected ground tiles, not overlapping building roofs. Inspect and bulldoze retain visible geometry picking. Module placement prioritizes valid highlighted ground tiles. The Chromium regression covers building a water tower behind recycling and adding its pump. M4.4 remains gated on successful deployment.
+Stability fix v0.5.3: construction and zoning use projected ground tiles, not overlapping building roofs. Inspect and bulldoze retain visible geometry picking. Module placement prioritizes valid highlighted ground tiles. The Chromium regression covers building a water tower behind recycling and adding its pump. Run #16 successfully validated and deployed the fix.
+
+M4.4: factory modules provide raw material yards (+60 stone storage), processing lines (+4 stone/day), manufacturing halls (+6 stone/day), warehouses (+100 goods storage) and loading docks (+4 sales/day, limited by connected shops). Starting shared storage is 100 stone and 100 goods. Production preserves the 1 stone → 2 goods recipe, respects labor, utilities and stock capacity, and does not discard existing overflow when storage is removed. These are shared city inventories, not per-building warehouses; physical delivery and distinct recipes remain future work. Loading docks increase the aggregate sales limit, not physical truck throughput yet.

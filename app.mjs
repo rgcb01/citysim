@@ -1,13 +1,13 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan} from './simulation.mjs?v=0.5.3';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.5.3';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.5.3';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan} from './simulation.mjs?v=0.5.4';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.5.4';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.5.4';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
 let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 let overlay='none',overlayMode='live',overlayCells=new Map(),trafficCache=null;
 let lastClockPaint=0,trafficPool=commuterPool(state),lastFrame=null,lastPaint=0,cityStatsCache=stats(state),roadCache=reachable(state),frameCars=[];
-const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',factory:'#b6a2a0',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79'};
+const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79'};
 const labels={road:'Road',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',power:'Power',water:'Water',recycle:'Recycle',park:'Park',bulldoze:'Remove',inspect:'Inspect'};
 const zoneColors={residential:'#86bb82',commercial:'#83a9d4',industrial:'#d9b66f'};
 function origin(){return {x:w/2+pan.x,y:h*.45-N*12*zoom+pan.y};}
@@ -93,6 +93,18 @@ function render(){
      block(x+dx,y+.18,.27,.54,10,colors[v]);
      polygon([localProject(x+dx+.04,y+.23,10.5),localProject(x+dx+.23,y+.23,10.5),localProject(x+dx+.23,y+.67,10.5),localProject(x+dx+.04,y+.67,10.5)],'#709ba6','#e0e4da');
     }
+   }else if(v==='rawyard'){
+    block(x+.08,y+.12,.84,.76,3,'#b9b6a1');
+    for(const [dx,dy] of [[.17,.23],[.48,.22],[.31,.55]])block(x+dx,y+dy,.23,.22,7,colors[v]);
+   }else if(v==='processor'||v==='assembly'||v==='warehouse'){
+    block(x+.09,y+.12,.82,.76,v==='assembly'?23:18,colors[v]);
+    if(v==='processor'){block(x+.58,y+.24,.14,.20,30,'#888f95');block(x+.22,y+.28,.22,.30,24,'#8e9b9b');}
+    if(v==='assembly')for(const dx of [.23,.47,.71])line(localProject(x+dx,y+.16,24),localProject(x+dx,y+.83,24),'#d9c8bb',1.2*zoom);
+    if(v==='warehouse')for(const dx of [.25,.55])line(localProject(x+dx,y+.18,19),localProject(x+dx,y+.82,19),'#e3e3d6',1.2*zoom);
+   }else if(v==='loadingdock'){
+    block(x+.08,y+.12,.84,.76,4,'#bfc8bb');
+    block(x+.12,y+.18,.32,.64,13,colors[v]);
+    for(const dy of [.23,.53]){block(x+.52,y+dy,.27,.21,6,'#d0b78c');}
    }else if(v==='turbine'){
     block(x+.10,y+.13,.8,.74,16,colors[v]);
     block(x+.24,y+.28,.25,.36,23,'#9aa9a6');
@@ -117,7 +129,7 @@ function render(){
  if(tool==='inspect'&&selected){const [px,py]=project(selected.x+.5,selected.y+.5,heightAt(selected.x,selected.y)+(state.tiles[id(selected.x,selected.y)].kind&&state.tiles[id(selected.x,selected.y)].kind!=='road'?42:5));ctx.beginPath();ctx.moveTo(px-5,py-8);ctx.lineTo(px+5,py-8);ctx.lineTo(px,py);ctx.closePath();ctx.fillStyle='#e3a94d';ctx.fill();}
 }
 function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);w=r.width;h=r.height;canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);render();}
-function refresh(){const a=stats(state),people=citizenSummary(state);cityStatsCache=a;roadCache=reachable(state);trafficPool=commuterPool(state);updateClock();$('employment-summary').textContent=people.employed+' / '+people.workers+' workers employed · '+people.averageCommute+' tiles average commute';$('world-seed').textContent=state.seed;const d=demand(state,a),g=growthSummary(state,a);for(const [k,v] of Object.entries(d)){const bar=$('demand-'+k);bar.style.width=v+'%';bar.parentElement.setAttribute('aria-label',k+' demand '+v+'%');$('growth-'+k).textContent=g.zones[k].built+'/'+g.zones[k].total;}const notes=[];if(g.blocked.ready)notes.push(g.blocked.ready+' ready to develop');if(g.blocked.road)notes.push(g.blocked.road+' need road access');if(g.blocked.services)notes.push(g.blocked.services+' need more utilities');if(g.blocked.demand)notes.push(g.blocked.demand+' waiting for demand');if(g.blocked.population)notes.push(g.blocked.population+' waiting for residents');if(a.service<1&&a.buildings)notes.push('Supply power and water for occupancy');$('growth-notes').textContent=(paused?'Simulation paused. ':'')+(notes.join(' · ')||'Paint zones along connected roads.');$('metrics').replaceChildren(...[['Funds','$'+Math.round(state.money).toLocaleString()],['People',state.pop],['Jobs',a.jobs],['Power',a.power+'/'+a.powerNeed],['Water',a.water+'/'+a.waterNeed],['Waste',a.waste+'/'+a.wasteNeed],['Stone',state.stone],['Goods',state.materials],['Day',state.day]].map(([k,v])=>{const el=document.createElement('div');el.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=k;b.textContent=v;el.append(small,b);return el;}));updateInspector(a);render();}
+function refresh(){const a=stats(state),people=citizenSummary(state);cityStatsCache=a;roadCache=reachable(state);trafficPool=commuterPool(state);updateClock();$('employment-summary').textContent=people.employed+' / '+people.workers+' workers employed · '+people.averageCommute+' tiles average commute';$('world-seed').textContent=state.seed;const d=demand(state,a),g=growthSummary(state,a);for(const [k,v] of Object.entries(d)){const bar=$('demand-'+k);bar.style.width=v+'%';bar.parentElement.setAttribute('aria-label',k+' demand '+v+'%');$('growth-'+k).textContent=g.zones[k].built+'/'+g.zones[k].total;}const notes=[];if(g.blocked.ready)notes.push(g.blocked.ready+' ready to develop');if(g.blocked.road)notes.push(g.blocked.road+' need road access');if(g.blocked.services)notes.push(g.blocked.services+' need more utilities');if(g.blocked.demand)notes.push(g.blocked.demand+' waiting for demand');if(g.blocked.population)notes.push(g.blocked.population+' waiting for residents');if(a.service<1&&a.buildings)notes.push('Supply power and water for occupancy');if(state.stone>=a.stoneStorage)notes.push('Stone storage full');if(state.materials>=a.goodsStorage)notes.push('Goods storage full');$('growth-notes').textContent=(paused?'Simulation paused. ':'')+(notes.join(' · ')||'Paint zones along connected roads.');$('metrics').replaceChildren(...[['Funds','$'+Math.round(state.money).toLocaleString()],['People',state.pop],['Jobs',a.jobs],['Power',a.power+'/'+a.powerNeed],['Water',a.water+'/'+a.waterNeed],['Waste',a.waste+'/'+a.wasteNeed],['Stone',state.stone+'/'+a.stoneStorage],['Goods',state.materials+'/'+a.goodsStorage],['Day',state.day]].map(([k,v])=>{const el=document.createElement('div');el.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=k;b.textContent=v;el.append(small,b);return el;}));updateInspector(a);render();}
 function updateClock(){
  const minute=state.minute??360,r=routineSummary(trafficPool,minute),traffic=trafficStatus(trafficPool,minute);trafficCache=traffic;updateOverlay();
  $('city-clock').textContent=clockLabel(minute);
@@ -162,7 +174,7 @@ function updateModulePanel(parent){
   b.type='button';b.dataset.module=o.kind;b.disabled=!o.cells.length;
   b.setAttribute('aria-pressed',String(moduleBuild?.kind===o.kind&&moduleBuild?.parent===parent));
   name.textContent=o.name+' · $'+o.cost;
-  details.textContent=[o.waste?'+'+o.waste+' waste capacity':'',o.power?'+'+o.power+' power capacity':'',o.water?'+'+o.water+' water capacity':'','+'+o.jobs+' jobs',o.cells.length+' available tiles'].filter(Boolean).join(' · ');
+  details.textContent=[o.waste?'+'+o.waste+' waste capacity':'',o.power?'+'+o.power+' power capacity':'',o.water?'+'+o.water+' water capacity':'',o.processing?'+'+o.processing+' stone/day':'',o.stoneStorage?'+'+o.stoneStorage+' stone storage':'',o.goodsStorage?'+'+o.goodsStorage+' goods storage':'',o.dispatch?'+'+o.dispatch+' dispatch/day':'','+'+o.jobs+' jobs',o.cells.length+' available tiles'].filter(Boolean).join(' · ');
   b.append(name,details);b.onclick=()=>{moduleBuild={parent,kind:o.kind};say('Choose a highlighted expansion tile · Esc to cancel');updateModulePanel(parent);render();};return b;
  }));
  $('module-cancel').hidden=!moduleBuild;

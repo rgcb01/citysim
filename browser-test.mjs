@@ -74,6 +74,7 @@ try{
  const city=fresh('browser-city');
  assert.equal(buildArea(city,{x:12,y:12},{x:16,y:12},'road').error,null);
  for(const [x,y,k] of [[12,13,'home'],[16,13,'shop'],[12,11,'power'],[13,11,'water']])assert.equal(place(city,x,y,k),null);
+ assert.equal(place(city,14,13,'factory'),null);city.tiles[id(15,13)].terrain='grass';city.tiles[id(15,13)].elevation=0;
  for(let i=0;i<8;i++)tick(city);
  city.minute=420;
  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
@@ -82,6 +83,16 @@ try{
  await page.goto('http://127.0.0.1:8765/');
  await page.locator('[data-tool=inspect]').waitFor();
  await page.locator('#pause').click();
+ const map=await page.locator('#map').boundingBox(),mx=map.x+map.width/2,my=map.y+map.height*.45;
+ await page.mouse.click(mx+24,my+24);
+ assert.equal(await page.locator('#inspect-title').textContent(),'Factory');
+ assert.match(await page.locator('[data-module=processor]').innerText(),/\+4 stone\/day/);
+ await page.locator('[data-module=processor]').click();
+ await page.mouse.click(mx+48,my+60);
+ assert.equal(await page.locator('#inspect-title').textContent(),'Factory');
+ assert.match(await page.locator('#inspect-rows').innerText(),/Processing line/);
+ assert.match(await page.locator('#notice').textContent(),/Processing line added/);
+ await page.locator('#close-inspector').click();
  const clock=await page.locator('#city-clock').textContent();
  assert.match(await page.locator('#employment-summary').textContent(),/workers employed/);
  assert.match(await page.locator('#traffic-summary').textContent(),/on the road/);
@@ -92,6 +103,7 @@ try{
  await page.locator('#pause').click();
  await page.locator('#save').click();
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(saved.tiles[id(15,13)].kind,'processor');assert.equal(saved.tiles[id(15,13)].owner,id(14,13));
  assert(saved.citizens.length>0);assert(saved.minute>=420);assert(saved.citizens.some(c=>c.job!==null));
  await page.reload();
  await page.locator('[data-tool=inspect]').waitFor();
