@@ -5,6 +5,18 @@ export function generateTerrain(seed,N=24){
  const smooth=t=>t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t;
  function noise(x,y,scale,salt){const a=x/scale,b=y/scale,i=Math.floor(a),j=Math.floor(b),u=smooth(a-i),v=smooth(b-j);return mix(mix(rnd(i,j,salt),rnd(i+1,j,salt),u),mix(rnd(i,j+1,salt),rnd(i+1,j+1,salt),u),v);}
  const center=Math.floor(N/2),oreX=N-6+Math.floor(rnd(2,1,7)*3)-1,oreY=4+Math.floor(rnd(1,2,7)*5);
+ // Broad underground fields are independent of surface appearance.
+ const deposits={stone:[oreX,oreY,5,11],coal:[Math.floor(N*.58),Math.floor(N*(.25+.45*rnd(4,2,12))),6,12],iron:[Math.floor(N*.77),Math.floor(N*(.30+.50*rnd(3,5,13))),5,13],oil:[Math.floor(N*.42),Math.floor(N*(.50+.28*rnd(6,3,14))),6,14]};
+ function geology(x,y,water){
+  const fields={};
+  for(const [name,[cx,cy,radius,salt]] of Object.entries(deposits)){
+   const distance=Math.hypot(x-cx,y-cy);
+   const core=Math.max(0,1-distance/radius);
+   const background=noise(x,y,6,salt);
+   fields[name]=water?0:Math.max(0,Math.min(100,Math.round(80*core+20*background)));
+  }
+  return fields;
+ }
  const tiles=[];
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
   const coast=2+Math.floor(noise(0,y,5,1)*4),heightNoise=.7*noise(x,y,7,2)+.3*noise(x,y,3,3);
@@ -13,11 +25,9 @@ export function generateTerrain(seed,N=24){
   let elevation=water||shore||starter?0:Math.max(0,Math.min(3,Math.floor((heightNoise-.33)*5)));
   let terrain=water?"water":shore?"sand":"grass";
   if(!water&&!shore&&!starter){
-   if((x-oreX)**2+(y-oreY)**2<=5||heightNoise>.65&&noise(x,y,4,8)>.64)terrain="ore";
-   else if(noise(x,y,4,4)>.53)terrain="forest";
-   if(x===oreX&&y===oreY)terrain="ore";
+   if(noise(x,y,4,4)>.53)terrain="forest";
   }
-  tiles.push({terrain,elevation,kind:null});
+  tiles.push({terrain,elevation,kind:null,geology:geology(x,y,water)});
  }
  return tiles;
 }

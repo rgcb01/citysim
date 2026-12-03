@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.6.5, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.7.0, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -41,3 +41,5 @@ M5.4: connected industrial, power and recycling buildings emit abstract air and 
 M5.5: fire stations, clinics and police stations support engine bays, treatment wards and patrol garages. Estimated service demand is allocated nearest-first within 9, 8 and 10 road edges respectively. Industry has higher fire risk, residential healthcare demand responds to population, pollution and garbage, and police demand reflects population/commercial activity. Unmet demand reduces wellbeing; the inspector and three new map layers show covered demand and available capacity. Response capacity is nominal and road-connected, not dispatched vehicles or simulated individual emergencies yet. Run #23 validated and deployed M5.4.
 
 M5.6: derived neighborhood indices (0–100) integrate local utilities, waste service/backlog, pollution, emergency coverage, park/shop proximity and route pressure estimated from assigned commute paths. City wellbeing is resident-weighted. Residential, commercial and industrial lots have different attractiveness scores; automatic development selects the highest-scoring eligible lot, and new households prefer serviced, attractive housing while existing households retain their assignment. Wellbeing and Land value layers show developed/zoned lots. Land value is relative desirability, not a purchase price or new tax; route pressure is a planning proxy, not live traffic. Run #24 validated and deployed M5.5. M5 is implemented pending validation of this release.
+
+M6.1–M6.2: resources are hidden underground richness fields, never terrain types or visible ore blocks. Stone, coal, iron ore and crude oil have independent deterministic regional fields (0–100%). Resource layers expose the fields, and selecting Quarry activates the stone layer. Quarries require at least 25% stone richness; actual staffed extraction scales with the local richness. Existing ore terrain migrates to grass/forest and existing quarries retain full stone richness. Coal/iron/oil are mapped only; extraction, finite reserves and further recipes follow in later milestones. Run #25 validated and deployed M5.6.

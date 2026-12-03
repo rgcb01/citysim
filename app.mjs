@@ -1,6 +1,6 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand} from './simulation.mjs?v=0.6.5';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.6.5';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.6.5';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand} from './simulation.mjs?v=0.7.0';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.7.0';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.7.0';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -96,8 +96,8 @@ function render(){
   const east=heightAt(x+1,y),south=heightAt(x,y+1);
   if(z>east)polygon([project(x+1,y,z),project(x+1,y+1,z),project(x+1,y+1,east),project(x+1,y,east)],'#889980');
   if(z>south)polygon([project(x,y+1,z),project(x+1,y+1,z),project(x+1,y+1,south),project(x,y+1,south)],'#9dad91');
-  const land=t.terrain==='water'?'#9bbdc3':t.terrain==='sand'?'#d5cba9':t.terrain==='ore'?'#b8b19a':t.terrain==='forest'?'#a1bb93':(x+y)%2?'#b6c8a7':'#bdcfad';
-  tile(x,y,(overlay==='air'||overlay==='soil')?overlayCells.get(k)?.level.color||land:land,'#aabd9e');groundFaces.push(pickFaces[pickFaces.length-1]);
+  const land=t.terrain==='water'?'#9bbdc3':t.terrain==='sand'?'#d5cba9':t.terrain==='forest'?'#a1bb93':(x+y)%2?'#b6c8a7':'#bdcfad';
+  tile(x,y,(overlay==='air'||overlay==='soil'||overlay.startsWith('resource'))?overlayCells.get(k)?.level.color||land:land,'#aabd9e');groundFaces.push(pickFaces[pickFaces.length-1]);
   if(t.kind==='road'){
    tile(x,y,overlayCells.get(k)?.level.color||'#747f7d','#a6aaa2');
    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<N&&ny<N&&state.tiles[id(nx,ny)].kind==='road')line(localProject(x+.5,y+.5),localProject(x+.5+dx*.5,y+.5+dy*.5),'#dce0d4',1.2*zoom);}
@@ -172,8 +172,6 @@ function render(){
    if(zoneStatus(state,k,cityStats,roads)?.code==='road'){const [px,py]=localProject(x+.5,y+.5,1);ctx.fillStyle='#a25739';ctx.fillRect(px-2*zoom,py-2*zoom,4*zoom,4*zoom);}
   }else if(t.terrain==='forest'){
    for(const [dx,dy,h] of [[.26,.30,13],[.66,.62,19]]){block(x+dx-.035,y+dy-.035,.07,.07,6,'#897e65');const a=localProject(x+dx,y+dy,h),b=localProject(x+dx+.19,y+dy+.16,4),c=localProject(x+dx-.18,y+dy+.16,4),d=localProject(x+dx-.18,y+dy-.15,4);polygon([a,b,c],'#577e5f');polygon([a,c,d],'#75966d');}
-  }else if(t.terrain==='ore'){
-   block(x+.19,y+.25,.20,.17,4,'#a19b88');block(x+.60,y+.60,.17,.15,6,'#c7beaa');
   }
  }
  pickCell=null;
@@ -198,6 +196,9 @@ function updateOverlay(){
  if(overlay==='traffic'){
   $('overlay-caption').textContent=overlayMode==='forecast'?'Expected vehicles per 15-minute interval':'Vehicles currently on each road tile';
   $('overlay-count').textContent=[...overlayCells.values()].filter(c=>c.ratio>1).length+' / '+overlayCells.size+' roads above capacity';
+ }else if(overlay.startsWith('resource')){
+  $('overlay-caption').textContent='Underground resource richness. Extraction requires a suitable site; surface terrain stays unchanged.';
+  $('overlay-count').textContent=[...overlayCells.values()].filter(c=>c.value>=25).length+' suitable land tiles · 25% minimum richness';
  }else if(overlay==='wellbeing'||overlay==='landValue'){
   const n=cityStatsCache.neighborhood;
   $('overlay-caption').textContent=overlay==='wellbeing'?'Local quality of life, based on services, environment, amenities and access.':'Relative desirability of developed and zoned lots (not a sale price).';
@@ -264,7 +265,7 @@ $('facility-parent').onclick=()=>{if(!selected)return;const owner=moduleOwner(st
 $('module-cancel').onclick=()=>{moduleBuild=null;say('Expansion cancelled');refresh();};
 $('close-inspector').onclick=()=>{moduleBuild=null;inspectOpen=false;selected=null;refresh();};
 function say(t){$('notice').textContent=t;}
-for(const [k,label] of Object.entries(labels)){const b=document.createElement('button');b.type='button';b.textContent=label;const small=document.createElement('small');small.textContent=zones[k]?'$'+zones[k].cost+'/tile':catalog[k]?'$'+catalog[k].cost+(k==='road'?'/tile':''):'—';b.append(small);b.dataset.tool=k;b.classList.toggle('selected',k===tool);b.setAttribute('aria-pressed',String(k===tool));if(k==='inspect')b.setAttribute('aria-controls','inspector');b.onclick=()=>{tool=k;document.querySelectorAll('[data-tool]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});brush=null;moduleBuild=null;inspectOpen=k==='inspect';if(k!=='inspect')selected=null;canvas.style.cursor=k==='inspect'?'pointer':'crosshair';say(k==='inspect'?'Click a building, zone or terrain to inspect':zones[k]||k==='road'?'Click and drag to build':catalog[k]?.parent?'Place beside a recycling center':label+' selected');refresh();};$('tools').append(b);}
+for(const [k,label] of Object.entries(labels)){const b=document.createElement('button');b.type='button';b.textContent=label;const small=document.createElement('small');small.textContent=zones[k]?'$'+zones[k].cost+'/tile':catalog[k]?'$'+catalog[k].cost+(k==='road'?'/tile':''):'—';b.append(small);b.dataset.tool=k;b.classList.toggle('selected',k===tool);b.setAttribute('aria-pressed',String(k===tool));if(k==='inspect')b.setAttribute('aria-controls','inspector');b.onclick=()=>{tool=k;document.querySelectorAll('[data-tool]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));});brush=null;moduleBuild=null;inspectOpen=k==='inspect';if(k!=='inspect')selected=null;canvas.style.cursor=k==='inspect'?'pointer':'crosshair';if(k==='mine')setOverlay('resourceStone');say(k==='inspect'?'Click a building, zone or terrain to inspect':zones[k]||k==='road'?'Click and drag to build':catalog[k]?.parent?'Place beside a recycling center':label+' selected');refresh();};$('tools').append(b);}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 const inside=p=>p.x>=0&&p.y>=0&&p.x<N&&p.y<N;
 canvas.addEventListener('pointerdown',e=>{

@@ -107,6 +107,22 @@ export function neighborhoodOverlay(report,type){
  return cells;
 }
 function neighborhoodLayer(type,name){return {name,legend:neighborhoodLevels,modes:[],sample({neighborhood}){return neighborhoodOverlay(neighborhood,type);}};}
+export const resourceLevels=[
+ {key:'poor',label:'Poor (0–24%)',color:'#c5cfb7',max:24},
+ {key:'usable',label:'Usable (25–49%)',color:'#a3b89c',max:49},
+ {key:'rich',label:'Rich (50–74%)',color:'#648d79',max:74},
+ {key:'veryRich',label:'Very rich (75–100%)',color:'#315d50',max:100}
+];
+export function resourceOverlay(state,type){
+ const cells=new Map();
+ for(let k=0;k<state.tiles.length;k++){
+  const t=state.tiles[k];if(t.terrain==='water')continue;
+  const value=Math.max(0,Math.min(100,Math.round(Number(t.geology?.[type])||0)));
+  cells.set(k,{value,level:resourceLevels.find(l=>value<=l.max)||resourceLevels[3]});
+ }
+ return cells;
+}
+function resourceLayer(type,name){return {name,legend:resourceLevels,modes:[],sample({state}){return resourceOverlay(state,type);}};}
 export const overlayRegistry={
  traffic:{name:'Traffic',legend:trafficLevels,modes:[{key:'live',label:'Live'},{key:'forecast',label:'Forecast'}],sample({state,traffic,pool,minute,mode}){
   const cells=new Map();
@@ -116,6 +132,7 @@ export const overlayRegistry={
  power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water'),waste:{name:'Waste',legend:wasteLevels,modes:[],sample({state,waste}){return wasteOverlay(state,waste);}},
  air:pollutionLayer('air','Air pollution'),soil:pollutionLayer('soil','Soil pollution'),
  fire:emergencyLayer('fire','Fire protection'),health:emergencyLayer('health','Healthcare'),security:emergencyLayer('security','Police'),
- wellbeing:neighborhoodLayer('wellbeing','Wellbeing'),landValue:neighborhoodLayer('landValue','Land value')
+ wellbeing:neighborhoodLayer('wellbeing','Wellbeing'),landValue:neighborhoodLayer('landValue','Land value'),
+ resourceStone:resourceLayer('stone','Stone richness'),resourceCoal:resourceLayer('coal','Coal richness'),resourceIron:resourceLayer('iron','Iron ore richness'),resourceOil:resourceLayer('oil','Oil richness')
 };
 export function sampleOverlay(key,context){return overlayRegistry[key]?.sample(context)||new Map();}

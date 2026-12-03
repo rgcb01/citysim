@@ -4,7 +4,7 @@ const s=fresh();
 for(const [x,y,k] of [[11,12,'home'],[13,12,'power'],[12,11,'water'],[12,13,'recycle'],[13,13,'incinerator']])assert.equal(place(s,x,y,k),null);
 assert.equal(stats(s).waste,60);
 assert.notEqual(place(s,12,13,'bulldoze'),null);
-assert.notEqual(place(s,11,11,'mine'),null);
+s.tiles[id(11,11)].geology.stone=0;assert.notEqual(place(s,11,11,'mine'),null);
 for(let i=0;i<10;i++)tick(s);
 assert.equal(s.pop,12);
 assert.equal(place(s,10,10,'shop'),null);
@@ -13,7 +13,7 @@ console.log('Simulation smoke tests passed');
 import {generateTerrain} from './terrain.mjs';
 assert.deepEqual(generateTerrain('alpha'),generateTerrain('alpha'));
 assert.notDeepEqual(generateTerrain('alpha'),generateTerrain('beta'));
-for(let i=0;i<100;i++){const t=generateTerrain('seed-'+i);assert.equal(t.length,576);assert(t.some(x=>x.terrain==='ore'));assert(t.some(x=>x.terrain==='water'));assert.equal(t[12*24+12].terrain,'grass');assert.equal(t[12*24+12].elevation,0);assert(t.every(x=>Number.isInteger(x.elevation)&&x.elevation>=0&&x.elevation<=3));}
+for(let i=0;i<100;i++){const t=generateTerrain('seed-'+i);assert.equal(t.length,576);assert(t.every(x=>x.terrain!=='ore'));for(const type of ['stone','coal','iron','oil'])assert(t.some(x=>x.geology[type]>=75));assert(t.some(x=>x.terrain==='water'));assert.equal(t[12*24+12].terrain,'grass');assert.equal(t[12*24+12].elevation,0);assert(t.every(x=>Number.isInteger(x.elevation)&&x.elevation>=0&&x.elevation<=3));}
 const previous={...fresh(),version:1,tiles:fresh().tiles.map(({elevation,...t})=>t)};
 assert.equal(migrate(previous).version,4);assert.equal(migrate(previous).seed,'legacy');assert(migrate(previous).tiles.every(t=>t.elevation===0));
 assert.equal(migrate(null),null);
@@ -488,3 +488,32 @@ assert.equal(buildArea(priorityCity,{x:16,y:13},{x:16,y:13},"residential").error
 assert(stats(priorityCity).neighborhood.cells.get(id(16,13)).residential>stats(priorityCity).neighborhood.cells.get(id(12,13)).residential);
 tick(priorityCity);assert.equal(priorityCity.tiles[id(16,13)].kind,"home");assert.equal(priorityCity.tiles[id(12,13)].kind,null);
 console.log("Neighborhood wellbeing, land value, residential preference, development priority and overlay passed");
+
+import {resources,richness,extractionRate} from './simulation.mjs';
+import {resourceOverlay} from './overlays.mjs';
+const geologyCity=fresh("geology");
+const geologySnapshot=JSON.stringify(geologyCity.tiles.map(t=>t.geology));
+assert(geologyCity.tiles.every(t=>t.terrain!=="ore"));
+for(const key of Object.keys(resources)){
+ const field=resourceOverlay(geologyCity,key);
+ assert(field.size>0);assert([...field.values()].some(c=>c.level.key==="veryRich"));
+ assert(geologyCity.tiles.filter(t=>t.terrain==="water").every(t=>richness(t,key)===0));
+}
+const quarryLot=id(12,11);geologyCity.tiles[quarryLot].geology.stone=24;
+assert.notEqual(place(geologyCity,12,11,"mine"),null);
+geologyCity.tiles[quarryLot].geology.stone=50;
+assert.equal(place(geologyCity,12,11,"mine"),null);
+assert.equal(extractionRate(geologyCity.tiles[quarryLot],"stone"),4);
+assert.equal(resourceOverlay(geologyCity,"stone").get(quarryLot).level.key,"rich");
+assert.equal(place(geologyCity,12,11,"bulldoze"),null);
+assert.equal(richness(geologyCity.tiles[quarryLot],"stone"),50);
+const legacyGeology=fresh("old-geology");
+for(const t of legacyGeology.tiles)delete t.geology;
+legacyGeology.tiles[quarryLot].terrain="ore";legacyGeology.tiles[quarryLot].kind="mine";
+const migratedGeology=migrate(legacyGeology);
+assert.equal(migratedGeology.tiles[quarryLot].kind,"mine");
+assert.equal(richness(migratedGeology.tiles[quarryLot],"stone"),100);
+assert(migratedGeology.tiles.every(t=>t.terrain!=="ore"));
+assert.equal(JSON.stringify(migrate(JSON.parse(JSON.stringify(geologyCity))).tiles.map(t=>t.geology)),JSON.stringify(geologyCity.tiles.map(t=>t.geology)));
+assert.notEqual(geologySnapshot,JSON.stringify(geologyCity.tiles.map(t=>t.geology)));
+console.log("Underground resource fields, independent surface, quarry richness and legacy migration passed");

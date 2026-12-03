@@ -35,6 +35,8 @@ try{
   await toggle.selectOption('security');assert.match(await legend.innerText(),/POLICE/);
   await toggle.selectOption('wellbeing');assert.match(await legend.innerText(),/WELLBEING/);
   await toggle.selectOption('landValue');assert.match(await legend.innerText(),/LAND VALUE/);assert.match(await legend.innerText(),/Mean lot value/);
+  await toggle.selectOption('resourceCoal');assert.match(await legend.innerText(),/COAL RICHNESS/);assert.match(await legend.innerText(),/25% minimum richness/);
+  await toggle.selectOption('resourceOil');assert.match(await legend.innerText(),/OIL RICHNESS/);
   await toggle.selectOption('none');assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
   await page.locator('#close-inspector').click();assert.equal(await panel.isVisible(),false);
   await page.locator('[data-tool=power]').click();
@@ -80,6 +82,7 @@ try{
   assert.equal(moduleSave.tiles[12*24+10].kind,'pump');assert.equal(moduleSave.tiles[12*24+10].owner,12*24+11);
   const frozen=await page.locator('#city-clock').textContent();await page.waitForTimeout(350);assert.equal(await page.locator('#city-clock').textContent(),frozen);
   assert.deepEqual(errors,[]);
+  await page.locator('[data-tool=mine]').click();assert.equal(await toggle.inputValue(),'resourceStone');assert.match(await legend.innerText(),/STONE RICHNESS/);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }
