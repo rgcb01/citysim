@@ -777,3 +777,37 @@ for(const row of Object.values(forecast.rows)){assert.equal(row.projected,actual
 assert.equal(forecast.projectedRevenue,actualFlow.consumption.revenue);
 assert.equal(marketBalance(fresh("empty-market")).rows.steel.status,"idle");
 console.log("Supply-demand forecasts, nonmutation, stock conservation, shortages, blocked retail, surplus and full storage passed");
+
+import {industryDiagnostics} from './simulation.mjs';
+import {industryOverlay} from './overlays.mjs';
+const diagnosticCity=fresh("industry-diagnostics");
+for(const t of diagnosticCity.tiles){t.terrain="grass";t.elevation=0;}
+diagnosticCity.money=20000;
+assert.equal(buildArea(diagnosticCity,{x:12,y:12},{x:17,y:12},"road").error,null);
+assert.equal(place(diagnosticCity,12,11,"steelmill"),null);
+assert.equal(place(diagnosticCity,12,10,"blastfurnace",id(12,11)),null);
+assert.equal(place(diagnosticCity,13,11,"sawmill"),null);
+assert.equal(place(diagnosticCity,16,11,"power"),null);
+assert.equal(place(diagnosticCity,17,11,"water"),null);
+let di=industryDiagnostics(diagnosticCity);
+assert.equal(di.cells.get(id(12,11)).status,"constrained");
+assert.equal(di.chains.find(r=>r.key==="steel").nominal,8);
+assert.equal(di.chains.find(r=>r.key==="steel").status,"constrained");
+assert.equal(di.chains.find(r=>r.key==="fuel").status,"unbuilt");
+diagnosticCity.iron=30;diagnosticCity.coal=2;diagnosticCity.timber=20;diagnosticCity.lumber=100;
+diagnosticCity.citizens=[];let diagnosticWorker=1;
+for(const [x,y,kind] of [[12,11,"steelmill"],[12,10,"blastfurnace"],[13,11,"sawmill"]])for(let i=0;i<catalog[kind].jobs;i++)diagnosticCity.citizens.push({id:diagnosticWorker++,job:id(x,y),route:[id(x,12)]});
+const diagBefore=JSON.stringify(diagnosticCity);
+di=industryDiagnostics(diagnosticCity);
+assert.equal(JSON.stringify(diagnosticCity),diagBefore);
+assert.equal(di.cells.get(id(12,11)).status,"inputs");
+assert.equal(di.cells.get(id(12,10)).status,"inputs");
+assert.equal(di.cells.get(id(13,11)).status,"storage");
+assert.equal(di.cells.get(id(12,11)).forecast+di.cells.get(id(12,10)).forecast,2);
+assert.equal(di.chains.find(r=>r.key==="steel").batches,2);
+assert.equal(di.chains.find(r=>r.key==="steel").inputs.find(r=>r.item==="coal").limited,true);
+assert.equal(industryOverlay(di).get(id(13,11)).level.key,"storage");
+assert(inspectTile(diagnosticCity,12,11).rows.some(([k,v])=>k==="Production bottleneck"&&v.includes("Coal")));
+assert.equal(place(diagnosticCity,13,12,"bulldoze"),null);
+assert.equal(industryDiagnostics(diagnosticCity).cells.get(id(13,11)).status,"offline");
+console.log("Industrial chain diagnostics, proportional pooled output, bottlenecks, inspector and overlay passed");

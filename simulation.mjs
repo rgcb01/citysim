@@ -1,5 +1,5 @@
-import {commuterPool} from './traffic.mjs?v=0.8.4';
-import {generateTerrain} from './terrain.mjs?v=0.8.4';
+import {commuterPool} from './traffic.mjs?v=0.8.5';
+import {generateTerrain} from './terrain.mjs?v=0.8.5';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
 const resources={stone:{name:"Stone",minimum:25},coal:{name:"Coal",minimum:25},iron:{name:"Iron ore",minimum:25},oil:{name:"Crude oil",minimum:25},crops:{name:"Crops",minimum:25},timber:{name:"Timber",minimum:25}};
@@ -510,7 +510,7 @@ function operationReport(s,a=stats(s),trafficEfficiency=1,roads=reachable(s)){
  }
  return {cells,totals};
 }
-function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null){
+function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnostics=null){
  if(!validCell({x,y}))return null;
  const k=id(x,y),t=s.tiles[k],b=catalog[t.kind],z=zones[t.zone];
  const near=neighbors(x,y);
@@ -560,6 +560,12 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null){
    for(const [key,label] of [["power","Facility power capacity"],["water","Facility water capacity"],["waste","Facility waste capacity"],["jobs","Facility jobs"],["processing",b.recipe==="materials"?"Stone processed / day":"Complex recipe batches / day"],["stoneStorage","Added stone storage"],["goodsStorage","Added goods storage"],["dispatch","Added dispatch / day"],["fire","Complex fire capacity"],["health","Complex healthcare capacity"],["security","Complex police capacity"]]){
     const total=(b[key]||0)+mods.reduce((n,v)=>n+(v[key]||0),0);
     if(total)rows.push([label,String(total)+(connected?"":" (offline)")]);
+   }
+  }
+  if(b.resource||b.recipe){
+   const diagnostic=(diagnostics||industryDiagnostics(s,a,report)).cells.get(k);
+   if(diagnostic){
+    rows.push(["Production forecast",diagnostic.forecast.toFixed(1)+" "+diagnostic.unit+"/day (pooled share)"],["Production bottleneck",diagnostic.reasons.join(" · ")||"Ready"]);
    }
   }
   if(b.resource){
@@ -675,7 +681,49 @@ function marketBalance(s,a=stats(s),operations=operationReport(s,a).totals){
   }else{row.status="idle";row.advice="No current activity";}
   counts[row.status]++;
  }
- return {rows,counts,retailCapacity:flow.consumption.retailCapacity,retailUsed:flow.consumption.retailUsed,constructionUsed:flow.consumption.construction,projectedRevenue:flow.consumption.revenue};
+ return {rows,counts,retailCapacity:flow.consumption.retailCapacity,retailUsed:flow.consumption.retailUsed,constructionUsed:flow.consumption.construction,projectedRevenue:flow.consumption.revenue,recipeResults:flow.recipes};
+}
+// Per-site shares are estimates of the pooled settlement, not physical deliveries.
+function industryDiagnostics(s,a=stats(s),operations=operationReport(s,a),balance=marketBalance(s,a,operations.totals)){
+ const cells=new Map(),chains=[],counts={offline:0,constrained:0,inputs:0,storage:0,ready:0};
+ const groupCapacity={};
+ for(const [k,op] of operations.cells){
+  const b=catalog[s.tiles[k].kind];if(!b.resource&&!b.recipe)continue;
+  const group=b.recipe?"recipe:"+b.recipe:"resource:"+b.resource;
+  const nominal=b.recipe?b.processing:siteExtraction(s,k),effective=nominal*op.efficiency;
+  groupCapacity[group]=(groupCapacity[group]||0)+effective;
+  cells.set(k,{key:k,group,nominal,effective,op,b});
+ }
+ for(const [k,row] of cells){
+  const {b,op,nominal,effective,group}=row;
+  const result=b.recipe?balance.recipeResults[b.recipe]:null;
+  const output=b.recipe?result.batches:balance.rows[b.resource].supply;
+  const share=groupCapacity[group]>0?output*effective/groupCapacity[group]:0;
+  const reasons=[];
+  if(!op.connected)reasons.push("No road access");
+  else{
+   if(op.staffing<.999)reasons.push("Understaffed");
+   if(op.service<.999)reasons.push("Utility shortage");
+   if(op.efficiency<op.staffing*op.service-.001)reasons.push("Commute delays");
+   if(!nominal)reasons.push("Unsuitable resource site");
+   if(result?.shortages.length)reasons.push("Insufficient "+result.shortages.map(key=>itemNames[key]).join(", "));
+   if(result?.full.length)reasons.push("Output storage limited: "+result.full.map(key=>itemNames[key]).join(", "));
+   if(b.resource&&balance.rows[b.resource].supply<balance.rows[b.resource].potential)reasons.push("Resource storage limited");
+   if(!reasons.length&&effective>share+.001)reasons.push("Shared whole-batch rounding");
+  }
+  const status=!op.connected?"offline":effective<=0?"constrained":result?.shortages.length?"inputs":result?.full.length||b.resource&&balance.rows[b.resource].supply<balance.rows[b.resource].potential?"storage":reasons.length?"constrained":"ready";
+  cells.set(k,{status,reasons,nominal,effective,forecast:share,unit:b.recipe?"batches":"units"});
+  counts[status]++;
+ }
+ for(const [key,recipe] of Object.entries(recipes)){
+  const result=balance.recipeResults[key],sites=[...cells.keys()].filter(k=>catalog[s.tiles[k].kind].recipe===key);
+  const nominal=sites.reduce((n,k)=>n+cells.get(k).nominal,0);
+  const inputs=Object.entries(recipe.inputs).map(([item,amount])=>({item,name:itemNames[item],perBatch:amount,requested:amount*result.requested,used:result.consumed[item],limited:result.shortages.includes(item)}));
+  const outputs=Object.entries(recipe.outputs).map(([item,amount])=>({item,name:itemNames[item],perBatch:amount,produced:result.produced[item],limited:result.full.includes(item)}));
+  const status=!sites.length?"unbuilt":result.requested===0?"constrained":result.shortages.length?"inputs":result.full.length?"storage":result.batches<result.requested?"constrained":"ready";
+  chains.push({key,name:recipe.name,inputs,outputs,nominal,requested:result.requested,batches:result.batches,sites:sites.length,status});
+ }
+ return {cells,chains,counts};
 }
 function tick(s,grow=true){
  const workforce=grow?growCity(s):citizenSummary(s),a=stats(s),traffic=commuterPool(s,0),labor=Math.min(1,workforce.employed/Math.max(1,a.jobs))*traffic.productivity;
@@ -698,6 +746,6 @@ function advanceTime(s,minutes){
  }
  return {changed,days};
 }
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics}=engine();

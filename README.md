@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.8.4, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.8.5, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -59,3 +59,5 @@ M7.3: tool, machinery, furniture and precast factories have modular production l
 M7.4: daily local purchases consume food and furniture through reachable shopping routes and staffed retail capacity, prioritized before legacy materials sales. Tools and machinery have demand proportional to active industrial employment, fuel proportional to assigned work and shopping trips. Local sales add revenue to the existing simplified municipal budget; no external imports, household money or mandatory fuel gates yet. Delivered household products provide a modest local wellbeing bonus, so missing new products does not block starter growth. Two prefabricated components enable one extra eligible development per zone per growth cycle, without being mandatory for basic construction. Demand and purchases appear in the city sidebar. Run #32 validated and deployed M7.3.
 
 M7.5: Economy opens a non-mutating forecast of the next daily settlement with all 16 material/product stocks, projected production, requested industrial inputs and local purchases, actual expected use, closing stocks and actionable status (shortage, blocked, full, surplus, balanced, idle). Requested inputs are based on currently staffed/service-adjusted batch capacity; they are not latent demand for nonexistent factories. Optional future prefab construction is excluded, already used components shown separately. Retail access/throughput bottlenecks are distinguished from lack of stock. No dynamic prices, imports or exports yet. Run #33 validated and deployed M7.4.
+
+M7.6: Economy has a Production chains tab showing all 10 recipes, input and output quantities, installed/effective/forecast batches and bottleneck status. Industry status layer highlights disconnected, operationally constrained, input-limited, storage-limited and ready production sites. Site inspector reports a proportional estimate of the shared daily settlement and specific limiting factors; this is not physical delivery or per-site stock. Forecast caches refresh with city state, not per animation frame. M7 implemented pending CI; M8 will introduce freight logistics and facility inventories. Run #34 validated and deployed M7.5.

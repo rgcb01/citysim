@@ -35,6 +35,7 @@ try{
   await toggle.selectOption('security');assert.match(await legend.innerText(),/POLICE/);
   await toggle.selectOption('wellbeing');assert.match(await legend.innerText(),/WELLBEING/);
   await toggle.selectOption('landValue');assert.match(await legend.innerText(),/LAND VALUE/);assert.match(await legend.innerText(),/Mean lot value/);
+  await toggle.selectOption('industryStatus');assert.match(await legend.innerText(),/INDUSTRY STATUS/);assert.match(await legend.innerText(),/Missing inputs/);
   await toggle.selectOption('resourceCoal');assert.match(await legend.innerText(),/COAL RICHNESS/);assert.match(await legend.innerText(),/25% minimum richness/);
   await toggle.selectOption('resourceOil');assert.match(await legend.innerText(),/OIL RICHNESS/);
   await toggle.selectOption('none');assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
@@ -93,7 +94,7 @@ try{
   for(const kind of ['steelmill','refinery','sawmill','foodplant','cementplant']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
   for(const kind of ['toolworks','machineworks','furnitureworks','precastworks']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
   assert.match(await page.locator('#product-summary').textContent(),/machinery/);
-  await page.locator('#market-open').click();assert.equal(await page.locator('#market-panel').isVisible(),true);assert.equal(await page.locator('#market-rows tr').count(),16);assert.match(await page.locator('#market-summary').textContent(),/shortages/);await page.locator('#market-close').click();assert.equal(await page.locator('#market-panel').isVisible(),false);
+  await page.locator('#market-open').click();assert.equal(await page.locator('#market-panel').isVisible(),true);assert.equal(await page.locator('#market-rows tr').count(),16);assert.match(await page.locator('#market-summary').textContent(),/shortages/);await page.locator('#market-tab-chains').click();assert.equal(await page.locator('#market-chains-view').isVisible(),true);assert.equal(await page.locator('#chain-rows tr').count(),10);await page.locator('#market-tab-balance').click();assert.equal(await page.locator('#market-balance-view').isVisible(),true);await page.locator('#market-close').click();assert.equal(await page.locator('#market-panel').isVisible(),false);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }
@@ -133,6 +134,7 @@ try{
  assert.match(await page.locator('#inspect-rows').innerText(),/Local wellbeing/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Land value/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Effective batches/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Production bottleneck/);
  assert.match(await page.locator('#production-summary').textContent(),/Production last day/);
  assert.match(await page.locator('#consumption-summary').textContent(),/Local consumption/);
  await page.mouse.click(mx+48,my+42);

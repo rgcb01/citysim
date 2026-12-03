@@ -123,7 +123,20 @@ export function resourceOverlay(state,type){
  return cells;
 }
 function resourceLayer(type,name){return {name,legend:resourceLevels,modes:[],sample({state}){return resourceOverlay(state,type);}};}
+export const industryLevels=[
+ {key:'ready',label:'Ready',color:'#6f9c79'},
+ {key:'constrained',label:'Operating limits',color:'#d2b16c'},
+ {key:'inputs',label:'Missing inputs',color:'#c76d5e'},
+ {key:'storage',label:'Storage limited',color:'#b08ba9'},
+ {key:'offline',label:'Disconnected',color:'#7c8885'}
+];
+export function industryOverlay(diagnostics){
+ const cells=new Map();if(!diagnostics)return cells;
+ for(const [k,r] of diagnostics.cells)cells.set(k,{value:r.forecast,level:industryLevels.find(l=>l.key===r.status)});
+ return cells;
+}
 export const overlayRegistry={
+ industryStatus:{name:'Industry status',legend:industryLevels,modes:[],sample({industry}){return industryOverlay(industry);}},
  traffic:{name:'Traffic',legend:trafficLevels,modes:[{key:'live',label:'Live'},{key:'forecast',label:'Forecast'}],sample({state,traffic,pool,minute,mode}){
   const cells=new Map();
   for(let k=0;k<state.tiles.length;k++)if(state.tiles[k].kind==='road')cells.set(k,trafficCell(state,k,traffic,pool,minute,mode));
