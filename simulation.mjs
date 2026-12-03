@@ -3,8 +3,8 @@ const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
 const catalog={road:{name:"Road",cost:15},home:{name:"Housing",cost:100,people:12},shop:{name:"Commerce",cost:180,jobs:8},mine:{name:"Quarry",cost:250,jobs:8},factory:{name:"Factory",cost:400,jobs:12},power:{name:"Power station",cost:350,jobs:4,power:100},water:{name:"Water tower",cost:220,jobs:2,water:100},recycle:{name:"Recycling center",cost:300,jobs:4,waste:25},sorter:{name:"Sorting module",cost:150,jobs:2,waste:15,parent:"recycle"},incinerator:{name:"Incinerator",cost:240,jobs:3,waste:35,parent:"recycle"},generator:{name:"Recovery generator",cost:180,jobs:2,power:25,parent:"recycle"},park:{name:"Park",cost:70}};
 const neighbors=(x,y)=>[[x+1,y],[x-1,y],[x,y+1],[x,y-1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N).map(([a,b])=>id(a,b));
-function fresh(seed="citysim"){seed=String(seed);const tiles=generateTerrain(seed,N);tiles[id(12,12)].kind="road";return {version:4,seed,day:0,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:tiles.map(t=>({...t,zone:null}))};}
-function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles)||s.tiles.length!==N*N)return null;if(s.version===4){if(!Array.isArray(s.citizens))return null;syncCitizens(s);return s;}const next={...s,version:4,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};syncCitizens(next);return next;}
+function fresh(seed="citysim"){seed=String(seed);const tiles=generateTerrain(seed,N);tiles[id(12,12)].kind="road";return {version:4,seed,day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:tiles.map(t=>({...t,zone:null}))};}
+function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles)||s.tiles.length!==N*N)return null;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;syncCitizens(s);return s;}const next={...s,version:4,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};syncCitizens(next);return next;}
 function reachable(s){const root=id(12,12),found=new Set([root]),queue=[root];for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of neighbors(k%N,Math.floor(k/N)))if(s.tiles[j].kind==="road"&&!found.has(j)){found.add(j);queue.push(j);}}return found;}
 function active(s,k,roads){const b=catalog[s.tiles[k].kind];if(!b||s.tiles[k].kind==="road")return false;return neighbors(k%N,Math.floor(k/N)).some(j=>b.parent?s.tiles[j].kind===b.parent&&active(s,j,roads):roads.has(j));}
 function place(s,x,y,kind){if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=N||y>=N)return "Outside map";const k=id(x,y),t=s.tiles[k],near=neighbors(x,y);if(kind==="bulldoze"){if(k===id(12,12))return "Entrance cannot be removed";if(!t.kind&&!t.zone)return "Nothing to remove";if(t.kind==="recycle"&&near.some(j=>catalog[s.tiles[j].kind]?.parent==="recycle"))return "Remove modules first";t.kind=null;t.zone=null;syncCitizens(s);return null;}const b=catalog[kind];if(!b)return "Select a tool";if(t.kind||t.terrain==="water")return "Tile unavailable";if(kind==="mine"&&t.terrain!=="ore")return "Quarry needs a stone deposit";if(b.parent&&!near.some(j=>s.tiles[j].kind===b.parent))return "Place beside a recycling center";if(s.money<b.cost)return "Not enough funds";s.money-=b.cost;t.kind=kind;t.zone=null;syncCitizens(s);return null;}
@@ -117,6 +117,15 @@ function syncCitizens(s){
   for(const [k,j] of jobs){if(j.used>=j.capacity)continue;const route=commute(c.home,k);if(route&&(!bestRoute||route.length<bestRoute.length)){best=k;bestRoute=route;}}
   if(best!==null){c.job=best;c.route=bestRoute;jobs.get(best).used++;}
  }
+ const shops=[...jobs.keys()].filter(k=>s.tiles[k].kind==="shop"),shoppingByHome=new Map();
+ for(const c of list){
+  if(!shoppingByHome.has(c.home)){
+   let best=null,bestRoute=null;
+   for(const k of shops){const route=commute(c.home,k);if(route&&(!bestRoute||route.length<bestRoute.length)){best=k;bestRoute=route;}}
+   shoppingByHome.set(c.home,{shop:best,shoppingRoute:bestRoute});
+  }
+  Object.assign(c,shoppingByHome.get(c.home));
+ }
  s.citizens=list;s.pop=list.length;return citizenSummary(s);
 }
 function citizenSummary(s){
@@ -150,7 +159,33 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s)){
  return {title,status,rows};
 }
 
-function tick(s){develop(s);const a=stats(s),target=Math.floor(Math.min(a.homes,a.jobs*2+12)*a.service*(.6+.4*a.wasteRatio));s.pop=Math.min(a.homes,Math.max(0,s.pop+Math.sign(target-s.pop)*Math.min(3,Math.abs(target-s.pop))));const workforce=syncCitizens(s);const labor=Math.min(1,workforce.employed/Math.max(1,a.jobs));s.stone+=Math.floor(a.mines*8*labor*a.service);const input=Math.min(s.stone,Math.floor(a.factories*6*labor*a.service));s.stone-=input;s.materials+=input*2;const sale=Math.min(s.materials,Math.floor(a.shops*4*labor*a.service));s.materials-=sale;s.money+=s.pop*2+sale*9-a.buildings*2;s.day++;return stats(s);}
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary};
+function growCity(s){
+ develop(s);const a=stats(s),target=Math.floor(Math.min(a.homes,a.jobs*2+12)*a.service*(.6+.4*a.wasteRatio));
+ s.pop=Math.min(a.homes,Math.max(0,s.pop+Math.sign(target-s.pop)*Math.min(3,Math.abs(target-s.pop))));
+ return syncCitizens(s);
+}
+function tick(s,grow=true){
+ const workforce=grow?growCity(s):citizenSummary(s),a=stats(s),labor=Math.min(1,workforce.employed/Math.max(1,a.jobs));
+ s.stone+=Math.floor(a.mines*8*labor*a.service);
+ const input=Math.min(s.stone,Math.floor(a.factories*6*labor*a.service));s.stone-=input;s.materials+=input*2;
+ const sale=Math.min(s.materials,Math.floor(a.shops*4*labor*a.service));s.materials-=sale;
+ s.money+=s.pop*2+sale*9-a.buildings*2;s.day++;return stats(s);
+}
+// A day is 1440 city minutes. Development runs every two city hours,
+// while production, tax and maintenance settle at midnight.
+function advanceTime(s,minutes){
+ if(!Number.isFinite(minutes)||minutes<=0)return {changed:false,days:0};
+ let remaining=minutes,changed=false,days=0;
+ s.minute=Number.isFinite(s.minute)?s.minute:360;
+ while(remaining>1e-8){
+  const boundary=Math.min(1440,(Math.floor(s.minute/120)+1)*120),delta=boundary-s.minute;
+  if(remaining<delta){s.minute+=remaining;break;}
+  remaining-=delta;s.minute=boundary;changed=true;
+  if(boundary===1440){s.minute=0;tick(s,false);days++;}
+  growCity(s);
+ }
+ return {changed,days};
+}
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime}=engine();

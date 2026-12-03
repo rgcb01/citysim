@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fresh,place,stats,tick,migrate,buildArea,footprint,plan,demand,id,zoneStatus,growthSummary,inspectTile,roadRoute,syncCitizens,citizenSummary} from './simulation.mjs';
+import {fresh,place,stats,tick,migrate,buildArea,footprint,plan,demand,id,zoneStatus,growthSummary,inspectTile,roadRoute,syncCitizens,citizenSummary,advanceTime} from './simulation.mjs';
 const s=fresh();
 for(const [x,y,k] of [[11,12,'home'],[13,12,'power'],[12,11,'water'],[12,13,'recycle'],[13,13,'incinerator']])assert.equal(place(s,x,y,k),null);
 assert.equal(stats(s).waste,60);
@@ -105,17 +105,27 @@ assert.equal(migrate(JSON.parse(JSON.stringify(commute))).citizens.length,commut
 assert(inspectTile(commute,12,13).rows.some(([k])=>k==="Residents"));
 console.log("Persistent citizens, capacity, road routing, disconnection and migration passed");
 
-import {commuterPool,carPosition,trafficFrame,MAX_VISIBLE_CARS} from './traffic.mjs';
-const travelCitizen={id:1,job:id(16,13),route:[12,13,14,15,16].map(x=>id(x,12))};
-const pool=commuterPool({citizens:[travelCitizen,{id:2,job:3,route:[5]},{id:3,job:null,route:null}]});
-assert.equal(pool.total,1);assert.equal(pool.selected.length,1);
-let out=false,back=false,dwell=false;
-for(let t=0;t<15;t+=.05){const p=carPosition(travelCitizen,t);if(!p){dwell=true;continue;}assert(p.from!==p.to);assert(travelCitizen.route.includes(p.from)&&travelCitizen.route.includes(p.to));assert(p.x>=12.5&&p.x<=16.5);assert(Math.abs(p.y-12.5)<=.151);if(p.outbound)out=true;else back=true;}
-assert(out&&back&&dwell);
-assert.deepEqual(trafficFrame(pool,2),trafficFrame(pool,2));
-const many=commuterPool({citizens:Array.from({length:200},(_,i)=>({...travelCitizen,id:i+1}))});
-assert.equal(many.total,200);assert.equal(many.selected.length,MAX_VISIBLE_CARS);
-assert.equal(new Set(many.selected.map(c=>c.id)).size,MAX_VISIBLE_CARS);
-assert.equal(commuterPool({citizens:[]}).selected.length,0);
-assert.equal(carPosition({id:1,route:[1,4]},0),null);
-console.log("Vehicle path interpolation, both commute directions, dwell and render cap passed");
+import {commuterPool,carPosition,trafficFrame,MAX_VISIBLE_CARS,dailyRoutine,routineAt,routineSummary,clockLabel} from './traffic.mjs';
+const travelCitizen={id:3,home:id(12,13),job:id(16,13),route:[12,13,14,15,16].map(x=>id(x,12)),shop:id(15,13),shoppingRoute:[12,13,14,15].map(x=>id(x,12))};
+const trips=dailyRoutine(travelCitizen);
+assert.equal(trips.length,4);assert(trips.every((t,i)=>i===0||t.start>=trips[i-1].end));
+assert.equal(routineAt(travelCitizen,0).activity,"resting");
+assert.equal(routineAt(travelCitizen,800).activity,"working");
+assert.equal(routineAt(travelCitizen,trips[2].end+10).activity,"shopping");
+assert.equal(routineAt(travelCitizen,1439).activity,"resting");
+const pool=commuterPool({citizens:[travelCitizen,{id:2,home:0,job:null,route:null,shop:null}]});
+assert.equal(pool.total,1);
+let out=false,back=false,shopping=false;
+for(let t=0;t<1440;t+=2){const p=carPosition(travelCitizen,t);if(!p)continue;assert(p.from!==p.to);assert(p.x>=12.5&&p.x<=16.5);assert(Math.abs(p.y-12.5)<=.151);if(p.purpose==="work")out=true;if(p.purpose==="home")back=true;if(p.purpose==="shopping")shopping=true;}
+assert(out&&back&&shopping);
+assert.deepEqual(trafficFrame(pool,trips[0].start+5),trafficFrame(pool,trips[0].start+5));
+assert.equal(routineSummary(pool,800).working,1);
+const many=commuterPool({citizens:Array.from({length:200},()=>travelCitizen)});
+assert.equal(many.total,200);assert.equal(trafficFrame(many,trips[0].start+5).length,MAX_VISIBLE_CARS);
+assert.equal(clockLabel(360),"06:00");assert.equal(clockLabel(1439),"23:59");
+const timeCity=fresh();timeCity.minute=1430;const day=timeCity.day;assert.equal(advanceTime(timeCity,20).days,1);assert.equal(timeCity.day,day+1);assert.equal(timeCity.minute,10);
+assert.equal(advanceTime(timeCity,110).changed,true);assert.equal(timeCity.minute,120);
+assert.equal(migrate(JSON.parse(JSON.stringify(timeCity))).minute,120);
+const shoppers=commute.citizens.filter(c=>c.shop!==null);
+assert(shoppers.length>0);assert(shoppers.every(c=>c.shoppingRoute.every(k=>commute.tiles[k].kind==="road")));
+console.log("Daily routines, work and shopping routes, vehicle timing, clock rollover and save passed");
