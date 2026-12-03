@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.1';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.1';
+import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.2';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.2';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;
@@ -528,6 +528,42 @@ function spanLayers(s,k){
  return layers.sort((a,b)=>a.deck-b.deck||a.a-b.a);
 }
 function hasOverpass(s,k){return spanLayers(s,k).length>0;}
+// One immutable source snapshot per operation, so smoothing is independent
+// of traversal order. A drag sweeps the chosen radius across its path.
+function terrainBrushPlan(s,from,to,options){
+ const mode=options?.terrainMode;
+ if(!["raise","lower","smooth"].includes(mode))return flattenPlan(s,from,to);
+ const radius=Math.max(0,Math.min(4,Math.floor(Number(options?.radius)||0))),strength=Math.max(1,Math.min(3,Math.floor(Number(options?.strength)||1)));
+ const points=Array.isArray(options?.stroke)&&options.stroke.length?options.stroke:[from,to],centers=[];
+ if(!validCell(from)||!validCell(to)||points.some(p=>!validCell(p)))return {cells:[],changes:[],cost:0,volume:0,error:"Invalid terrain selection"};
+ for(let i=0;i<points.length;i++){
+  const a=points[Math.max(0,i-1)],b=points[i],dx=b.x-a.x,dy=b.y-a.y,n=Math.max(1,Math.abs(dx),Math.abs(dy));
+  for(let j=0;j<=n;j++)centers.push({x:Math.round(a.x+dx*j/n),y:Math.round(a.y+dy*j/n)});
+ }
+ const selected=new Set();
+ for(const p of centers)for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)if(dx*dx+dy*dy<=radius*radius&&validCell({x:p.x+dx,y:p.y+dy}))selected.add(id(p.x+dx,p.y+dy));
+ const cells=[],changes=[],targets={},skipped=[];let cut=0,fill=0;
+ for(const k of [...selected].sort((a,b)=>a-b)){
+  const x=k%N,y=Math.floor(k/N),t=s.tiles[k],p={x,y},old=terrainElevation(t);
+  if(t.terrain==="water"||t.kind||urbanRoot(s,k)!==null||hasOverpass(s,k)||roadMicroMask(s,k)){skipped.push(p);continue;}
+  let target=old;
+  if(mode==="raise")target=Math.min(MAX_ELEVATION,old+strength);
+  else if(mode==="lower")target=Math.max(0,old-strength);
+  else{
+   let total=old,count=1;
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    if(!dx&&!dy||!validCell({x:x+dx,y:y+dy}))continue;
+    const v=s.tiles[id(x+dx,y+dy)];if(v.terrain==="water")continue;
+    total+=terrainElevation(v);count++;
+   }
+   const average=Math.round(total/count);target=old+Math.max(-strength,Math.min(strength,average-old));
+  }
+  cells.push(p);if(target===old)continue;
+  changes.push(k);targets[k]=target;if(target>old)fill+=target-old;else cut+=old-target;
+ }
+ const volume=cut+fill,cost=volume*EARTHWORK_COST;
+ return {cells,changes,targets,skipped,cost,volume,cut,fill,terrainMode:mode,error:!cells.length?"No editable land in brush":cost>s.money?"Not enough funds for earthworks":null};
+}
 // Keep existing road classes for save compatibility. A connection between
 // a highway and a street preserves both existing endpoint types.
 function roadBuildDecision(t,kind,endpoint){
@@ -636,7 +672,7 @@ function zoningPlan(s,from,to,kind,options){
 function plan(s,from,to,kind,mode="grid",level=0,options=null){
  if(zones[kind]&&options)return zoningPlan(s,from,to,kind,options);
  if(isRoadTool(kind)&&validCell(from)&&validCell(to)&&(level!==0||separatedRoad(s.tiles[id(from.x,from.y)])))return elevatedPlan(s,from,to,kind,mode,level);
- if(kind==="flatten")return flattenPlan(s,from,to);
+ if(kind==="flatten")return options?.terrainMode?terrainBrushPlan(s,from,to,options):flattenPlan(s,from,to);
  const fine=isRoadTool(kind)&&validCell(from)&&validCell(to)&&isFinePoint(from)&&isFinePoint(to);
  const cells=fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);if(!cells.length||(!zones[kind]&&!isRoadTool(kind)))return {cells,cost:0,changes:[],error:"Invalid construction"};
 
@@ -707,7 +743,7 @@ function buildArea(s,from,to,kind,mode="grid",level=0,options=null){
   s.money-=p.cost;capitalSpend(s,"roads",p.cost);syncCitizens(s);return p;
  }
  if(kind==="flatten"){
-  for(const k of p.changes){const t=s.tiles[k];t.elevation=p.target;if(t.terrain==="forest")t.terrain="grass";}
+  for(const k of p.changes){const t=s.tiles[k];t.elevation=p.targets?.[k]??p.target;if(t.terrain==="forest")t.terrain="grass";}
   s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;
  }
  for(const k of p.changes){const t=s.tiles[k];if(isRoadTool(kind)){t.kind="road";t.roadType=kind;t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;}else{t.zone=kind;delete t.zoneDensity;delete t.zoneFrontage;}}
