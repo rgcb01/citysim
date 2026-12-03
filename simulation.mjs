@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad} from './traffic.mjs?v=0.12.4';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.4';
+import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,isHighway,roadTransition,fastestRoadTree} from './traffic.mjs?v=0.12.5';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.5';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;
@@ -267,7 +267,7 @@ function normalizeModules(s){
     });
     if(!t.roadLinks.length)delete t.roadLinks;
    }else delete t.roadLinks;
-  }else{delete t.roadType;delete t.roadLinks;delete t.roadAnchor;}
+  }else{delete t.roadType;delete t.roadLinks;delete t.roadAnchor;delete t.roadDeck;delete t.gradeLinks;}
   if(catalog[t.kind]?.urban&&t.zone===catalog[t.kind].urban){
    if(t.abandoned===true)t.condition=0;else{delete t.abandoned;t.condition=urbanCondition(t);}
    t.badDays=Math.max(0,Math.min(1000,Math.floor(Number(t.badDays)||0)));
@@ -432,7 +432,7 @@ function fineRoadFootprint(s,from,to,mode){
 // Conservative 16-bit occupancy from the geometry and width of nearby fine
 // road segments. Legacy centered roads preserve existing building rules.
 function roadMicroMask(s,k){
- const x=k%N,y=Math.floor(k/N),segments=[],seen=new Set(),radius={road:.105,street:.16,avenue:.23};
+ const x=k%N,y=Math.floor(k/N),segments=[],seen=new Set(),radius={road:.105,street:.16,avenue:.23,citystreet:.105,highway:.23};
  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
   const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N)continue;
   const j=id(nx,ny),t=s.tiles[j];if(t.kind!=="road")continue;
@@ -515,9 +515,24 @@ function hasOverpass(s,k){
   return a.kind==="road"&&b.kind==="road"&&a.gradeLinks?.some(p=>p[0]===2*dx&&p[1]===2*dy)&&b.gradeLinks?.some(p=>p[0]===-2*dx&&p[1]===-2*dy);
  });
 }
+// Keep existing road classes for save compatibility. A connection between
+// a highway and a street preserves both existing endpoint types.
+function roadBuildDecision(t,kind,endpoint){
+ if(t.kind!=="road")return {change:true,type:kind,cost:roadTypes[kind].cost};
+ const current=roadClass(t);
+ if(isHighway(t)!==(kind==="highway")){
+  return endpoint?{change:false,type:current,cost:0}:{error:"Connect at an endpoint or cross at a different height"};
+ }
+ const upgrade=roadTypes[kind].cost>roadTypes[current].cost||kind==="citystreet"&&current==="road";
+ return {change:upgrade,type:upgrade?kind:current,cost:upgrade?Math.max(0,roadTypes[kind].cost-roadTypes[current].cost):0};
+}
+function addGradeEdge(tiles,a,b,dx,dy){
+ function add(k,x,y){const t=tiles[k];t.gradeLinks=[...(t.gradeLinks||[]).filter(p=>p[0]!==x||p[1]!==y),[x,y]];}
+ add(a,dx,dy);add(b,-dx,-dy);
+}
 function elevatedPlan(s,from,to,kind,mode,level){
  const fine=isFinePoint(from)&&isFinePoint(to),cells=fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);
- const p={cells,cost:0,changes:[],links:[],anchors:[],micro:[],fine,elevated:true,profile:[],gradeEdges:[],error:null};
+ const p={cells,cost:0,changes:[],links:[],anchors:[],micro:[],fine,elevated:true,profile:[],gradeEdges:[],ramps:0,error:null};
  const fail=error=>({...p,error});
  if(!Number.isInteger(level)||level<0||level>3||cells.length<2)return fail("Drag a longer road to change elevation");
  const first=s.tiles[id(from.x,from.y)],last=s.tiles[id(to.x,to.y)],start=first.kind==="road"?roadDeck(first):terrainElevation(first),target=terrainElevation(last)+level*3,n=cells.length;
@@ -539,10 +554,12 @@ function elevatedPlan(s,from,to,kind,mode,level){
    if(Math.abs(dx)+Math.abs(dy)!==1||b.x-c.x!==dx||b.y-c.y!==dy||!lower.length||lower.some(j=>(j%N-c.x)*dx+(Math.floor(j/N)-c.y)*dy!==0))return fail("Cross the lower road at a right angle");
   }
   const anchor=c.anchor??(validRoadAnchor(v.roadAnchor)?v.roadAnchor:null);
-  p.profile.push({k,x:c.x,y:c.y,deck,skip,anchor});
+
+  const decision=skip?{type:kind,change:false,cost:0}:roadBuildDecision(v,kind,i===0||i===n-1);
+  if(decision.error)return fail(decision.error);
+  p.profile.push({k,x:c.x,y:c.y,deck,skip,anchor,type:decision.type});
   if(skip){p.cost+=roadTypes[kind].cost*2;continue;}
-  if(v.kind!=="road"){p.changes.push(k);p.cost+=roadTypes[kind].cost*(deck>ground?2:1);}
-  else{const diff=Math.max(0,roadTypes[kind].cost-roadTypes[roadClass(v)].cost);if(diff){p.changes.push(k);p.cost+=diff;}}
+  if(decision.change){p.changes.push(k);p.cost+=decision.cost*(v.kind!=="road"&&deck>ground?2:1);}
  }
  const nodes=p.profile.filter(v=>!v.skip);
  for(let i=1;i<nodes.length;i++){
@@ -554,6 +571,7 @@ function elevatedPlan(s,from,to,kind,mode,level){
   }else if(dx&&dy&&[s.tiles[id(a.x,b.y)],s.tiles[id(b.x,a.y)]].some(v=>v.kind&&v.kind!=="road"||v.urbanOwner!==undefined))return fail("Diagonal needs a clear corner");
   if(Math.abs(a.deck-b.deck)>d)return fail("Ramp too steep");
   p.gradeEdges.push({a:a.k,b:b.k,dx,dy});
+  if((a.type==='highway')!==(b.type==='highway'))p.ramps++;
  }
  if(p.cost>s.money)return fail("Not enough funds for elevated road");
  return p;
@@ -563,23 +581,32 @@ function plan(s,from,to,kind,mode="grid",level=0){
  if(kind==="flatten")return flattenPlan(s,from,to);
  const fine=isRoadTool(kind)&&validCell(from)&&validCell(to)&&isFinePoint(from)&&isFinePoint(to);
  const cells=fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);if(!cells.length||(!zones[kind]&&!isRoadTool(kind)))return {cells,cost:0,changes:[],error:"Invalid construction"};
- const changes=[];let cost=0,error=null;
- for(const p of cells){const k=id(p.x,p.y),t=s.tiles[k];
+
+ const changes=[],types=new Map(),gradeEdges=[];let cost=0,error=null,ramps=0;
+ for(const [i,p] of cells.entries()){const k=id(p.x,p.y),t=s.tiles[k];
   if(isRoadTool(kind)&&t.kind==="road"){
    if(raisedRoad(t)){error="Select the matching road elevation first";break;}
-   const difference=roadTypes[kind].cost-roadTypes[roadClass(t)].cost;
-   if(difference>0){changes.push(k);cost+=difference;}continue;
+
+   const decision=roadBuildDecision(t,kind,i===0||i===cells.length-1);
+   if(decision.error){error=decision.error;break;}
+   types.set(k,decision.type);if(decision.change){changes.push(k);cost+=decision.cost;}continue;
   }
   if(zones[kind]&&t.zone===kind)continue;
   if(t.terrain==="water"||t.kind||urbanRoot(s,k)!==null||!isRoadTool(kind)&&roadMicroMask(s,k)){error="Area contains water, buildings or a road footprint";break;}
-  changes.push(k);cost+=isRoadTool(kind)?roadTypes[kind].cost:zones[kind].cost;
+  changes.push(k);cost+=isRoadTool(kind)?roadTypes[kind].cost:zones[kind].cost;if(isRoadTool(kind))types.set(k,kind);
  }
  const links=[];
  if(!error&&isRoadTool(kind))for(let i=1;i<cells.length;i++){
   const a=cells[i-1],b=cells[i],dx=b.x-a.x,dy=b.y-a.y;
   if(Math.max(Math.abs(dx),Math.abs(dy))!==1){error="Invalid road segment";break;}
-  if(!dx||!dy)continue;
+
   const k=id(a.x,a.y),j=id(b.x,b.y),key=dx+","+dy,reverse=-dx+","+-dy;
+  if(types.get(k)==="highway"||types.get(j)==="highway"){
+   if(Math.abs(terrainElevation(s.tiles[k])-terrainElevation(s.tiles[j]))>1){error="Level the terrain or build a ramp";break;}
+   gradeEdges.push({a:k,b:j,dx,dy});
+   if((types.get(k)==="highway")!==(types.get(j)==="highway"))ramps++;
+  }
+  if(!dx||!dy)continue;
   if(s.tiles[k].roadLinks?.includes(key)&&s.tiles[j].roadLinks?.includes(reverse))continue;
   // A diagonal traverses the shared corner. Leave space on both sides,
   // and reject crossing diagonals until a junction type supports them.
@@ -597,6 +624,7 @@ function plan(s,from,to,kind,mode="grid",level=0){
    const shadow={...s,tiles:s.tiles.slice()},cloned=new Set();
    function edit(k){if(!cloned.has(k)){shadow.tiles[k]={...s.tiles[k]};cloned.add(k);}return shadow.tiles[k];}
    for(const k of changes){const t=edit(k);t.kind="road";t.roadType=kind;t.zone=null;}
+   for(const {a,b,dx,dy} of gradeEdges){edit(a);edit(b);addGradeEdge(shadow.tiles,a,b,dx,dy);}
    for(const {k,anchor} of anchors)edit(k).roadAnchor=anchor;
    for(const {k,j,key,reverse} of links){const a=edit(k),b=edit(j);a.roadLinks=[...new Set([...(a.roadLinks||[]),key])];b.roadLinks=[...new Set([...(b.roadLinks||[]),reverse])];}
    for(const k of affected){
@@ -607,17 +635,16 @@ function plan(s,from,to,kind,mode="grid",level=0){
   }
  }
  if(!error&&cost>s.money)error="Not enough funds";
- return {cells,cost,changes,links,anchors,micro,fine,error};
+ return {cells,cost,changes,links,anchors,micro,fine,error,gradeEdges,ramps};
 }
 function buildArea(s,from,to,kind,mode="grid",level=0){
  const p=plan(s,from,to,kind,mode,level);if(p.error)return p;
  if(p.elevated){
   for(const v of p.profile){if(v.skip)continue;const t=s.tiles[v.k];
-   if(t.kind!=="road"||roadTypes[kind].cost>roadTypes[roadClass(t)].cost)t.roadType=kind;
+   t.roadType=v.type;
    t.kind="road";t.zone=null;t.roadDeck=v.deck;if(v.anchor)t.roadAnchor=[...v.anchor];
   }
-  function add(k,dx,dy){const t=s.tiles[k];if(!t.gradeLinks)t.gradeLinks=[];if(!t.gradeLinks.some(v=>v[0]===dx&&v[1]===dy))t.gradeLinks.push([dx,dy]);}
-  for(const {a,b,dx,dy} of p.gradeEdges){add(a,dx,dy);add(b,-dx,-dy);}
+  for(const {a,b,dx,dy} of p.gradeEdges)addGradeEdge(s.tiles,a,b,dx,dy);
   s.money-=p.cost;capitalSpend(s,"roads",p.cost);syncCitizens(s);return p;
  }
  if(kind==="flatten"){
@@ -625,6 +652,7 @@ function buildArea(s,from,to,kind,mode="grid",level=0){
   s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;
  }
  for(const k of p.changes){const t=s.tiles[k];if(isRoadTool(kind)){t.kind="road";t.roadType=kind;t.zone=null;}else t.zone=kind;}
+ for(const {a,b,dx,dy} of p.gradeEdges||[])addGradeEdge(s.tiles,a,b,dx,dy);
  for(const {k,anchor} of p.anchors||[])s.tiles[k].roadAnchor=[...anchor];
  for(const {k,j,key,reverse} of p.links||[]){const a=s.tiles[k],b=s.tiles[j];a.roadLinks=[...new Set([...(a.roadLinks||[]),key])];b.roadLinks=[...new Set([...(b.roadLinks||[]),reverse])];}
  s.money-=p.cost;capitalSpend(s,isRoadTool(kind)?'roads':'zoning',p.cost);if(isRoadTool(kind))syncCitizens(s);return p;
@@ -842,7 +870,7 @@ function accessRoads(s,k,roads=reachable(s)){
  if(parent){const owner=moduleOwner(s,k);return owner===null?[]:accessRoads(s,owner,roads);}
  const lots=root===k?urbanLots(s,k):[k];
  const adjacent=new Set(lots.flatMap(j=>neighbors(j%N,Math.floor(j/N))));
- return [...adjacent].filter(j=>roads.has(j)&&!raisedRoad(s.tiles[j])).sort((a,b)=>a-b);
+ return [...adjacent].filter(j=>roads.has(j)&&!raisedRoad(s.tiles[j])&&!isHighway(s.tiles[j])).sort((a,b)=>a-b);
 }
 function roadTree(s,starts,roads=reachable(s)){
  const prev=new Int32Array(N*N).fill(-1),distance=new Int32Array(N*N).fill(-1),queue=[];
@@ -1085,7 +1113,8 @@ function pathFromTree(tree,ends){
  const route=[];for(let k=best;k>=0;k=tree.prev[k])route.push(k);return route.reverse();
 }
 function roadRoute(s,from,to){
- const roads=reachable(s);return pathFromTree(roadTree(s,accessRoads(s,from,roads),roads),accessRoads(s,to,roads));
+ const roads=reachable(s),starts=accessRoads(s,from,roads),ends=accessRoads(s,to,roads);
+ return pathFromTree(s.tiles.some(isHighway)?fastestRoadTree(s,starts,roads):roadTree(s,starts,roads),ends);
 }
 // Personal balances are deliberately separate from the municipal budget.
 const citizenEconomyRules={startingSavings:15,basicExpenses:5,middleIncome:8,middleSavings:35,highIncome:16,highSavings:120};
@@ -1378,8 +1407,8 @@ function syncCitizens(s,cityStats=null){
  // Household units (especially mansions) can be exhausted before bed capacity.
  // No split placement; households without a free unit leave the city.
  for(let i=list.length-1;i>=0;i--)if(!assigned.has(list[i].id))list.splice(i,1);
- const trees=new Map(),paths=new Map();
- function commute(home,job){const key=home+":"+job;if(paths.has(key))return paths.get(key);if(!trees.has(home))trees.set(home,roadTree(s,homes.get(home).access,roads));const path=pathFromTree(trees.get(home),jobs.get(job).access);paths.set(key,path);return path;}
+ const trees=new Map(),paths=new Map(),hasHighways=s.tiles.some(isHighway);
+ function commute(home,job){const key=home+":"+job;if(paths.has(key))return paths.get(key);if(!trees.has(home))trees.set(home,hasHighways?fastestRoadTree(s,homes.get(home).access,roads):roadTree(s,homes.get(home).access,roads));const path=pathFromTree(trees.get(home),jobs.get(job).access);paths.set(key,path);return path;}
  const eligible=(c,j,role)=>laborRoles.indexOf(role)<=c.qualification&&j.filled[role]<j.roles[role];
  const score=(k,role,route)=>roleWage(s.tiles[k].kind,role)*(utilities.cells.get(k)?.service||0)-Math.max(0,route.length-1)*1.5;
  function hire(c,k,role,route){const j=jobs.get(k);if(c.job!==k||c.jobRole!==role)c.lastJobChangeDay=s.day;c.job=k;c.jobRole=role;c.route=route;j.used++;j.filled[role]++;}
@@ -1472,10 +1501,12 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
  const k=id(x,y),root=urbanRoot(s,k);if(root!==null&&root!==k)return inspectTile(s,root%N,Math.floor(root/N),a,roads,operations,diagnostics);
  const t=s.tiles[k],b=catalog[t.kind],z=zones[t.zone];
  const near=neighbors(x,y);
- const connected=t.kind==="road"?roads.has(k):t.kind?active(s,k,roads):near.some(j=>roads.has(j));
+ const connected=t.kind==="road"?roads.has(k):t.kind?active(s,k,roads):accessRoads(s,k,roads).length>0;
  const title=t.kind==="road"&&roadClass(t)!=="road"?roadTypes[roadClass(t)].name:b?.name||(z?z.name+" lot":({grass:"Grassland",sand:"Beach",forest:"Forest",water:"Water"}[t.terrain]||"Terrain"));
  const rows=[["Location",x+", "+y],["Terrain",t.terrain],["Elevation",String(t.elevation||0)]];
- if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road deck",String(roadDeck(t))],["Structure",raisedRoad(t)?"Elevated / ramp":"Ground"],["Road class",road.name],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / 4":"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["","Low","Medium","High"][road.density]]);}
+ if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road deck",String(roadDeck(t))],["Structure",raisedRoad(t)?"Elevated / ramp":"Ground"],["Road class",road.name],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / 4":"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["No frontage","Low","Medium","High"][road.density]]);
+ const connections=roadNeighbors(s,k,N).filter(j=>roadTransition(t,s.tiles[j])!=="through");
+ if(connections.length)rows.push(["Highway access",connections.length+" automatic entry / exit connection"+(connections.length===1?"":"s")]);}
  if(t.terrain!=="water")for(const [key,r] of Object.entries(resources))rows.push([r.name+" richness",richness(t,key)+"%"]);
  const neighborhood=a.neighborhood.cells.get(k);if(neighborhood){
   rows.push(["Land value",neighborhood.landValue+" / 100"],["Local wellbeing",neighborhood.wellbeing+" / 100"]);

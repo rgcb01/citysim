@@ -44,8 +44,10 @@ try{
   await toggle.selectOption('resourceOil');assert.match(await legend.innerText(),/OIL RICHNESS/);
   await toggle.selectOption('none');assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
   await page.locator('#close-inspector').click();assert.equal(await panel.isVisible(),false);
-  await page.locator('[data-tool=street]').click();await page.mouse.click(cx,cy+12);await inspect.click();await page.mouse.click(cx,cy+12);assert.equal(await title.textContent(),'Main street');assert.match(await page.locator('#inspect-rows').innerText(),/Medium/);
-  await page.locator('[data-tool=avenue]').click();await page.mouse.click(cx,cy+12);await inspect.click();await page.mouse.click(cx,cy+12);assert.equal(await title.textContent(),'Avenue');assert.match(await page.locator('#inspect-rows').innerText(),/High/);
+
+  assert.equal(await page.locator('[data-tool=street],[data-tool=avenue],[data-tool=road]').count(),0);
+  assert.equal(await page.locator('[data-tool=highway]').count(),1);
+  await page.locator('[data-tool=citystreet]').click();await page.mouse.click(cx,cy+12);await inspect.click();await page.mouse.click(cx,cy+12);assert.equal(await title.textContent(),'Street');assert.match(await page.locator('#inspect-rows').innerText(),/High/);
   await page.locator('#close-inspector').click();
   await page.locator('[data-tool=power]').click();
   await page.mouse.click(cx+24,cy);
@@ -225,7 +227,7 @@ try{
  await roadPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
  await roadPage.goto('http://127.0.0.1:8765/');
  await roadPage.locator('#pause').click();
- await roadPage.locator('[data-tool=road]').click();
+ await roadPage.locator('[data-tool=citystreet]').click();
  await roadPage.locator('#road-mode').selectOption('diagonal');
  const rm=await roadPage.locator('#map').boundingBox(),rx=rm.x+rm.width/2,ry=rm.y+rm.height*.45;
  await roadPage.mouse.move(rx,ry+12);await roadPage.mouse.down();await roadPage.mouse.move(rx,ry+60,{steps:8});await roadPage.mouse.up();
@@ -247,7 +249,7 @@ try{
  // Raise the selected road while dragging and save the resulting deck.
  await roadPage.locator('#road-mode').selectOption('grid');
  await roadPage.locator('#road-snap').selectOption('parcel');
- await roadPage.locator('[data-tool=road]').click();
+ await roadPage.locator('[data-tool=citystreet]').click();
  await roadPage.mouse.move(rx,ry+12);await roadPage.mouse.down();
  await roadPage.mouse.move(rx+96,ry-36,{steps:8});
  await roadPage.keyboard.press('PageUp');
@@ -267,6 +269,21 @@ try{
  const junctionSave=await roadPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
  assert.equal(junctionSave.tiles[roadEngine.id(63,60)].roadDeck,3);
  assert.ok(junctionSave.tiles[roadEngine.id(64,60)].gradeLinks.some(p=>p[0]===-1&&p[1]===0));
+
+ // Highway built from the existing fine street, then a street access to its endpoint.
+ await roadPage.keyboard.press('PageDown');
+ await roadPage.locator('[data-tool=highway]').click();
+ // Use parcel centers instead of points exactly on shared tile boundaries.
+ await roadPage.mouse.move(rx+120,ry+72);await roadPage.mouse.down();
+ await roadPage.mouse.move(rx+216,ry+120,{steps:8});
+ assert.match(await roadPage.locator('#notice').textContent(),/1 highway access connection/);
+ await roadPage.mouse.up();
+ assert.match(await roadPage.locator('#notice').textContent(),/1 automatic highway connection/);
+ await roadPage.locator('#save').click();
+ const highwaySave=await roadPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(highwaySave.tiles[roadEngine.id(69,64)].roadType,'citystreet');
+ assert.equal(highwaySave.tiles[roadEngine.id(73,64)].roadType,'highway');
+ assert.ok(highwaySave.tiles[roadEngine.id(69,64)].gradeLinks.some(p=>p[0]===1&&p[1]===0));
  assert.deepEqual(roadErrors,[]);
  await roadPage.close();
  console.log('Road layout, fine-grid construction and elevation keyboard drag/save passed');

@@ -123,7 +123,7 @@ assert(out&&back&&shopping);
 assert.deepEqual(trafficFrame(pool,trips[0].start+5),trafficFrame(pool,trips[0].start+5));
 assert.equal(routineSummary(pool,800).working,1);
 const many=commuterPool({citizens:Array.from({length:200},()=>travelCitizen)});
-assert.equal(many.total,200);assert.equal(trafficFrame(many,trips[0].start+5).length,MAX_VISIBLE_CARS);
+assert.equal(many.total,200);const visible=trafficFrame(many,trips[0].start+5);assert(visible.length>0&&visible.length<=MAX_VISIBLE_CARS);assert.equal(trafficFrame({...many,limit:0},trips[0].start+5).length,0);assert.equal(trafficStatus(many,trips[0].start+5).cells.values().next().value,200);
 assert.equal(clockLabel(360),"06:00");assert.equal(clockLabel(1439),"23:59");
 const timeCity=fresh();timeCity.minute=1430;const day=timeCity.day;assert.equal(advanceTime(timeCity,20).days,1);assert.equal(timeCity.day,day+1);assert.equal(timeCity.minute,10);
 assert.equal(advanceTime(timeCity,110).changed,true);assert.equal(timeCity.minute,120);
@@ -1506,3 +1506,115 @@ console.log('Grade-separated road checks passed');
  const r=e.buildArea(s,{x:13,y:8},{x:16,y:8},'street','grid',0);assert.equal(r.error,null);assert.equal(deckHeight(s.tiles[e.id(16,8)]),0);
 }
 console.log('Fine bridge over water and descending ramp checks passed');
+
+import {roadTransition,isHighway,roadEdgeMinutes} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('automatic-highway-access');
+ for(const t of s.tiles){t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const p=e.buildArea(s,{x:12,y:12},{x:14,y:12},'citystreet');assert.equal(p.error,null);
+ assert.equal(e.densityCeiling(s,e.id(13,11)),3);
+ const h=e.buildArea(s,{x:14,y:12},{x:20,y:12},'highway');assert.equal(h.error,null);assert.equal(h.ramps,1);
+ const a=e.id(14,12),b=e.id(15,12),c=e.id(16,12);
+ assert.equal(roadClass(s.tiles[a]),'citystreet');assert.ok(isHighway(s.tiles[b]));
+ assert.equal(roadTransition(s.tiles[a],s.tiles[b]),'entry');assert.equal(roadTransition(s.tiles[b],s.tiles[a]),'exit');
+ assert.ok(gradeNeighbors(s,a,24).includes(b));assert.ok(gradeNeighbors(s,b,24).includes(c));
+ assert.equal(e.accessRoads(s,e.id(16,11)).length,0);
+ assert.equal(roadCapacity(s,c,24),20);
+ assert.ok(roadEdgeMinutes(s,b,c)<roadEdgeMinutes(s,e.id(13,12),a));
+ assert.equal(e.buildArea(s,{x:17,y:10},{x:19,y:10},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:18,y:10},{x:18,y:11},'citystreet').error,null);
+ const end=e.id(18,12),adj=e.id(18,11);
+ assert.ok(!gradeNeighbors(s,adj,24).includes(end));
+ const join=e.buildArea(s,{x:18,y:11},{x:18,y:12},'citystreet');assert.equal(join.error,null);assert.equal(join.ramps,1);
+ assert.ok(gradeNeighbors(s,adj,24).includes(end));assert.ok(isHighway(s.tiles[end]));
+ const before=s.money;assert.ok(e.buildArea(s,{x:16,y:10},{x:16,y:14},'citystreet').error);assert.equal(s.money,before);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(gradeNeighbors(saved,adj,24).includes(end));
+ assert.equal(e.place(saved,18,11,'bulldoze'),null);assert.ok(!gradeNeighbors(saved,end,24).includes(adj));
+}
+{
+ const e=createEngine(24),s=e.fresh('raised-highway-access');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:19,y:12},'highway','grid',1).error,null);
+ const p=e.buildArea(s,{x:19,y:12},{x:19,y:16},'citystreet','grid',0);assert.equal(p.error,null);assert.equal(p.ramps,1);
+ const a=e.id(19,12),b=e.id(19,13);
+ assert.ok(isHighway(s.tiles[a]));assert.equal(roadClass(s.tiles[b]),'citystreet');
+ assert.ok(gradeNeighbors(s,a,24).includes(b));assert.equal(roadTransition(s.tiles[a],s.tiles[b]),'exit');
+}
+console.log('Two-tool highway access, explicit connections, frontage and elevated ramps passed');
+
+import {accessCurve,curvePoint} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('curved-highway-access');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:14,y:12},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:14,y:12},{x:20,y:12},'highway').error,null);
+ assert.equal(e.buildArea(s,{x:17,y:9},{x:17,y:12},'citystreet').error,null);
+ const a=e.id(17,11),b=e.id(17,12),c=accessCurve(s,a,b);
+ assert.ok(c);assert.deepEqual(c,accessCurve(s,b,a));
+ const p=roadPoint(s,a),q=roadPoint(s,b),mid=curvePoint(p,q,c,.5),reverse=curvePoint(q,p,c,.5);
+ assert.equal(mid.x,reverse.x);assert.equal(mid.y,reverse.y);assert.notEqual(mid.x,p.x);
+ const finish=curvePoint(p,q,c,1);assert.equal(finish.dy,0);
+ const citizen={id:1,home:a,job:b,route:[a,b]},trips=dailyRoutine(citizen,s);
+ assert.deepEqual(trips[0].curves,[c]);assert.deepEqual(trips[1].curves,[c]);
+ const car=carPosition(citizen,(trips[0].start+trips[0].end)/2,24,trips);assert.ok(car&&Number.isFinite(car.x)&&Number.isFinite(car.dx));
+}
+console.log('Automatic access curve symmetry, tangent and vehicle motion passed');
+
+import {highwaySegments,forecastLoad as laneForecast} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('directional-lanes');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:14,y:12},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:14,y:12},{x:20,y:12},'highway').error,null);
+ assert.equal(e.buildArea(s,{x:20,y:12},{x:22,y:12},'citystreet').error,null);
+ const path=Array.from({length:9},(_,i)=>e.id(i+14,12));
+ const segments=highwaySegments(s,path,2);
+ assert.equal(segments[0].transition,'entry');assert.equal(segments[0].capacity,2);
+ assert.equal(segments[1].lane,0);assert.equal(segments[2].lane,1);assert.equal(segments[5].lane,0);
+ assert.equal(segments[6].transition,'exit');assert.equal(segments[6].startOffset,.25);
+ const c={id:2,home:path[0],job:path.at(-1),route:path},trips=dailyRoutine(c,s),trip=trips[0];
+ assert.ok(trip.segments[0].minutes>trip.segments[1].minutes);
+ const entry=carPosition(c,(trip.start+trip.segmentEnds[0])/2,24,trips);
+ assert.equal(entry.transition,'entry');assert.ok(entry.alpha<.5);
+ const exit=carPosition(c,(trip.segmentEnds[5]+trip.segmentEnds[6])/2,24,trips);
+ assert.equal(exit.transition,'exit');assert.ok(exit.alpha>.5);
+ assert.ok(laneForecast(s,[{citizen:c,trips}]).laneLoad.size>0);
+}
+console.log('Directional highway lanes, access acceleration and lane capacity passed');
+
+import {spaceTraffic} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('merge-queue');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:14,y:12},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:14,y:12},{x:20,y:12},'highway').error,null);
+ const path=[14,15,16,17].map(x=>e.id(x,12)),main=path.slice(1),c={id:1,home:path[0],job:path.at(-1),route:path};
+ const trip=dailyRoutine(c,s)[0],first={citizen:c,trips:[trip]},second={citizen:{...c,id:2},trips:[{...trip}]};
+ const free=laneForecast(s,[first,second]);assert.equal(free.mergeWait.get(trip).get(0),0);assert.ok(free.mergeWait.get(second.trips[0]).get(0)>0);
+ // Demand from outer-lane mainline traffic raises merge headway.
+ const through={id:3,home:main[0],job:main.at(-1),route:main},base=dailyRoutine(through,s)[0];
+ // Construct synthetic approach-aligned mainline demand for the target tile.
+ const entryNode=path[1],incoming={a:path[2],b:entryNode,lane:0,highway:true,transition:'through',capacity:5,minutes:10};
+ const mainTrip={path:[path[2],entryNode],start:trip.start,end:trip.segmentEnds[0]+1,segments:[incoming],segmentEnds:[trip.segmentEnds[0]+1]};
+ const busy=laneForecast(s,[first,second,...Array.from({length:30},(_,i)=>({citizen:{id:i+100},trips:[mainTrip]}))]);
+ assert.ok(busy.mergeWait.get(trip).get(0)>0);
+ const car=carPosition(c,trip.start+(trip.segmentEnds[0]-trip.start)*.9,24,[trip]);assert.ok(car);
+ const spaced=spaceTraffic([car,{...car,id:2},{...car,id:3},{...car,id:4}]);assert.ok(spaced.length<4);assert.ok(spaced.every((v,i)=>!i||spaced[i-1].alpha-v.alpha>=.39));
+}
+console.log('FIFO merge reservations, mainline priority and visible queue spacing passed');
+
+import {fastestRoadTree,fastestRoadPath,routingPenalties,rerouteCitizens} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('fastest-road-routing');for(const t of s.tiles){t.terrain='grass';t.elevation=0;t.kind=null;t.zone=null;}s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ // Direct road: eight street edges. Highway: ten edges but faster overall.
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:20,y:12},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:12,y:11},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:20,y:12},{x:20,y:11},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:12,y:11},{x:20,y:11},'highway').error,null);
+ const start=e.id(12,12),end=e.id(20,12),direct=Array.from({length:9},(_,i)=>e.id(12+i,12));
+ const route=e.roadRoute(s,start,end);assert.ok(route.length>direct.length);assert.ok(route.some(k=>isHighway(s.tiles[k])));
+ const penalties=new Map(route.filter(k=>isHighway(s.tiles[k])).map(k=>[k,2]));
+ const alternate=fastestRoadPath(fastestRoadTree(s,[start],null,penalties),[end]);assert.deepEqual(alternate,direct);
+ const c={id:1,home:start,job:end,route},initial=[{citizen:c,trips:dailyRoutine(c,s)}];
+ const forecast={load:new Map([...penalties.keys()].map(k=>[k+':30',100])),capacity:new Map([...penalties.keys()].map(k=>[k,10])),spillback:new Map()};
+ assert.ok(routingPenalties(forecast).size>0);
+ const adjusted=rerouteCitizens(s,initial,forecast);assert.deepEqual(adjusted[0].trips[0].path,direct);assert.deepEqual(c.route,route);
+}
+console.log('Time-weighted highway routes and congestion alternatives passed');
