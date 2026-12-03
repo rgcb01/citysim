@@ -1749,3 +1749,18 @@ console.log('Street-frontage zoning, density limits, cost and migration passed')
  s.money=0;const snapshot=JSON.stringify(s);assert.ok(e.buildArea(s,p,p,'flatten','grid',0,opt).error);assert.equal(JSON.stringify(s),snapshot);
 }
 console.log('Terrain brush radius, strength, deterministic smoothing, protected parcels and atomic costs passed');
+
+{
+ const e=createEngine(24),s=e.fresh('pedestrian-network');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ const root=e.id(12,12);s.tiles[root].kind='road';s.money=10000;
+ const p=e.buildArea(s,{x:12,y:12},{x:15,y:12},'footpath');assert.equal(p.error,null);assert.equal(p.cost,18);
+ const last=e.id(15,12),diagonal=e.id(16,13);
+ assert.equal(e.buildArea(s,{x:15,y:12},{x:16,y:13},'footpath','diagonal').error,null);
+ assert.deepEqual(e.walkingRoute(s,root,diagonal),[root,e.id(13,12),e.id(14,12),last,diagonal]);
+ assert.ok(!e.reachable(s).has(last));assert.equal(e.stats(s).buildings,0);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(e.walkingNeighbors(saved,last).includes(diagonal));
+ assert.equal(e.place(saved,15,12,'bulldoze'),null);assert.equal(e.walkingRoute(saved,root,diagonal),null);
+ assert.equal(e.buildArea(s,{x:12,y:11},{x:12,y:11},'highway').error,null);
+ assert.ok(!e.walkingNeighbors(s,root).includes(e.id(12,11)));
+}
+console.log('Independent pedestrian paths, diagonal links, walking routes, budget and demolition passed');
