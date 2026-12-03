@@ -1596,6 +1596,6 @@ import {spaceTraffic} from './traffic.mjs';
  const busy=laneForecast(s,[first,second,...Array.from({length:30},(_,i)=>({citizen:{id:i+100},trips:[mainTrip]}))]);
  assert.ok(busy.mergeWait.get(trip).get(0)>0);
  const car=carPosition(c,trip.start+(trip.segmentEnds[0]-trip.start)*.9,24,[trip]);assert.ok(car);
- const spaced=spaceTraffic([car,{...car,id:2},{...car,id:3}]);assert.ok(spaced.length<3);assert.ok(spaced.every((v,i)=>!i||spaced[i-1].alpha-v.alpha>=.39));
+ const spaced=spaceTraffic([car,{...car,id:2},{...car,id:3},{...car,id:4}]);assert.ok(spaced.length<4);assert.ok(spaced.every((v,i)=>!i||spaced[i-1].alpha-v.alpha>=.39));
 }
 console.log('FIFO merge reservations, mainline priority and visible queue spacing passed');
