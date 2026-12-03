@@ -54,7 +54,7 @@ export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length|
 }
 // Derive a shared access curve tangent to the adjacent highway segment.
 export function accessCurve(state,a,b,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
- if(!state||roadTransition(state.tiles[a],state.tiles[b])==="through")return null;
+ if(!state?.tiles||roadTransition(state.tiles[a],state.tiles[b])==="through")return null;
  const highway=isHighway(state.tiles[a])?a:b,street=highway===a?b:a;
  const h=roadPoint(state,highway,N),s=roadPoint(state,street,N),vx=s.x-h.x,vy=s.y-h.y,len=Math.hypot(vx,vy);
  const candidates=roadNeighbors(state,highway,N).filter(j=>isHighway(state.tiles[j])).map(j=>{
@@ -71,11 +71,34 @@ export function curvePoint(a,b,c,t){
  return {x:q*q*a.x+2*q*t*c.x+t*t*b.x,y:q*q*a.y+2*q*t*c.y+t*t*b.y,dx:2*(q*(c.x-a.x)+t*(b.x-c.x)),dy:2*(q*(c.y-a.y)+t*(b.y-c.y))};
 }
 const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k,i)=>n+roadEdgeMinutes(state,path[i],k),0)));
+// Two highway lanes per direction. Access uses the outer lane.
+export function highwaySegments(state,path,citizenId){
+ if(!state?.tiles||!path.some(k=>isHighway(state.tiles[k])))return null;
+ const edges=path.slice(1).map((k,i)=>{
+  const a=path[i],from=state.tiles[a],to=state.tiles[k],transition=roadTransition(from,to);
+  return {a,b:k,transition,highway:isHighway(from)&&isHighway(to),minutes:roadEdgeMinutes(state,a,k)};
+ });
+ for(const [i,e] of edges.entries()){
+  e.lane=e.highway&&edges[i-1]?.transition!=="entry"&&edges[i+1]?.transition!=="exit"&&citizenId%2===0?1:0;
+  e.offset=e.highway?(e.lane===1?.09:.25):.15;
+  if(e.transition!=="through")e.capacity=2;
+  else if(e.highway)e.capacity=5;
+ }
+ for(const [i,e] of edges.entries()){
+  e.startOffset=e.transition==="exit"?.25:e.transition==="entry"?.15:edges[i-1]?.transition==="entry"?.25:edges[i-1]?.highway&&e.highway?edges[i-1].offset:e.offset;
+  e.endOffset=e.transition==="entry"?.25:e.transition==="exit"?.15:e.offset;
+ }
+ return edges;
+}
 function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;}
 export function dailyRoutine(c,state=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
  const trips=[];
- const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state),curves=route.slice(1).map((k,i)=>accessCurve(state,route[i],k));trips.push({purpose,path:route,start:departure,end:departure+duration,...(curves.some(Boolean)?{curves}:{}),...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
+ const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state),curves=route.slice(1).map((k,i)=>accessCurve(state,route[i],k)),segments=highwaySegments(state,route,c.id);
+  const sum=segments?.reduce((n,e)=>n+e.minutes,0)||1;
+  let cursor=departure;
+  const segmentEnds=segments?segments.map(e=>{e.minutes=e.minutes/sum*duration;return cursor+=e.minutes;}):null;
+  trips.push({purpose,path:route,start:departure,end:departure+duration,...(segments?{segments,segmentEnds}:{}),...(curves.some(Boolean)?{curves}:{}),...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
  if(work){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true);}
  if(shop){const depart=work?1170+offset(c.id,7,35):600+offset(c.id,7,120);const arrive=add('shopping',c.shoppingRoute,depart);add('home',c.shoppingRoute,arrive+45,true);}
  return trips.sort((a,b)=>a.start-b.start);
@@ -98,30 +121,33 @@ export function roadCapacity(state,k,N=state.size||Math.sqrt(state.tiles?.length
  const type=roadTypes[roadClass(state.tiles[k])];return exits>=3?type.intersection:type.capacity;
 }
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
+const laneKey=(e,bin)=>e.a+">"+e.b+":"+e.lane+":"+bin;
 export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?.length||576)){
- const load=new Map(),capacity=new Map();
+ const load=new Map(),capacity=new Map(),laneLoad=new Map();
  for(let k=0;k<(state.tiles?.length||0);k++)if(state.tiles[k].kind==='road')capacity.set(k,roadCapacity(state,k,N));
  for(const r of routines)for(const trip of r.trips){
   const steps=trip.path.length-1;if(steps<1)continue;const dt=(trip.end-trip.start)/steps;
   for(let i=0;i<steps;i++){
-   const k=trip.path[i+1],begin=trip.start+i*dt,end=begin+dt;
+   const k=trip.path[i+1],begin=i===0?trip.start:trip.segmentEnds?.[i-1]??trip.start+i*dt,end=trip.segmentEnds?.[i]??begin+dt,e=trip.segments?.[i];
    if(!capacity.has(k))capacity.set(k,roadCapacity(state,k,N));
    for(let bin=Math.floor(begin/TRAFFIC_BUCKET);bin<Math.ceil(end/TRAFFIC_BUCKET);bin++){
     const overlap=Math.max(0,Math.min(end,(bin+1)*TRAFFIC_BUCKET)-Math.max(begin,bin*TRAFFIC_BUCKET));
     const key=k+":"+bin;load.set(key,(load.get(key)||0)+overlap/TRAFFIC_BUCKET);
+    if(e?.capacity){const lane=laneKey(e,bin);laneLoad.set(lane,(laneLoad.get(lane)||0)+overlap/TRAFFIC_BUCKET);}
    }
   }
  }
- return {load,capacity};
+ return {load,capacity,laneLoad};
 }
 function retimeTrip(trip,start,forecast){
  const steps=trip.path.length-1,free=trip.end-trip.start;
  if(steps<1)return {...trip,start,end:start+free,segmentEnds:[],delay:0};
  const dt=free/steps,segmentEnds=[];let minute=start;
  for(let i=0;i<steps;i++){
-  const k=trip.path[i+1],ratio=(forecast.load.get(bucketKey(k,minute))||0)/(forecast.capacity.get(k)||3);
-  const factor=1+Math.min(1.5,Math.max(0,ratio-1)*.65);
-  minute+=dt*factor;segmentEnds.push(minute);
+  const k=trip.path[i+1],e=trip.segments?.[i],ratio=(forecast.load.get(bucketKey(k,minute))||0)/(forecast.capacity.get(k)||3);
+  const laneRatio=e?.capacity?(forecast.laneLoad.get(laneKey(e,Math.floor(minute/TRAFFIC_BUCKET)))||0)/e.capacity:0;
+  const factor=1+Math.min(1.5,Math.max(0,Math.max(ratio,laneRatio)-1)*.65);
+  minute+=(e?.minutes??dt)*factor;segmentEnds.push(minute);
  }
  return {...trip,start,end:minute,segmentEnds,delay:Math.max(0,minute-start-free)};
 }
@@ -170,9 +196,13 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const a=path[i],b=path[i+1];
  const distance=Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)));if(distance!==1&&!(distance===2&&trip.points))return null;
  const ax=trip.points?.[i]?.x??a%N+.5,ay=trip.points?.[i]?.y??Math.floor(a/N)+.5,bx=trip.points?.[i+1]?.x??b%N+.5,by=trip.points?.[i+1]?.y??Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
+ const e=trip.segments?.[i];
+ if(e?.transition==="entry")alpha=.65*alpha+.35*alpha*alpha;
+ else if(e?.transition==="exit")alpha=1.35*alpha-.35*alpha*alpha;
  const p=curvePoint({x:ax,y:ay},{x:bx,y:by},trip.curves?.[i],alpha);
+ const laneOffset=e?e.startOffset+(e.endOffset-e.startOffset)*alpha:.15;
  const length=Math.hypot(p.dx,p.dy)||1,ux=p.dx/length,uy=p.dy/length;
- return {id:c.id,from:a,to:b,alpha,x:p.x-uy*.15,y:p.y+ux*.15,dx:ux,dy:uy,cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
+ return {id:c.id,from:a,to:b,alpha,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,transition:e?.transition??"through",cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }
 export function trafficFrame(pool,minute,N=pool.size||24){
  const cars=[];for(const r of pool.routines){const p=carPosition(r.citizen,minute,N,r.trips);if(p)cars.push(p);}

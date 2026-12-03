@@ -1558,3 +1558,24 @@ import {accessCurve,curvePoint} from './traffic.mjs';
  const car=carPosition(citizen,(trips[0].start+trips[0].end)/2,24,trips);assert.ok(car&&Number.isFinite(car.x)&&Number.isFinite(car.dx));
 }
 console.log('Automatic access curve symmetry, tangent and vehicle motion passed');
+
+import {highwaySegments,forecastLoad as laneForecast} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('directional-lanes');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:14,y:12},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:14,y:12},{x:20,y:12},'highway').error,null);
+ assert.equal(e.buildArea(s,{x:20,y:12},{x:22,y:12},'citystreet').error,null);
+ const path=Array.from({length:9},(_,i)=>e.id(i+14,12));
+ const segments=highwaySegments(s,path,2);
+ assert.equal(segments[0].transition,'entry');assert.equal(segments[0].capacity,2);
+ assert.equal(segments[1].lane,0);assert.equal(segments[2].lane,1);assert.equal(segments[5].lane,0);
+ assert.equal(segments[6].transition,'exit');assert.equal(segments[6].startOffset,.25);
+ const c={id:2,home:path[0],job:path.at(-1),route:path},trips=dailyRoutine(c,s),trip=trips[0];
+ assert.ok(trip.segments[0].minutes>trip.segments[1].minutes);
+ const entry=carPosition(c,(trip.start+trip.segmentEnds[0])/2,24,trips);
+ assert.equal(entry.transition,'entry');assert.ok(entry.alpha<.5);
+ const exit=carPosition(c,(trip.segmentEnds[5]+trip.segmentEnds[6])/2,24,trips);
+ assert.equal(exit.transition,'exit');assert.ok(exit.alpha>.5);
+ assert.ok(laneForecast(s,[{citizen:c,trips}]).laneLoad.size>0);
+}
+console.log('Directional highway lanes, access acceleration and lane capacity passed');

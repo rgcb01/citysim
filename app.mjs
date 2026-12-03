@@ -125,6 +125,16 @@ function drawRoad(x,y,k,road,overlayColor){
   path();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
   if(!overlayColor){path();ctx.strokeStyle=className==='street'?'#e9d9a4':'#dce0d4';ctx.lineWidth=Math.max(.7,zoom);ctx.setLineDash(className==='avenue'||className==='highway'?[]:[3*zoom,3*zoom]);ctx.stroke();ctx.setLineDash([]);}
  }
+ // Lane dividers on mainline edges, projected in world coordinates.
+ if(!overlayColor&&className==="highway")for(const j of neighbors){
+  if(roadClass(state.tiles[j])!=="highway")continue;
+  const b=roadPoint(state,j,N),dx=b.x-anchor.x,dy=b.y-anchor.y,d=Math.hypot(dx,dy)||1;
+  for(const offset of [-.17,.17]){
+   const px=-dy/d*offset,py=dx/d*offset;
+   const p=project(anchor.x+px,anchor.y+py,roadDeck(t)*9+1.1),q=project((anchor.x+b.x)/2+px,(anchor.y+b.y)/2+py,(roadDeck(t)+roadDeck(state.tiles[j]))*4.5+1.1);
+   ctx.setLineDash([3*zoom,3*zoom]);line(p,q,'#dce0d4',Math.max(.65,.75*zoom));ctx.setLineDash([]);
+  }
+ }
  if(!overlayColor)for(let i=0;i<neighbors.length;i++)if(roadTransition(t,state.tiles[neighbors[i]])!=="through"){
   const end=ends[i];ctx.beginPath();ctx.moveTo(center[0],center[1]);if(controls[i])ctx.quadraticCurveTo(...controls[i],...end);else ctx.lineTo(...end);ctx.strokeStyle='#ebc879';ctx.lineWidth=Math.max(1,1.6*zoom);ctx.setLineDash([3*zoom,2*zoom]);ctx.stroke();ctx.setLineDash([]);
  }
