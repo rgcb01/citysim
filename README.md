@@ -140,3 +140,6 @@ Residential, Commercial and Industrial remain the only uses. The contextual cont
 
 ### Terrain brushes (0.13.2)
 The Terrain tool retains reference-height leveling and adds Raise, Lower, and Smooth modes. Brush radius and strength are configurable, with continuous drag strokes rasterized to a unique set of parcels. Preview shows cut, fill, cost, protected parcels and proposed surface heights. Smoothing reads an unchanged neighborhood snapshot. Changed elevation steps cost $4 each; unaffordable operations commit nothing. Water, buildings, roads and crossing spans are protected. Raise/lower remain bounded by existing terrain elevation limits (0–12); no hydraulic simulation or arbitrary water creation.
+
+### Pedestrian paths (0.13.3)
+Footpath is a separate $6/parcel drag tool using existing grid, diagonal and curve layouts. Paths join adjacent surface streets, form a distinct walking graph, support reciprocal diagonal links, persist in saves and can be demolished. Highways, elevated and underground road decks do not provide pedestrian connectivity. Paths do not provide vehicle or utility access and do not count as operational buildings. Walking-route queries are available for future trip-mode selection; citizens do not yet choose walking or animate pedestrians. Paths are surface-only and reserve whole parcels.
