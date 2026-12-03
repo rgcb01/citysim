@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.10.4';
-import {generateTerrain} from './terrain.mjs?v=0.10.4';
+import {commuterPool,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.10.5';
+import {generateTerrain} from './terrain.mjs?v=0.10.5';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
 const resources={stone:{name:"Stone",minimum:25},coal:{name:"Coal",minimum:25},iron:{name:"Iron ore",minimum:25},oil:{name:"Crude oil",minimum:25},crops:{name:"Crops",minimum:25},timber:{name:"Timber",minimum:25}};
@@ -343,13 +343,70 @@ function buildArea(s,from,to,kind){
  for(const k of p.changes){const t=s.tiles[k];if(isRoadTool(kind)){t.kind="road";t.roadType=kind;t.zone=null;}else t.zone=kind;}
  s.money-=p.cost;if(isRoadTool(kind))syncCitizens(s);return p;
 }
-function demand(s,a=stats(s)){
- const clamp=n=>Math.max(0,Math.min(100,Math.round(n)));
- const workers=Math.floor(s.pop*.5);
- return {residential:clamp((a.jobs*2+12-a.homes)*5),commercial:clamp((Math.max(8,s.pop*.45)-(a.commerceJobs??a.shops*8))*5),industrial:clamp((Math.max(8,Math.max(0,workers-a.jobs)+a.shops*8+Math.min(12,s.stone/3))-(a.industrialJobs??a.factories*12)*2/3)*6)};
+// Separate market segments. Demand is a bounded pressure index, not a
+// percentage probability or a zoning restriction chosen by the player.
+function demandByTier(s,a=stats(s),roads=reachable(s)){
+ const segments={residential:[],commercial:[],industrial:[]};
+ for(const zone of Object.keys(segments))for(let i=0;i<3;i++)segments[zone].push({tier:i+1,wanted:0,supply:0,pressure:0});
+ const residents=s.citizens||[],groups=householdGroups(residents),labor=laborMarket(s,roads),q=labor.qualifications;
+ const qualTech=q.technical,qualPro=q.professional;
+ const householdCounts=[0,0,0],desiredBeds=[0,0,0];
+ for(const g of groups.values()){
+  const tier=householdAffordable(g,"mansion")&&householdClass(g)==="high"?3:householdAffordable(g,"townhouse")&&householdClass(g)!=="low"?2:1;
+  householdCounts[tier-1]++;desiredBeds[tier-1]+=g.length;
+ }
+ let basicJobs=0;
+ for(let k=0;k<s.tiles.length;k++){
+  const t=s.tiles[k],b=catalog[t.kind];if(!b?.urban||!active(s,k,roads))continue;
+  const row=segments[b.urban][b.quality-1];
+  if(b.people){
+   // A mansion has one household unit even if its nominal bed count is four.
+   row.supply+=Math.min(b.people,housingUnits(t.kind)*2);
+  }else if(b.urban==="commercial"){row.supply+=b.jobs||0;}
+  else{row.supply+=(b.jobs||0)*2/3;if(b.quality===1)basicJobs+=b.jobs||0;}
+ }
+ // New arrivals start in affordable housing. Better homes respond to local
+ // purchasing power rather than assuming that a park creates wealthy citizens.
+ const pop=Math.max(0,s.pop||0),starter=Math.max(0,a.jobs*2+12-pop);
+ segments.residential[0].wanted=Math.max(12,desiredBeds[0]+starter);
+ segments.residential[1].wanted=desiredBeds[1];
+ segments.residential[2].wanted=desiredBeds[2];
+ // Commercial capacity is measured in jobs; customer demand and office
+ // opportunities are planning proxies until businesses have their own accounts.
+ segments.commercial[0].wanted=Math.max(8,desiredBeds[0]*.45);
+ segments.commercial[1].wanted=desiredBeds[1]*.7+qualTech*1.25;
+ segments.commercial[2].wanted=desiredBeds[2]*.85+qualPro*1.5;
+ const workers=Math.floor(pop*.5),basicNeed=Math.max(8,Math.max(0,workers-a.jobs)+a.shops*8+Math.min(12,(s.stone||0)/3));
+ segments.industrial[0].wanted=basicNeed;
+ segments.industrial[1].wanted=qualTech*2+qualPro*.5;
+ segments.industrial[2].wanted=qualPro*2+Math.min(qualTech,qualPro*2);
+ // Do not promote factories merely because the land is expensive. Qualified
+ // workers are a prerequisite, and existing advanced capacity absorbs demand.
+ if(!qualTech&&!qualPro)segments.industrial[1].wanted=0;
+ if(!qualPro)segments.industrial[2].wanted=0;
+ const totals={};
+ for(const [zone,rows] of Object.entries(segments)){
+  for(const row of rows){
+   row.wanted=Math.round(row.wanted*10)/10;row.supply=Math.round(row.supply*10)/10;
+   row.pressure=Math.max(0,Math.min(100,Math.round((row.wanted-row.supply)*(zone==="industrial"?6:5))));
+  }
+  totals[zone]=Math.max(...rows.map(r=>r.pressure));
+ }
+ return {segments,totals,householdCounts};
 }
-function zoneStatus(s,k,a=stats(s),roads=reachable(s)){
- const root=urbanRoot(s,k);if(root!==null&&root!==k)return zoneStatus(s,root,a,roads);
+function demand(s,a=stats(s)){return demandByTier(s,a).totals;}
+function preferredUrbanKind(s,k,a,report=demandByTier(s,a)){
+ const zone=s.tiles[k]?.zone;if(!zones[zone])return null;
+ const ceiling=qualityTarget(a.neighborhood.cells.get(k),zone);
+ const rows=report.segments[zone].filter(r=>r.tier<=ceiling&&r.pressure>0).sort((a,b)=>b.pressure-a.pressure||a.tier-b.tier);
+ for(const row of rows){
+  const kind=urbanTier(zone,1,row.tier);
+  if(kind&&(row.tier===1||urbanUtilitiesFit(s,k,a,kind)))return kind;
+ }
+ return null;
+}
+function zoneStatus(s,k,a=stats(s),roads=reachable(s),report=null){
+ const root=urbanRoot(s,k);if(root!==null&&root!==k)return zoneStatus(s,root,a,roads,report);
  const t=s.tiles[k],def=zones[t?.zone];if(!def)return null;
  if(t.abandoned)return {code:"abandoned",label:"Abandoned · awaiting recovery"};
  const connected=accessRoads(s,k,roads).length>0;
@@ -360,15 +417,17 @@ function zoneStatus(s,k,a=stats(s),roads=reachable(s)){
  const serviceLabel=!hasPower&&!hasWater?"Needs power and water":!hasPower?"Needs power":"Needs water";
  if(t.kind)return hasPower&&hasWater?{code:"built",label:"Built · connected"}:{code:"services",label:"Built · "+serviceLabel};
  const existing=def.building==="home"?a.homes/12:def.building==="shop"?a.commercialBuildings:a.factories;
- if(demand(s,a)[t.zone]<=0)return {code:"demand",label:"Waiting for demand"};
+ const market=report||demandByTier(s,a,roads);
+ if(market.totals[t.zone]<=0)return {code:"demand",label:"Waiting for demand"};
  if(existing>0&&(!hasPower||!hasWater))return {code:"services",label:serviceLabel+" for more development"};
  if(existing>0&&t.zone!=="residential"&&s.pop<4)return {code:"population",label:"Waiting for residents"};
- return {code:"ready",label:hasPower&&hasWater?"Ready · develops next days":"Ready · starter building can develop without utilities"};
+ const kind=preferredUrbanKind(s,k,a,market);if(!kind)return {code:"demand",label:"No demand for locally supported quality"};
+ return {code:"ready",label:hasPower&&hasWater?"Ready · "+catalog[kind].name:"Ready · starter building can develop without utilities"};
 }
 function growthSummary(s,a=stats(s),roads=reachable(s)){
  const result={residential:{built:0,total:0},commercial:{built:0,total:0},industrial:{built:0,total:0}};
- const blocked={road:0,services:0,demand:0,population:0,ready:0};
- for(let k=0;k<s.tiles.length;k++){const t=s.tiles[k];if(!zones[t.zone])continue;const row=result[t.zone];row.total++;if(t.kind||urbanRoot(s,k)!==null){row.built++;continue;}const status=zoneStatus(s,k,a,roads);if(status&&status.code in blocked)blocked[status.code]++;}
+ const blocked={road:0,services:0,demand:0,population:0,ready:0},market=demandByTier(s,a,roads);
+ for(let k=0;k<s.tiles.length;k++){const t=s.tiles[k];if(!zones[t.zone])continue;const row=result[t.zone];row.total++;if(t.kind||urbanRoot(s,k)!==null){row.built++;continue;}const status=zoneStatus(s,k,a,roads,market);if(status&&status.code in blocked)blocked[status.code]++;}
  return {zones:result,blocked};
 }
 const urbanKinds=Object.entries(catalog).filter(([,b])=>b.urban);
@@ -399,22 +458,23 @@ function urbanUtilitiesFit(s,k,a,kind){
  }
  return true;
 }
-function urbanUpgrade(s,k,a=stats(s),roads=reachable(s)){
+function urbanUpgrade(s,k,a=stats(s),roads=reachable(s),report=null){
  const t=s.tiles[k],b=catalog[t.kind],n=a.neighborhood.cells.get(k);
  if(!b?.urban||t.zone!==b.urban||!n||!active(s,k,roads)||n.service<1||urbanCondition(t)<75)return null;
  const population=(s.citizens||[]).filter(c=>c.home===k).length;
  const employees=(s.citizens||[]).filter(c=>c.job===k&&c.route?.length).length;
  const used=b.people?population:employees,capacity=b.people||b.jobs;
- const quality=qualityTarget(n,b.urban),ceiling=densityCeiling(s,k,roads);
+ const quality=qualityTarget(n,b.urban),ceiling=densityCeiling(s,k,roads),market=(report||demandByTier(s,a,roads)).segments[b.urban];
  const choices=[];
  // A quality change never requires a density change or evicts occupants.
- if(quality>b.quality)choices.push(urbanTier(b.urban,b.density,b.quality+1));
+ if(quality>b.quality&&market[b.quality].pressure>0)choices.push(urbanTier(b.urban,b.density,b.quality+1));
  // A busy modest building can densify without improving its quality.
- if(b.density<ceiling&&used>=Math.ceil(capacity*.75)&&demand(s,a)[b.urban]>0&&n.landValue>=30+10*(b.density-1))
+ if(b.density<ceiling&&used>=Math.ceil(capacity*.75)&&market[b.quality-1].pressure>0&&n.landValue>=30+10*(b.density-1))
   choices.push(urbanTier(b.urban,b.density+1,b.quality));
  for(const next of choices){
   if(!next)continue;const target=catalog[next];
   if((target.people||target.jobs)<used||!urbanUtilitiesFit(s,k,a,next))continue;
+  if(b.people){const groups=[...householdGroups((s.citizens||[]).filter(c=>c.home===k)).values()];if(groups.length>housingUnits(next)||groups.some(g=>!householdAffordable(g,next)))continue;}
   return next;
  }
  return null;
@@ -436,26 +496,22 @@ function develop(s){
  for(const [zone,def] of Object.entries(zones)){
   for(let attempt=0;attempt<2;attempt++){
   if(attempt===1&&(s.inventoryVersion===1?inventoryReport(s,roads).available.components:(s.components||0))<2)break;
-  const a=stats(s);
-  const candidates=s.tiles.map((t,k)=>({t,k})).filter(({t,k})=>!t.kind&&urbanRoot(s,k)===null&&t.zone===zone&&zoneStatus(s,k,a,roads)?.code==="ready");
+  const a=stats(s),market=demandByTier(s,a,roads);
+  const candidates=s.tiles.map((t,k)=>({t,k})).filter(({t,k})=>!t.kind&&urbanRoot(s,k)===null&&t.zone===zone&&zoneStatus(s,k,a,roads,market)?.code==="ready");
   if(!candidates.length)break;
   candidates.sort((a1,b1)=>(a.neighborhood.cells.get(b1.k)?.[zone]||0)-(a.neighborhood.cells.get(a1.k)?.[zone]||0)||a1.k-b1.k);
   const {t,k}=candidates[0];
-  let kind=def.building;
-  {
-   const desired=urbanTier(zone,1,qualityTarget(a.neighborhood.cells.get(k),zone));
-   if(desired&&desired!==kind&&urbanUtilitiesFit(s,k,a,desired))kind=desired;
-  }
+  const kind=preferredUrbanKind(s,k,a,market);if(!kind)break;
   t.kind=kind;claimUrbanLots(s,k,kind);if(s.inventoryVersion===1&&Object.keys(inventoryCapacity(t)).length)t.inventory={};
   if(attempt===1){if(s.inventoryVersion===1){inventoryWithdraw(s,"components",2,roads);mirrorInventory(s);}else s.components-=2;s.constructionComponentsUsed=(s.constructionComponentsUsed||0)+2;}
   }
  }
  // Upgrade at most one occupied site of each urban use per growth cycle.
  for(const zone of ["residential","commercial","industrial"]){
-  const a=stats(s),candidates=[];
+  const a=stats(s),candidates=[],market=demandByTier(s,a,roads);
   for(let k=0;k<s.tiles.length;k++){
    const b=catalog[s.tiles[k].kind];if(b?.urban!==zone)continue;
-   const next=urbanUpgrade(s,k,a,roads);if(next)candidates.push({k,next,score:a.neighborhood.cells.get(k)?.[zone]||0});
+   const next=urbanUpgrade(s,k,a,roads,market);if(next)candidates.push({k,next,score:a.neighborhood.cells.get(k)?.[zone]||0});
   }
   candidates.sort((u,v)=>v.score-u.score||u.k-v.k);
   if(candidates.length)redevelopUrban(s,candidates[0].k,candidates[0].next);
@@ -1127,7 +1183,8 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
    if(b.urban==="industrial")rows.push(["Technology level",["","Basic","Modern","Advanced"][b.quality]],["Installed production / day",(b.processing*recipes.materials.outputs.materials)+" materials"]);
    if(b.urban==="commercial")rows.push(["Business type",b.retail?"Retail":"Office"],["Retail capacity / day",String(b.retail||0)]);
    if(b.urban==="residential")rows.push(["Residential type",b.density===1&&b.quality===3?"Single-family mansion":b.density===1?"Low-rise housing":b.density===2?"Apartments":"Residential tower"]);
-   const next=urbanUpgrade(s,k,a,roads);rows.push(["Redevelopment",next?catalog[next].name:"No eligible upgrade"]);
+   const market=demandByTier(s,a,roads);rows.push(["Market demand for this tier",market.segments[b.urban][b.quality-1].pressure+" / 100"]);
+   const next=urbanUpgrade(s,k,a,roads,market);rows.push(["Redevelopment",next?catalog[next].name:"No eligible upgrade"]);
   }
   const safety=a.emergency.cells.get(k);if(safety)for(const [key,label] of [["fire","Fire protection"],["health","Healthcare"],["security","Police coverage"]]){const row=safety[key];if(row.need)rows.push([label,row.covered+" / "+row.need+(row.distance===null?" (out of range)":"")]);}
   for(const [key,label] of [["fire","Fire service capacity"],["health","Health service capacity"],["security","Police service capacity"]])if(b[key]){const source=a.emergency[key].sources.get(k);rows.push([label,String(b[key])+(source?" · "+source.remaining+" spare":" (offline)")]);}
@@ -1506,6 +1563,6 @@ function advanceTime(s,minutes){
  }
  return {changed,days};
 }
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind}=engine();

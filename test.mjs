@@ -926,6 +926,8 @@ Object.assign(n,{landValue:90,wellbeing:90,green:.8,safety:1});
 assert.equal(urbanUpgrade(evo,id(12,13),evoStats),"budgetflats"); // quality upgrade would displace residents
 evo.pop=4;syncCitizens(evo);
 evoStats=stats(evo);Object.assign(evoStats.neighborhood.cells.get(id(12,13)),{landValue:90,wellbeing:90,green:.8,safety:1,service:1});
+assert.equal(urbanUpgrade(evo,id(12,13),evoStats),null); // no affluent demand yet
+for(const c of evo.citizens){c.averageIncome=12;c.savings=60;}
 assert.equal(urbanUpgrade(evo,id(12,13),evoStats),"townhouse");
 const restoredUrban=migrate(JSON.parse(JSON.stringify(urbanCity)));
 assert.equal(restoredUrban.tiles[id(14,13)].kind,"budgettower");assert.equal(stats(restoredUrban).homes,80);
@@ -956,7 +958,10 @@ assert.equal(place(industrialUrban,14,11,"bulldoze"),"Remove modules first");
 industrialUrban.tiles[iRoot].zone="industrial";
 let iStats=stats(industrialUrban);
 Object.assign(iStats.neighborhood.cells.get(iRoot),{service:1,traffic:0,accessScore:1,safety:1,landValue:75});
+assert.equal(urbanUpgrade(industrialUrban,iRoot,iStats),null); // no qualified workforce
+industrialUrban.citizens=Array.from({length:4},(_,i)=>({id:i+1,worker:true,qualification:1,home:null,job:null,route:null}));industrialUrban.pop=4;
 assert.equal(urbanUpgrade(industrialUrban,iRoot,iStats),"modernplant");
+industrialUrban.citizens=[];industrialUrban.pop=0;
 const restoredIndustrial=migrate(JSON.parse(JSON.stringify(industrialUrban)));
 assert.equal(moduleOwner(restoredIndustrial,iModule),iRoot);
 assert.equal(stats(restoredIndustrial).processing,16);
@@ -1265,3 +1270,33 @@ assert.equal(movedReload.pop,0);assert.equal(movedReload.migration.departures,2)
 assert.equal(movedReload.migration.reasons.Utilities,2);
 const noHomes=fresh("no-immigration");assert.equal(migrationReport(noHomes).arrivalCapacity,0);
 console.log("Migration opportunity, household mobility, persistent stress, whole-family departures and save compatibility passed");
+
+import {demandByTier,preferredUrbanKind} from './simulation.mjs';
+const segmentCity=fresh("tier-demand");for(const t of segmentCity.tiles){t.terrain="grass";t.elevation=0;}segmentCity.money=30000;
+assert.equal(buildArea(segmentCity,{x:12,y:12},{x:20,y:12},"avenue").error,null);
+for(const [x,y,kind] of [[12,11,"power"],[13,11,"water"],[12,13,"budgettower"]])assert.equal(place(segmentCity,x,y,kind),null);
+const segmentHome=id(12,13),segmentLot=id(13,13);
+assert.equal(buildArea(segmentCity,{x:13,y:13},{x:13,y:13},"residential").error,null);
+const initialSegments=demandByTier(segmentCity);
+assert.equal(initialSegments.segments.residential[2].pressure,0);
+assert.equal(initialSegments.segments.industrial[2].pressure,0);
+segmentCity.citizens=Array.from({length:8},(_,i)=>({id:i+1,householdId:Math.floor(i/2)+1,home:segmentHome,worker:i%2===0,qualification:2,savings:200,averageIncome:24}));
+segmentCity.pop=8;
+let segmentStats=stats(segmentCity);
+let segments=demandByTier(segmentCity,segmentStats);
+assert.equal(segments.segments.residential[2].wanted,8);
+assert.equal(segments.segments.residential[2].pressure,40);
+assert(segments.segments.industrial[2].pressure>0);
+assert(segments.segments.commercial[2].pressure>0);
+assert.equal(segments.totals.residential,Math.max(...segments.segments.residential.map(r=>r.pressure)));
+assert.equal(segments.segments.residential[0].supply,64);
+Object.assign(segmentStats.neighborhood.cells.get(segmentLot),{service:1,landValue:95,wellbeing:90,green:1,safety:1});
+assert.equal(preferredUrbanKind(segmentCity,segmentLot,segmentStats,segments),"mansion");
+Object.assign(segmentStats.neighborhood.cells.get(segmentLot),{green:0,safety:0});
+assert.equal(preferredUrbanKind(segmentCity,segmentLot,segmentStats,segments),null);
+assert.equal(place(segmentCity,14,13,"luxurytower"),null);
+segments=demandByTier(segmentCity);
+assert.equal(segments.segments.residential[2].pressure,0);
+assert.equal(segments.segments.residential[2].supply,32);
+const segmentSnapshot=JSON.stringify(segmentCity);demandByTier(segmentCity);assert.equal(JSON.stringify(segmentCity),segmentSnapshot);
+console.log("Independent RCI market segments, affordability, qualified labor, local quality limits and demand saturation passed");
