@@ -459,3 +459,32 @@ assert.equal(place(safetyCity,20,12,"bulldoze"),null);
 assert.equal(emergencyNetwork(safetyCity).cells.get(id(23,13)).fire.covered,0);
 for(const type of ["fire","health","security"]){const service=emergencyNetwork(safetyCity)[type];assert(service.covered<=service.capacity);}
 console.log("Emergency facilities, modular capacity, coverage, environmental demand, save and overlays passed");
+
+import {neighborhoodReport} from './simulation.mjs';
+import {neighborhoodOverlay} from './overlays.mjs';
+const neighborhoodCity=fresh("neighborhood");for(const t of neighborhoodCity.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(neighborhoodCity,{x:12,y:12},{x:20,y:12},"road").error,null);
+for(const [x,y,k] of [[12,11,"power"],[13,11,"water"],[14,11,"recycle"],[15,11,"park"],[16,11,"firestation"],[17,11,"clinic"],[18,11,"police"],[19,11,"factory"],[15,13,"home"],[20,13,"home"]])assert.equal(place(neighborhoodCity,x,y,k),null);
+const goodLot=id(15,13),badLot=id(20,13);
+let ns=stats(neighborhoodCity),nr=ns.neighborhood;
+assert(nr.cells.get(goodLot).green>nr.cells.get(badLot).green);
+assert(nr.cells.get(goodLot).landValue>nr.cells.get(badLot).landValue);
+assert(nr.cells.get(goodLot).residential>nr.cells.get(badLot).residential);
+neighborhoodCity.pop=6;syncCitizens(neighborhoodCity);
+assert(neighborhoodCity.citizens.every(c=>c.home===goodLot));
+const cleanValue=stats(neighborhoodCity).neighborhood.cells.get(goodLot).landValue;
+neighborhoodCity.tiles[goodLot].garbage=20;neighborhoodCity.tiles[goodLot].soilPollution=90;
+assert(stats(neighborhoodCity).neighborhood.cells.get(goodLot).landValue<cleanValue);
+nr=stats(neighborhoodCity).neighborhood;
+assert.equal(neighborhoodOverlay(nr,"landValue").size,nr.cells.size);
+assert(inspectTile(neighborhoodCity,15,13).rows.some(([k])=>k==="Local wellbeing"));
+const priorityCity=fresh("priority-zones");for(const t of priorityCity.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(priorityCity,{x:12,y:12},{x:16,y:12},"road").error,null);
+assert.equal(place(priorityCity,12,11,"power"),null);
+assert.equal(place(priorityCity,13,11,"water"),null);
+assert.equal(place(priorityCity,16,11,"park"),null);
+assert.equal(buildArea(priorityCity,{x:12,y:13},{x:12,y:13},"residential").error,null);
+assert.equal(buildArea(priorityCity,{x:16,y:13},{x:16,y:13},"residential").error,null);
+assert(stats(priorityCity).neighborhood.cells.get(id(16,13)).residential>stats(priorityCity).neighborhood.cells.get(id(12,13)).residential);
+tick(priorityCity);assert.equal(priorityCity.tiles[id(16,13)].kind,"home");assert.equal(priorityCity.tiles[id(12,13)].kind,null);
+console.log("Neighborhood wellbeing, land value, residential preference, development priority and overlay passed");

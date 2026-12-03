@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.6.4, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.6.5, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -39,3 +39,5 @@ M5.3: occupied homes produce ceil(residents × .3) garbage/day; connected commer
 M5.4: connected industrial, power and recycling buildings emit abstract air and soil pollution, with Manhattan distance falloff (4 and 2 tiles). Accumulated garbage also emits; parks mitigate local air pollution and accelerate soil recovery. Air is recomputed on city refresh; soil is saved per tile and settles daily, persists through demolition, and recovers gradually. Residential capacity and happiness decrease under elevated pollution. The Air pollution and Soil pollution layers and inspector expose indices from 0 to 100. Nominal connected-facility emissions, not a physical dispersion or wind model; no real-world concentration units. Run #22 validated and deployed M5.3.
 
 M5.5: fire stations, clinics and police stations support engine bays, treatment wards and patrol garages. Estimated service demand is allocated nearest-first within 9, 8 and 10 road edges respectively. Industry has higher fire risk, residential healthcare demand responds to population, pollution and garbage, and police demand reflects population/commercial activity. Unmet demand reduces wellbeing; the inspector and three new map layers show covered demand and available capacity. Response capacity is nominal and road-connected, not dispatched vehicles or simulated individual emergencies yet. Run #23 validated and deployed M5.4.
+
+M5.6: derived neighborhood indices (0–100) integrate local utilities, waste service/backlog, pollution, emergency coverage, park/shop proximity and route pressure estimated from assigned commute paths. City wellbeing is resident-weighted. Residential, commercial and industrial lots have different attractiveness scores; automatic development selects the highest-scoring eligible lot, and new households prefer serviced, attractive housing while existing households retain their assignment. Wellbeing and Land value layers show developed/zoned lots. Land value is relative desirability, not a purchase price or new tax; route pressure is a planning proxy, not live traffic. Run #24 validated and deployed M5.5. M5 is implemented pending validation of this release.

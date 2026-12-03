@@ -33,6 +33,8 @@ try{
   await toggle.selectOption('fire');assert.match(await legend.innerText(),/FIRE PROTECTION/);assert.match(await legend.innerText(),/demand covered/);
   await toggle.selectOption('health');assert.match(await legend.innerText(),/HEALTHCARE/);
   await toggle.selectOption('security');assert.match(await legend.innerText(),/POLICE/);
+  await toggle.selectOption('wellbeing');assert.match(await legend.innerText(),/WELLBEING/);
+  await toggle.selectOption('landValue');assert.match(await legend.innerText(),/LAND VALUE/);assert.match(await legend.innerText(),/Mean lot value/);
   await toggle.selectOption('none');assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
   await page.locator('#close-inspector').click();assert.equal(await panel.isVisible(),false);
   await page.locator('[data-tool=power]').click();
@@ -114,6 +116,8 @@ try{
  assert.match(await page.locator('#inspect-rows').innerText(),/Soil pollution/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Fire protection/);
  assert.match(await page.locator('#safety-summary').textContent(),/Fire/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Local wellbeing/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Land value/);
  await page.mouse.click(mx+48,my+42);
  assert.equal(await page.locator('#inspect-title').textContent(),'Processing line');
  assert.match(await page.locator('#inspect-rows').innerText(),/Operating efficiency/);
