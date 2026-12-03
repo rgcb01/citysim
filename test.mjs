@@ -1796,3 +1796,22 @@ console.log('Walking mode, traffic exclusion, pedestrian animation and return tr
  assert.equal(e.place(saved,13,12,'bulldoze'),null);assert.ok(!e.active(saved,k,e.reachable(saved)));
 }
 console.log('Modular parks, pedestrian access, ownership, costs and save checks passed');
+
+{
+ const e=createEngine(24),s=e.fresh('area-removal');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ const root=e.id(12,12);s.tiles[root].kind='road';s.money=10000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:15,y:12},'citystreet').error,null);
+ const empty=e.id(13,13),home=e.id(14,13);s.tiles[empty].zone='residential';s.tiles[home].kind='home';s.tiles[home].zone='residential';
+ const a={x:12,y:12},b={x:15,y:13},before=JSON.stringify(s),p=e.plan(s,a,b,'bulldoze','grid',0,{filter:'zones'});
+ assert.deepEqual(p.changes,[empty]);assert.equal(JSON.stringify(s),before);
+ assert.equal(e.buildArea(s,a,b,'bulldoze','grid',0,{filter:'zones'}).changes.length,1);
+ assert.equal(s.tiles[home].kind,'home');assert.equal(s.tiles[home].zone,'residential');
+ assert.equal(e.buildArea(s,a,b,'bulldoze','grid',0,{filter:'buildings'}).changes.length,1);
+ assert.equal(s.tiles[home].kind,null);assert.equal(s.tiles[e.id(15,12)].kind,'road');
+ const rem=e.buildArea(s,a,b,'bulldoze','grid',0,{filter:'roads'});
+ assert.equal(rem.changes.length,3);assert.equal(rem.blocked.length,1);assert.equal(s.tiles[root].kind,'road');
+ assert.equal(e.place(s,12,11,'park'),null);assert.equal(e.place(s,13,11,'parkgarden',e.id(12,11)),null);
+ const park=e.id(12,11);assert.equal(e.plan(s,{x:12,y:11},{x:12,y:11},'bulldoze','grid',0,{filter:'buildings'}).blocked.length,1);
+ assert.equal(e.buildArea(s,{x:12,y:11},{x:13,y:11},'bulldoze','grid',0,{filter:'buildings'}).changes.length,2);assert.equal(s.tiles[park].kind,null);
+}
+console.log('Filtered removal, zone clearing, protected entrance and module ordering passed');
