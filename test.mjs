@@ -1467,3 +1467,23 @@ assert(largeEngine.buildArea(conflictCity,{x:65,y:65},{x:65,y:65},"residential")
 assert.equal(largeEngine.place(conflictCity,65,66,"bulldoze"),null);
 assert.equal(ROAD_SUBDIVISIONS,4);assert.equal(validRoadAnchor([4,0]),false);
 console.log("4x4 subcell road anchors, real footprint masks, collision, traffic geometry and migration passed");
+
+import {roadNeighbors as gradeNeighbors,roadDeck as deckHeight} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('grade-crossing');
+ for(let y=5;y<=15;y++)for(let x=3;x<=19;x++){const t=s.tiles[e.id(x,y)];t.terrain='grass';t.elevation=0;t.kind=null;t.zone=null;delete t.roadAnchor;delete t.roadLinks;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ assert.equal(e.buildArea(s,{x:11,y:6},{x:11,y:14},'road').error,null);
+ const before=s.money;assert.ok(e.buildArea(s,{x:5,y:10},{x:6,y:10},'road','grid',1).error);assert.equal(s.money,before);
+ assert.equal(e.buildArea(s,{x:5,y:10},{x:14,y:10},'road','grid',1).error,null);
+ assert.equal(deckHeight(s.tiles[e.id(14,10)]),3);
+ assert.ok(gradeNeighbors(s,e.id(10,10),24).includes(e.id(12,10)));
+ assert.ok(!gradeNeighbors(s,e.id(11,10),24).includes(e.id(10,10)));
+ assert.ok(gradeNeighbors(s,e.id(11,10),24).includes(e.id(11,9)));
+ assert.equal(e.buildArea(s,{x:14,y:10},{x:18,y:10},'road','grid',0).error,null);
+ assert.equal(deckHeight(s.tiles[e.id(18,10)]),0);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(gradeNeighbors(saved,e.id(10,10),24).includes(e.id(12,10)));
+ assert.ok(e.place(s,11,10,'bulldoze'));assert.equal(e.place(s,10,10,'bulldoze'),null);
+ assert.ok(!gradeNeighbors(s,e.id(12,10),24).includes(e.id(10,10)));
+}
+console.log('Grade-separated road checks passed');

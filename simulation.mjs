@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor} from './traffic.mjs?v=0.12.3';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.3';
+import {commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad} from './traffic.mjs?v=0.12.4';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.12.4';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;
@@ -396,12 +396,13 @@ function closeBudgetDay(s,budget,operations){
  s.budgetHistory.push(record);if(s.budgetHistory.length>60)s.budgetHistory.shift();
  s.pendingCapital=normalizeCapital();return record;
 }
-function place(s,x,y,kind,owner=null){if(kind==='flatten')return buildArea(s,{x,y},{x,y},kind).error;if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=N||y>=N)return "Outside map";const k=id(x,y),t=s.tiles[k],near=neighbors(x,y);if(kind==="bulldoze"){const root=urbanRoot(s,k);if(root!==null&&root!==k)return place(s,root%N,Math.floor(root/N),kind);if(k===id(center,center))return "Entrance cannot be removed";if(!t.kind&&!t.zone)return "Nothing to remove";if(ownedModules(s,k).length)return "Remove modules first";for(const j of urbanLots(s,k)){if(j!==k){delete s.tiles[j].urbanOwner;s.tiles[j].zone=null;}}recoverInventory(s,t);if(t.kind==="road"){
+function place(s,x,y,kind,owner=null){if(kind==='flatten')return buildArea(s,{x,y},{x,y},kind).error;if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=N||y>=N)return "Outside map";const k=id(x,y),t=s.tiles[k],near=neighbors(x,y);if(kind==="bulldoze"){if(t.kind==="road"&&hasOverpass(s,k))return "Remove adjacent elevated span first";const root=urbanRoot(s,k);if(root!==null&&root!==k)return place(s,root%N,Math.floor(root/N),kind);if(k===id(center,center))return "Entrance cannot be removed";if(!t.kind&&!t.zone)return "Nothing to remove";if(ownedModules(s,k).length)return "Remove modules first";for(const j of urbanLots(s,k)){if(j!==k){delete s.tiles[j].urbanOwner;s.tiles[j].zone=null;}}recoverInventory(s,t);if(t.kind==="road"){
  for(const j of roadNeighbors(s,k,N)){
   const other=s.tiles[j],dx=x-j%N,dy=y-Math.floor(j/N);
+   if(other.gradeLinks)other.gradeLinks=other.gradeLinks.filter(p=>p[0]!==dx||p[1]!==dy);
   if(dx&&dy&&Array.isArray(other.roadLinks)){other.roadLinks=other.roadLinks.filter(key=>key!==dx+","+dy);if(!other.roadLinks.length)delete other.roadLinks;}
  }
- }t.kind=null;t.zone=null;delete t.roadType;delete t.roadLinks;delete t.roadAnchor;delete t.owner;delete t.garbage;delete t.condition;delete t.abandoned;delete t.badDays;delete t.recoveryDays;syncCitizens(s);return null;}if(isRoadTool(kind))return buildArea(s,{x,y},{x,y},kind).error;const b=catalog[kind];if(!b)return "Select a tool";if(t.kind||urbanRoot(s,k)!==null||t.terrain==="water"||roadMicroMask(s,k))return "Tile unavailable";if(b.resource&&!b.parent&&richness(t,b.resource)<resources[b.resource].minimum)return b.name+" needs "+resources[b.resource].name.toLowerCase()+" richness of at least "+resources[b.resource].minimum+"%";if(b.parent){if(owner===null)owner=near.filter(j=>compatibleParent(s.tiles[j].kind,b.parent)).sort((a,b)=>a-b)[0]??null;const error=modulePlan(s,owner,kind,k);if(error)return error;}if(s.money<b.cost)return "Not enough funds";s.money-=b.cost;capitalSpend(s,budgetCategory(kind),b.cost);t.kind=kind;t.zone=null;if(b.parent)t.owner=owner;if(s.inventoryVersion===1&&Object.keys(inventoryCapacity(t)).length)t.inventory={};syncCitizens(s);return null;}
+ }t.kind=null;t.zone=null;delete t.roadType;delete t.roadLinks;delete t.roadAnchor;delete t.roadDeck;delete t.gradeLinks;delete t.owner;delete t.garbage;delete t.condition;delete t.abandoned;delete t.badDays;delete t.recoveryDays;syncCitizens(s);return null;}if(isRoadTool(kind))return buildArea(s,{x,y},{x,y},kind).error;const b=catalog[kind];if(!b)return "Select a tool";if(t.kind||urbanRoot(s,k)!==null||t.terrain==="water"||roadMicroMask(s,k))return "Tile unavailable";if(b.resource&&!b.parent&&richness(t,b.resource)<resources[b.resource].minimum)return b.name+" needs "+resources[b.resource].name.toLowerCase()+" richness of at least "+resources[b.resource].minimum+"%";if(b.parent){if(owner===null)owner=near.filter(j=>compatibleParent(s.tiles[j].kind,b.parent)).sort((a,b)=>a-b)[0]??null;const error=modulePlan(s,owner,kind,k);if(error)return error;}if(s.money<b.cost)return "Not enough funds";s.money-=b.cost;capitalSpend(s,budgetCategory(kind),b.cost);t.kind=kind;t.zone=null;if(b.parent)t.owner=owner;if(s.inventoryVersion===1&&Object.keys(inventoryCapacity(t)).length)t.inventory={};syncCitizens(s);return null;}
 function stats(s){const roads=reachable(s),a={homes:0,jobs:0,power:0,water:0,waste:0,mines:0,factories:0,shops:0,commerceJobs:0,commercialBuildings:0,industrialJobs:0,abandoned:0,deteriorating:0,parks:0,buildings:0,offline:0,processing:0,stoneStorage:100,goodsStorage:100,rawStorage:{coal:100,iron:100,oil:100,crops:100,timber:100},productStorage:Object.fromEntries(productTypes.map(key=>[key,100])),recipeCapacity:{},dispatch:0,upkeep:0,powerUse:0,waterUse:0};s.tiles.forEach((t,k)=>{if(!t.kind||t.kind==="road")return;const profile=operatingProfile(t.kind);if(t.abandoned)a.abandoned++;else if(catalog[t.kind]?.urban&&urbanCondition(t)<100)a.deteriorating++;if(!active(s,k,roads)){a.offline++;a.upkeep+=Math.ceil(profile.upkeep/2);return;}a.upkeep+=profile.upkeep;a.powerUse+=profile.powerUse;a.waterUse+=profile.waterUse;const b=catalog[t.kind];a.buildings++;a.homes+=b.people||0;a.jobs+=b.jobs||0;a.power+=b.power||0;a.water+=b.water||0;a.waste+=b.waste||0;for(const key of ['stoneStorage','goodsStorage','dispatch'])a[key]+=b[key]||0;if(b.recipe){a.recipeCapacity[b.recipe]=(a.recipeCapacity[b.recipe]||0)+(b.processing||0);if(b.recipe==='materials')a.processing+=b.processing||0;}for(const key of productTypes)a.productStorage[key]+=b.productStorage?.[key]||0;for(const key of rawTypes)a.rawStorage[key]+=b.rawStorage?.[key]||0;if(b.urban==="commercial"){a.commerceJobs+=b.jobs||0;a.commercialBuildings++;if(b.retail)a.shops++;}if(b.urban==="industrial"){a.factories++;a.industrialJobs+=b.jobs||0;}const field={mine:"mines",park:"parks"}[t.kind];if(field)a[field]++;});a.utilities=utilityNetwork(s,roads);a.powerNeed=a.utilities.power.need;a.waterNeed=a.utilities.water.need;a.wasteReport=wasteNetwork(s,roads);a.wasteNeed=a.wasteReport.generated;a.service=Math.min(a.utilities.power.ratio,a.utilities.water.ratio);a.wasteRatio=a.wasteReport.need?a.wasteReport.collected/a.wasteReport.need:1;a.pollution=pollutionReport(s,roads);a.emergency=emergencyNetwork(s,a.pollution,roads);a.neighborhood=neighborhoodReport(s,a,roads);a.happiness=a.neighborhood.wellbeing;return a;}
 
 const zones={residential:{name:"Residential",cost:5,building:"home"},commercial:{name:"Commercial",cost:8,building:"shop"},industrial:{name:"Industrial",cost:10,building:"factory"}};
@@ -505,13 +506,67 @@ function flattenPlan(s,from,to){
  if(!error&&cost>s.money)error="Not enough funds for earthworks";
  return {cells,changes,cost,target,volume,cut,fill,error};
 }
-function plan(s,from,to,kind,mode="grid"){
+// A grade-separated span skips the lower road node. Links use offsets for save portability.
+function hasOverpass(s,k){
+ const x=k%N,y=Math.floor(k/N);
+ return [[1,0],[0,1]].some(([dx,dy])=>{
+  if(!validCell({x:x-dx,y:y-dy})||!validCell({x:x+dx,y:y+dy}))return false;
+  const a=s.tiles[id(x-dx,y-dy)],b=s.tiles[id(x+dx,y+dy)];
+  return a.kind==="road"&&b.kind==="road"&&a.gradeLinks?.some(p=>p[0]===2*dx&&p[1]===2*dy)&&b.gradeLinks?.some(p=>p[0]===-2*dx&&p[1]===-2*dy);
+ });
+}
+function elevatedPlan(s,from,to,kind,mode,level){
+ const fine=isFinePoint(from)&&isFinePoint(to),cells=fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);
+ const p={cells,cost:0,changes:[],links:[],anchors:[],micro:[],fine,elevated:true,profile:[],gradeEdges:[],error:null};
+ const fail=error=>({...p,error});
+ if(!Number.isInteger(level)||level<0||level>3||cells.length<2)return fail("Drag a longer road to change elevation");
+ const first=s.tiles[id(from.x,from.y)],last=s.tiles[id(to.x,to.y)],start=first.kind==="road"?roadDeck(first):terrainElevation(first),target=terrainElevation(last)+level*3,n=cells.length;
+ if(Math.abs(target-start)>n-1)return fail("Ramp too steep: extend the road");
+ if(last.kind==="road"&&roadDeck(last)!==target)return fail("Endpoint height does not match existing road");
+ if(first.terrain==="water"&&first.kind!=="road")return fail("Start the bridge on land");
+ const seen=new Set();
+ for(let i=0;i<n;i++){
+  const c=cells[i],k=id(c.x,c.y),v=s.tiles[k],ground=terrainElevation(v),deck=Math.min(start+i,Math.max(start,target),target+n-1-i);
+  if(seen.has(k))return fail("Road doubles back");seen.add(k);
+  if(deck<ground)return fail("Terrain blocks this road");
+  if(v.terrain==="water"&&deck-ground<2)return fail("Bridge needs clearance above water");
+  if(v.kind&&v.kind!=="road"||urbanRoot(s,k)!==null)return fail("Bridge cannot cross buildings yet");
+  if(hasOverpass(s,k))return fail("An elevated span already crosses here");
+  const skip=v.kind==="road"&&roadDeck(v)!==deck;
+  if(skip){
+   if(i===0||i===n-1||raisedRoad(v)||deck-ground<2)return fail("Road decks conflict");
+   const a=cells[i-1],b=cells[i+1],dx=c.x-a.x,dy=c.y-a.y,lower=roadNeighbors(s,k,N);
+   if(Math.abs(dx)+Math.abs(dy)!==1||b.x-c.x!==dx||b.y-c.y!==dy||!lower.length||lower.some(j=>(j%N-c.x)*dx+(Math.floor(j/N)-c.y)*dy!==0))return fail("Cross the lower road at a right angle");
+  }
+  const anchor=c.anchor??(validRoadAnchor(v.roadAnchor)?v.roadAnchor:null);
+  p.profile.push({k,x:c.x,y:c.y,deck,skip,anchor});
+  if(skip){p.cost+=roadTypes[kind].cost*2;continue;}
+  if(v.kind!=="road"){p.changes.push(k);p.cost+=roadTypes[kind].cost*(deck>ground?2:1);}
+  else{const diff=Math.max(0,roadTypes[kind].cost-roadTypes[roadClass(v)].cost);if(diff){p.changes.push(k);p.cost+=diff;}}
+ }
+ const nodes=p.profile.filter(v=>!v.skip);
+ for(let i=1;i<nodes.length;i++){
+  const a=nodes[i-1],b=nodes[i],dx=b.x-a.x,dy=b.y-a.y,d=Math.max(Math.abs(dx),Math.abs(dy));
+  if(!d||d>2||d===2&&Math.abs(dx)+Math.abs(dy)!==2)return fail("Only one straight crossing parcel per span is supported");
+  if(d===2){
+   const middle=id((a.x+b.x)/2,(a.y+b.y)/2);
+   if(!p.profile.some(v=>v.k===middle&&v.skip)||a.deck!==b.deck||a.deck-terrainElevation(s.tiles[middle])<2)return fail("Raise the bridge to a flat deck before crossing");
+  }else if(dx&&dy&&[s.tiles[id(a.x,b.y)],s.tiles[id(b.x,a.y)]].some(v=>v.kind&&v.kind!=="road"||v.urbanOwner!==undefined))return fail("Diagonal needs a clear corner");
+  if(Math.abs(a.deck-b.deck)>d)return fail("Ramp too steep");
+  p.gradeEdges.push({a:a.k,b:b.k,dx,dy});
+ }
+ if(p.cost>s.money)return fail("Not enough funds for elevated road");
+ return p;
+}
+function plan(s,from,to,kind,mode="grid",level=0){
+ if(isRoadTool(kind)&&validCell(from)&&validCell(to)&&(level!==0||raisedRoad(s.tiles[id(from.x,from.y)])))return elevatedPlan(s,from,to,kind,mode,level);
  if(kind==="flatten")return flattenPlan(s,from,to);
  const fine=isRoadTool(kind)&&validCell(from)&&validCell(to)&&isFinePoint(from)&&isFinePoint(to);
  const cells=fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);if(!cells.length||(!zones[kind]&&!isRoadTool(kind)))return {cells,cost:0,changes:[],error:"Invalid construction"};
  const changes=[];let cost=0,error=null;
  for(const p of cells){const k=id(p.x,p.y),t=s.tiles[k];
   if(isRoadTool(kind)&&t.kind==="road"){
+   if(raisedRoad(t)){error="Select the matching road elevation first";break;}
    const difference=roadTypes[kind].cost-roadTypes[roadClass(t)].cost;
    if(difference>0){changes.push(k);cost+=difference;}continue;
   }
@@ -554,8 +609,17 @@ function plan(s,from,to,kind,mode="grid"){
  if(!error&&cost>s.money)error="Not enough funds";
  return {cells,cost,changes,links,anchors,micro,fine,error};
 }
-function buildArea(s,from,to,kind,mode="grid"){
- const p=plan(s,from,to,kind,mode);if(p.error)return p;
+function buildArea(s,from,to,kind,mode="grid",level=0){
+ const p=plan(s,from,to,kind,mode,level);if(p.error)return p;
+ if(p.elevated){
+  for(const v of p.profile){if(v.skip)continue;const t=s.tiles[v.k];
+   if(t.kind!=="road"||roadTypes[kind].cost>roadTypes[roadClass(t)].cost)t.roadType=kind;
+   t.kind="road";t.zone=null;t.roadDeck=v.deck;if(v.anchor)t.roadAnchor=[...v.anchor];
+  }
+  function add(k,dx,dy){const t=s.tiles[k];if(!t.gradeLinks)t.gradeLinks=[];if(!t.gradeLinks.some(v=>v[0]===dx&&v[1]===dy))t.gradeLinks.push([dx,dy]);}
+  for(const {a,b,dx,dy} of p.gradeEdges){add(a,dx,dy);add(b,-dx,-dy);}
+  s.money-=p.cost;capitalSpend(s,"roads",p.cost);syncCitizens(s);return p;
+ }
  if(kind==="flatten"){
   for(const k of p.changes){const t=s.tiles[k];t.elevation=p.target;if(t.terrain==="forest")t.terrain="grass";}
   s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;
@@ -778,7 +842,7 @@ function accessRoads(s,k,roads=reachable(s)){
  if(parent){const owner=moduleOwner(s,k);return owner===null?[]:accessRoads(s,owner,roads);}
  const lots=root===k?urbanLots(s,k):[k];
  const adjacent=new Set(lots.flatMap(j=>neighbors(j%N,Math.floor(j/N))));
- return [...adjacent].filter(j=>roads.has(j)).sort((a,b)=>a-b);
+ return [...adjacent].filter(j=>roads.has(j)&&!raisedRoad(s.tiles[j])).sort((a,b)=>a-b);
 }
 function roadTree(s,starts,roads=reachable(s)){
  const prev=new Int32Array(N*N).fill(-1),distance=new Int32Array(N*N).fill(-1),queue=[];
@@ -1411,7 +1475,7 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
  const connected=t.kind==="road"?roads.has(k):t.kind?active(s,k,roads):near.some(j=>roads.has(j));
  const title=t.kind==="road"&&roadClass(t)!=="road"?roadTypes[roadClass(t)].name:b?.name||(z?z.name+" lot":({grass:"Grassland",sand:"Beach",forest:"Forest",water:"Water"}[t.terrain]||"Terrain"));
  const rows=[["Location",x+", "+y],["Terrain",t.terrain],["Elevation",String(t.elevation||0)]];
- if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road class",road.name],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / 4":"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["","Low","Medium","High"][road.density]]);}
+ if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road deck",String(roadDeck(t))],["Structure",raisedRoad(t)?"Elevated / ramp":"Ground"],["Road class",road.name],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / 4":"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["","Low","Medium","High"][road.density]]);}
  if(t.terrain!=="water")for(const [key,r] of Object.entries(resources))rows.push([r.name+" richness",richness(t,key)+"%"]);
  const neighborhood=a.neighborhood.cells.get(k);if(neighborhood){
   rows.push(["Land value",neighborhood.landValue+" / 100"],["Local wellbeing",neighborhood.wellbeing+" / 100"]);

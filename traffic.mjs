@@ -11,14 +11,24 @@ export function roadClass(tile){return Object.hasOwn(roadTypes,tile?.roadType)?t
 export function isRoadTool(kind){return Object.hasOwn(roadTypes,kind);}
 // Orthogonal road contacts remain automatic. Diagonal contacts must be
 // explicitly built in both directions; mere corner contact never connects.
+export const roadDeck=t=>Number.isInteger(t?.roadDeck)&&t.roadDeck>=0?t.roadDeck:(t?.elevation||0);
+export const raisedRoad=t=>t?.kind==="road"&&roadDeck(t)>(t.elevation||0);
 export function roadNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.length||576)){
  const t=state.tiles?.[k];if(t?.kind!=="road")return [];
  const x=k%N,y=Math.floor(k/N),out=[];
  for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]]){
   const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N)continue;
   const j=ny*N+nx,other=state.tiles[j];if(other?.kind!=="road")continue;
+  if(raisedRoad(t)||raisedRoad(other))continue;
   if(dx&&dy&&(!t.roadLinks?.includes(dx+","+dy)||!other.roadLinks?.includes(-dx+","+-dy)))continue;
   out.push(j);
+ }
+ for(const pair of t.gradeLinks||[]){
+  if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isInteger))continue;
+  const [dx,dy]=pair,nx=x+dx,ny=y+dy,d=Math.max(Math.abs(dx),Math.abs(dy));
+  if(!d||d>2||nx<0||ny<0||nx>=N||ny>=N)continue;
+  const j=ny*N+nx,other=state.tiles[j];
+  if(other?.kind==="road"&&other.gradeLinks?.some(p=>p[0]===-dx&&p[1]===-dy)&&!out.includes(j))out.push(j);
  }
  return out;
 }
@@ -33,7 +43,7 @@ function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;
 export function dailyRoutine(c,state=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
  const trips=[];
- const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state);trips.push({purpose,path:route,start:departure,end:departure+duration,...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor))?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
+ const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state);trips.push({purpose,path:route,start:departure,end:departure+duration,...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
  if(work){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true);}
  if(shop){const depart=work?1170+offset(c.id,7,35):600+offset(c.id,7,120);const arrive=add('shopping',c.shoppingRoute,depart);add('home',c.shoppingRoute,arrive+45,true);}
  return trips.sort((a,b)=>a.start-b.start);
@@ -126,7 +136,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  if(trip.segmentEnds?.length){i=trip.segmentEnds.findIndex(end=>minute<end);if(i<0)i=steps-1;const start=i?trip.segmentEnds[i-1]:trip.start;alpha=Math.max(0,Math.min(1,(minute-start)/(trip.segmentEnds[i]-start)));}
  else{const t=status.progress*steps;i=Math.min(steps-1,Math.floor(t));alpha=t-i;}
  const a=path[i],b=path[i+1];
- if(Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)))!==1)return null;
+ const distance=Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)));if(distance!==1&&!(distance===2&&trip.points))return null;
  const ax=trip.points?.[i]?.x??a%N+.5,ay=trip.points?.[i]?.y??Math.floor(a/N)+.5,bx=trip.points?.[i+1]?.x??b%N+.5,by=trip.points?.[i+1]?.y??Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
  const length=Math.hypot(dx,dy),ux=dx/length,uy=dy/length;
  return {id:c.id,from:a,to:b,alpha,x:ax+dx*alpha-uy*.15,y:ay+dy*alpha+ux*.15,dx:ux,dy:uy,cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
