@@ -517,3 +517,34 @@ assert(migratedGeology.tiles.every(t=>t.terrain!=="ore"));
 assert.equal(JSON.stringify(migrate(JSON.parse(JSON.stringify(geologyCity))).tiles.map(t=>t.geology)),JSON.stringify(geologyCity.tiles.map(t=>t.geology)));
 assert.notEqual(geologySnapshot,JSON.stringify(geologyCity.tiles.map(t=>t.geology)));
 console.log("Underground resource fields, independent surface, quarry richness and legacy migration passed");
+
+import {siteExtraction} from './simulation.mjs';
+const extractionCity=fresh("specialized-extraction");for(const t of extractionCity.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(extractionCity,{x:12,y:12},{x:16,y:12},"road").error,null);
+for(const [x,y,key,kind,module] of [[12,11,"coal","coalmine","coalshaft"],[13,11,"iron","ironmine","ironshaft"],[14,11,"oil","oilwell","oilpump"],[15,11,"stone","mine","crusher"]]){
+ const root=id(x,y);extractionCity.tiles[root].geology[key]=24;
+ assert.notEqual(place(extractionCity,x,y,kind),null);
+ extractionCity.tiles[root].geology[key]=50;
+ assert.equal(place(extractionCity,x,y,kind),null);
+ extractionCity.tiles[id(x,y-1)].geology[key]=0;
+ assert.equal(place(extractionCity,x,y-1,module,root),null);
+ assert(siteExtraction(extractionCity,id(x,y-1))>0);
+ assert.equal(moduleOwner(extractionCity,id(x,y-1)),root);
+ assert.equal(moduleOptions(extractionCity,root)[0].resource,key);
+}
+assert.equal(siteExtraction(extractionCity,id(12,11)),5);
+assert.equal(siteExtraction(extractionCity,id(13,11)),4);
+assert.equal(siteExtraction(extractionCity,id(14,11)),5);
+assert.equal(siteExtraction(extractionCity,id(15,11)),4);
+const rawBefore=JSON.stringify(extractionCity.tiles.map(t=>t.geology));
+extractionCity.coal=98;
+let extractedRaw=industrialFlow(extractionCity,stats(extractionCity),1,{extraction:4,processing:0,retail:0,dispatch:0,raw:{coal:5,iron:4,oil:5}});
+assert.equal(extractedRaw.raw.coal,2);assert.equal(extractionCity.coal,100);
+assert.equal(extractionCity.iron,4);assert.equal(extractionCity.oil,5);
+for(let i=0;i<25;i++)industrialFlow(extractionCity,stats(extractionCity),1,{extraction:4,processing:0,retail:0,dispatch:0,raw:{coal:5,iron:4,oil:5}});
+assert.equal(extractionCity.iron,100);assert.equal(extractionCity.oil,100);
+assert.equal(JSON.stringify(extractionCity.tiles.map(t=>t.geology)),rawBefore);
+assert.equal(migrate(JSON.parse(JSON.stringify(extractionCity))).oil,100);
+assert(inspectTile(extractionCity,12,11).rows.some(([k,v])=>k==="Complex extraction / day"&&v==="8"));
+assert.equal(place(extractionCity,12,11,"bulldoze"),"Remove modules first");
+console.log("Specialized extraction, modular ownership, resource stocks, nondepletion and storage limits passed");

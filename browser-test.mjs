@@ -83,6 +83,10 @@ try{
   const frozen=await page.locator('#city-clock').textContent();await page.waitForTimeout(350);assert.equal(await page.locator('#city-clock').textContent(),frozen);
   assert.deepEqual(errors,[]);
   await page.locator('[data-tool=mine]').click();assert.equal(await toggle.inputValue(),'resourceStone');assert.match(await legend.innerText(),/STONE RICHNESS/);
+  await page.locator('[data-tool=coalmine]').click();assert.equal(await toggle.inputValue(),'resourceCoal');
+  await page.locator('[data-tool=ironmine]').click();assert.equal(await toggle.inputValue(),'resourceIron');
+  await page.locator('[data-tool=oilwell]').click();assert.equal(await toggle.inputValue(),'resourceOil');
+  assert.match(await page.locator('#resource-summary').textContent(),/Coal/);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }
