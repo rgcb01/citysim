@@ -40,6 +40,9 @@ try{
   await toggle.selectOption('resourceOil');assert.match(await legend.innerText(),/OIL RICHNESS/);
   await toggle.selectOption('none');assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
   await page.locator('#close-inspector').click();assert.equal(await panel.isVisible(),false);
+  await page.locator('[data-tool=street]').click();await page.mouse.click(cx,cy+12);await inspect.click();await page.mouse.click(cx,cy+12);assert.equal(await title.textContent(),'Main street');assert.match(await page.locator('#inspect-rows').innerText(),/Medium/);
+  await page.locator('[data-tool=avenue]').click();await page.mouse.click(cx,cy+12);await inspect.click();await page.mouse.click(cx,cy+12);assert.equal(await title.textContent(),'Avenue');assert.match(await page.locator('#inspect-rows').innerText(),/High/);
+  await page.locator('#close-inspector').click();
   await page.locator('[data-tool=power]').click();
   await page.mouse.click(cx+24,cy);
   await inspect.click();

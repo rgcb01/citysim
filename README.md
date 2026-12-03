@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.9.0, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.9.1, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -63,3 +63,5 @@ M7.5: Economy opens a non-mutating forecast of the next daily settlement with al
 M7.6: Economy has a Production chains tab showing all 10 recipes, input and output quantities, installed/effective/forecast batches and bottleneck status. Industry status layer highlights disconnected, operationally constrained, input-limited, storage-limited and ready production sites. Site inspector reports a proportional estimate of the shared daily settlement and specific limiting factors; this is not physical delivery or per-site stock. Forecast caches refresh with city state, not per animation frame. M7 implemented pending CI; M8 will introduce freight logistics and facility inventories. Run #34 validated and deployed M7.5.
 
 M8.1: persistent per-tile stock ledgers and typed local buffer capacities for producers, processing modules, shops and storage sites. Existing saves allocate legacy stocks to compatible connected sites first and retain remaining units in a municipal reserve. Aggregate counters mirror ledger totals. Daily settlement and forecasts use connected stocks only; disconnected units are isolated, demolition recovers stock into reserve. Local deposits prioritize producers, then storage; withdrawals are deterministic. The existing citywide admission caps and pooled recipe settlement remain a transitional bridge (no transport orders, truck travel, or per-factory input allocation yet). Explicit connected-site transfer primitive enforces destination capacity. Run #35 validated and deployed M7.6.
+
+Urban-first roadmap: pause M8.2–M8.6, retain completed industries and inventory bridge. Prioritize M9 roads/density, M10 citizen wealth, M11 government/municipal finance, M12 education, M13 active public services, M14 transit, M15 UI. M9.1 adds local roads ($15, 3 vehicle units), main streets ($30, 6) and avenues ($55, 12), with intersection capacities 2/4/8. Drag over existing roads to upgrade atomically at the cost difference; lower-tier tools never downgrade. All road classes share the existing connected network and routing; travel times reflect road class. Future density ceilings 1/2/3 are displayed but buildings do not evolve yet. No widened multi-tile roads or weighted route selection yet. Run #36 validated M8.1.

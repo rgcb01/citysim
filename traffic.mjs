@@ -2,12 +2,19 @@
 export const MAX_VISIBLE_CARS=96;
 export const DAY_SECONDS=72;
 const palette=['#e8d6a7','#b8d5e1','#dc9f88','#e5e6db','#93a9b4','#c8b6d6'];
-const travelMinutes=path=>Math.min(90,Math.max(8,(path.length-1)*14));
+export const roadTypes={
+ road:{name:"Local road",cost:15,capacity:3,intersection:2,minutes:14,color:"#81897e",density:1},
+ street:{name:"Main street",cost:30,capacity:6,intersection:4,minutes:10,color:"#697a78",density:2},
+ avenue:{name:"Avenue",cost:55,capacity:12,intersection:8,minutes:7,color:"#53686e",density:3}
+};
+export function roadClass(tile){return Object.hasOwn(roadTypes,tile?.roadType)?tile.roadType:"road";}
+export function isRoadTool(kind){return Object.hasOwn(roadTypes,kind);}
+const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k)=>n+roadTypes[roadClass(state?.tiles?.[k])].minutes,0)));
 function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;}
-export function dailyRoutine(c){
+export function dailyRoutine(c,state=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
  const trips=[];
- const add=(purpose,path,departure,reverse=false)=>{const duration=travelMinutes(path);trips.push({purpose,path:reverse?[...path].reverse():path,start:departure,end:departure+duration});return departure+duration;};
+ const add=(purpose,path,departure,reverse=false)=>{const route=reverse?[...path].reverse():path,duration=travelMinutes(route,state);trips.push({purpose,path:route,start:departure,end:departure+duration});return departure+duration;};
  if(work){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true);}
  if(shop){const depart=work?1170+offset(c.id,7,35):600+offset(c.id,7,120);const arrive=add('shopping',c.shoppingRoute,depart);add('home',c.shoppingRoute,arrive+45,true);}
  return trips.sort((a,b)=>a.start-b.start);
@@ -28,7 +35,7 @@ export function roadCapacity(state,k,N=24){
  if(state.tiles?.[k]?.kind!=="road")return 3;
  const x=k%N,y=Math.floor(k/N);
  const exits=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N&&state.tiles[b*N+a]?.kind==="road").length;
- return exits>=3?2:3;
+ const type=roadTypes[roadClass(state.tiles[k])];return exits>=3?type.intersection:type.capacity;
 }
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
 export function forecastLoad(state,routines,N=24){
@@ -74,7 +81,7 @@ function congestedRoutine(trips,forecast){
  return result;
 }
 export function commuterPool(state,limit=MAX_VISIBLE_CARS){
- const baseline=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c)}));
+ const baseline=(state.citizens||[]).map(c=>({citizen:c,trips:dailyRoutine(c,state)}));
  const forecast=forecastLoad(state,baseline);
  const routines=baseline.map(r=>({citizen:r.citizen,trips:congestedRoutine(r.trips,forecast)}));
  let workDelay=0,workMinutes=0,plannedWorkMinutes=0,workers=0;
