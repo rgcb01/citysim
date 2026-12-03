@@ -1487,3 +1487,14 @@ import {roadNeighbors as gradeNeighbors,roadDeck as deckHeight} from './traffic.
  assert.ok(!gradeNeighbors(s,e.id(12,10),24).includes(e.id(10,10)));
 }
 console.log('Grade-separated road checks passed');
+
+{
+ const e=createEngine(24),s=e.fresh('water-bridge');
+ for(let x=4;x<=16;x++){const t=s.tiles[e.id(x,8)];t.kind=null;t.zone=null;t.elevation=0;t.terrain=x>=9&&x<=11?'water':'grass';}
+ s.money=10000;
+ const p=e.buildArea(s,{x:4,y:8,subX:1,subY:1},{x:13,y:8,subX:1,subY:1},'street','diagonal',1);
+ assert.equal(p.error,null);assert.equal(s.tiles[e.id(10,8)].terrain,'water');assert.equal(deckHeight(s.tiles[e.id(10,8)]),3);
+ assert.deepEqual(s.tiles[e.id(13,8)].roadAnchor,[1,1]);
+ const r=e.buildArea(s,{x:13,y:8},{x:16,y:8},'street','grid',0);assert.equal(r.error,null);assert.equal(deckHeight(s.tiles[e.id(16,8)]),0);
+}
+console.log('Fine bridge over water and descending ramp checks passed');

@@ -531,7 +531,7 @@ function elevatedPlan(s,from,to,kind,mode,level){
   if(deck<ground)return fail("Terrain blocks this road");
   if(v.terrain==="water"&&deck-ground<2)return fail("Bridge needs clearance above water");
   if(v.kind&&v.kind!=="road"||urbanRoot(s,k)!==null)return fail("Bridge cannot cross buildings yet");
-  if(hasOverpass(s,k))return fail("An elevated span already crosses here");
+  if(hasOverpass(s,k)&&deck!==roadDeck(v))return fail("An elevated span already crosses here");
   const skip=v.kind==="road"&&roadDeck(v)!==deck;
   if(skip){
    if(i===0||i===n-1||raisedRoad(v)||deck-ground<2)return fail("Road decks conflict");
