@@ -95,6 +95,9 @@ try{
  assert.match(await page.locator('#inspect-rows').innerText(),/2 tiles/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Complex upkeep \/ day/);
  assert.match(await page.locator('#budget-summary').textContent(),/Upkeep/);
+ assert.match(await page.locator('#utility-summary').textContent(),/Power delivered/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Power supply/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Water supply/);
  await page.mouse.click(mx+48,my+42);
  assert.equal(await page.locator('#inspect-title').textContent(),'Processing line');
  assert.match(await page.locator('#inspect-rows').innerText(),/Operating efficiency/);

@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.5.6, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.6.0, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -29,3 +29,5 @@ M4.4: factory modules provide raw material yards (+60 stone storage), processing
 M4.5: shared facility footprints are derived from explicit ownership and cached on city refresh. Each facility type has a matching paved base, perimeter, internal connectors and road entrance. Elevation differences receive connecting risers. Inspect highlights the full complex; individual modules remain selectable and link back to their main facility. These are visual connections, not physical logistics or service pipes. Run #17 validated and deployed M4.4.
 
 M4.6: each building has explicit daily upkeep and utility demand; disconnected assets pay half upkeep (rounded up) and consume no utilities. Industrial extraction, processing, dispatch and sales use their own assigned workers, commute efficiency and city utility availability, rather than the citywide employment ratio. Inspect shows staffing, efficiency, diagnostics and total complex upkeep/consumption. HUD shows current upkeep and last settled budget. Utility generation remains nominal to avoid circular startup dependency; storage stays pooled and physical deliveries are future milestones. Costs are provisional balance values. Run #18 validated and deployed M4.5.
+
+M5.1: electricity and water follow connected roads, with provisional maximum distances of 10 and 8 road edges respectively. Capacity is assigned nearest-first with deterministic ties and can combine multiple sources; residential demand reserves full housing occupancy. Building growth and industrial efficiency respond to local supply, while inspector reports delivered/required units. This is a road-corridor model, not physical electrical wiring or pipes. Generation is nominal and does not depend on other utilities yet. Run #19 validated and deployed M4.6.

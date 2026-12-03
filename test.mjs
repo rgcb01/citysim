@@ -314,3 +314,41 @@ assert.equal(operatingCity.money,balance+operatingCity.lastBudget.net);
 assert.equal(operatingCity.lastBudget.upkeep,16);
 assert.equal(operatingCity.lastBudget.net,operatingCity.lastBudget.taxes+operatingCity.lastBudget.sales-16);
 console.log("Operating profiles, local staffing, actual production, utility demand and budget accounting passed");
+
+import {utilityNetwork,utilityRanges} from './simulation.mjs';
+const networkCity=fresh("utility-range");
+for(const t of networkCity.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(networkCity,{x:12,y:12},{x:23,y:12},"road").error,null);
+for(const [x,y,k] of [[12,11,"power"],[13,11,"water"],[12,13,"home"],[23,13,"home"],[22,13,"factory"]])assert.equal(place(networkCity,x,y,k),null);
+let network=utilityNetwork(networkCity);
+assert.equal(network.cells.get(id(12,13)).service,1);
+assert.equal(network.cells.get(id(23,13)).service,0);
+assert.equal(network.cells.get(id(23,13)).power.distance,null);
+assert.equal(network.cells.get(id(23,13)).water.distance,null);
+assert.equal(stats(networkCity).power,100);
+assert.equal(network.power.supplied<=network.power.capacity,true);
+assert.equal(network.water.supplied<=network.water.capacity,true);
+for(let i=0;i<10;i++)tick(networkCity);
+assert(networkCity.citizens.length>0);
+assert(networkCity.citizens.every(c=>c.home===id(12,13)));
+assert.equal(place(networkCity,23,11,"power"),null);
+assert.equal(place(networkCity,22,11,"water"),null);
+network=utilityNetwork(networkCity);
+assert.equal(network.cells.get(id(23,13)).service,1);
+assert.equal(network.cells.get(id(22,13)).service,1);
+assert.equal(place(networkCity,20,12,"bulldoze"),null);
+assert.equal(utilityNetwork(networkCity).cells.get(id(23,13)).service,0);
+assert.equal(utilityRanges.power,10);
+const limited=fresh("utility-capacity");for(const t of limited.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(limited,{x:12,y:12},{x:4,y:12},"road").error,null);
+assert.equal(buildArea(limited,{x:12,y:12},{x:20,y:12},"road").error,null);
+limited.money=20000;
+assert.equal(place(limited,12,11,"power"),null);assert.equal(place(limited,13,11,"water"),null);
+for(let x=4;x<=20;x++){assert.equal(place(limited,x,13,"home"),null);if(x!==12&&x!==13)assert.equal(place(limited,x,11,"home"),null);}
+const supply=utilityNetwork(limited);
+assert(supply.water.supplied<=100);assert(supply.power.supplied<=100);
+assert(supply.water.need>supply.water.supplied);
+assert.equal(supply.water.supplied,100);
+assert.deepEqual([...utilityNetwork(limited).cells],[...supply.cells]);
+assert(inspectTile(limited,12,13).rows.some(([k])=>k==="Power supply"));
+console.log("Utility road distance, capacity allocation, local housing and disconnection passed");
