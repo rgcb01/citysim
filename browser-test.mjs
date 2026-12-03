@@ -22,6 +22,10 @@ try{
   const cx=canvas.x+canvas.width/2,cy=canvas.y+canvas.height*.45;
   await page.mouse.click(cx,cy+12);
   assert.equal(await title.textContent(),'Road');
+  const toggle=page.locator('#overlay-toggle'),legend=page.locator('#overlay-legend'),mode=page.locator('#overlay-mode');
+  await toggle.click();assert.equal(await legend.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');assert.match(await legend.innerText(),/Free flow/);assert.match(await page.locator('#inspect-rows').innerText(),/Current load/);
+  await mode.selectOption('forecast');assert.match(await legend.innerText(),/Expected vehicles/);assert.equal(await title.textContent(),'Road');
+  await toggle.click();assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
   await page.locator('#close-inspector').click();assert.equal(await panel.isVisible(),false);
   await page.locator('[data-tool=power]').click();
   await page.mouse.click(cx+24,cy);

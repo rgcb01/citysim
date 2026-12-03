@@ -13,3 +13,6 @@
 .employment{margin-top:10px}.employment p{margin:4px 0;font-size:12px}
 
 #traffic-summary{font-size:11px;color:#667b69}
+
+#overlay-toggle[aria-pressed=true]{background:#315b46;color:#fff}#overlay-mode{font:inherit;color:#315b46;border:1px solid #b6c6b6;background:#f8faf3;border-radius:5px;padding:4px}#overlay-mode[hidden],#overlay-legend[hidden]{display:none}
+#overlay-legend{background:#f8faf3ed;border:1px solid #b6c6b6;border-radius:9px;padding:8px 12px;font-size:11px;display:grid;gap:5px;max-width:100%;color:#526657;text-align:center}#overlay-legend small{font-size:10px;letter-spacing:1px;font-weight:600}#overlay-swatches{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}#overlay-swatches span{display:flex;align-items:center;gap:4px}#overlay-swatches i{display:inline-block;width:11px;height:11px;border-radius:2px}#overlay-count{font-weight:600}

@@ -146,3 +146,18 @@ console.log("Congestion forecast, segment delays, road capacity and work efficie
 assert.deepEqual(carPosition(travelCitizen,trips[0].start+5+1440,24,busy.routines[0].trips),carPosition(travelCitizen,trips[0].start+5,24,busy.routines[0].trips));
 assert.equal(commuterPool(intersection).forecast.capacity.get(id(12,12)),2);
 console.log("Traffic day normalization and idle intersection capacity passed");
+
+import {trafficLevel,trafficCell,sampleOverlay,overlayRegistry} from './overlays.mjs';
+assert.equal(trafficLevel(0).key,'free');assert.equal(trafficLevel(.5).key,'free');
+assert.equal(trafficLevel(.75).key,'moderate');assert.equal(trafficLevel(1).key,'moderate');
+assert.equal(trafficLevel(1.2).key,'congested');assert.equal(trafficLevel(2).key,'saturated');
+const layerPool=commuterPool(intersection),root=id(12,12);
+const liveStatus={cells:new Map([[root,4]])};
+const context={state:intersection,traffic:liveStatus,pool:layerPool,minute:420,mode:'live'};
+const overlayMap=sampleOverlay('traffic',context);
+assert.equal(overlayMap.size,4);assert.equal(overlayMap.get(root).ratio,2);assert.equal(overlayMap.get(root).level.key,'saturated');
+assert.equal(overlayMap.get(id(11,12)).level.key,'free');assert.equal(sampleOverlay('none',context).size,0);
+layerPool.forecast.load.set(root+':28',1.5);
+assert.equal(trafficCell(intersection,root,liveStatus,layerPool,420,'forecast').level.key,'moderate');
+assert.equal(overlayRegistry.traffic.legend.length,4);
+console.log("Overlay thresholds, live counts, forecast and road-only sampling passed");
