@@ -27,8 +27,13 @@ function pointerCell(e,startRoad=false){
   if(hit.x>=0)return hit;
   return unproject(px,py,groundFaces);
  }
- const deckHit=isRoadTool(tool)&&startRoad?unproject(px,py,deckFaces):null;
- if(deckHit&&deckHit.x>=0){const t=state.tiles[id(deckHit.x,deckHit.y)];return roadSnap==='fine'?{...deckHit,subX:t.roadAnchor?.[0]??2,subY:t.roadAnchor?.[1]??2}:deckHit;}
+ // Starting a ramp snaps to any visible deck; finishing it only snaps to a
+ // compatible height so a ground road can still pass beneath the elevated one.
+ const deckHit=isRoadTool(tool)&&(startRoad||brush)?unproject(px,py,deckFaces):null;
+ if(deckHit&&deckHit.x>=0){
+  const t=state.tiles[id(deckHit.x,deckHit.y)],level=brush?.level??roadLevel;
+  if(startRoad||roadDeck(t)===(t.elevation||0)+level*3)return roadSnap==='fine'?{...deckHit,subX:t.roadAnchor?.[0]??2,subY:t.roadAnchor?.[1]??2}:deckHit;
+ }
  const p=unproject(px,py,tool==='inspect'||tool==='bulldoze'?pickFaces:groundFaces);
  if(isRoadTool(tool)&&roadSnap==='fine'&&inside(p)){
   const o=origin(),z=heightAt(p.x,p.y),diff=(px-o.x)/(24*zoom),sum=((py-o.y)/zoom+z)/12;

@@ -1482,6 +1482,14 @@ import {roadNeighbors as gradeNeighbors,roadDeck as deckHeight} from './traffic.
  assert.ok(gradeNeighbors(s,e.id(11,10),24).includes(e.id(11,9)));
  assert.equal(e.buildArea(s,{x:14,y:10},{x:18,y:10},'road','grid',0).error,null);
  assert.equal(deckHeight(s.tiles[e.id(18,10)]),0);
+ // A second approach can join the same elevated endpoint without joining the lower road.
+ const beforeJoin=s.money;
+ const wrong=e.buildArea(s,{x:14,y:5},{x:14,y:10},'road','grid',2);
+ assert.ok(wrong.error);assert.equal(s.money,beforeJoin);
+ const join=e.buildArea(s,{x:14,y:5},{x:14,y:10},'road','grid',1);
+ assert.equal(join.error,null);
+ assert.ok(gradeNeighbors(s,e.id(14,10),24).includes(e.id(14,9)));
+ assert.ok(gradeNeighbors(s,e.id(14,9),24).includes(e.id(14,10)));
  const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(gradeNeighbors(saved,e.id(10,10),24).includes(e.id(12,10)));
  assert.ok(e.place(s,11,10,'bulldoze'));assert.equal(e.place(s,10,10,'bulldoze'),null);
  assert.ok(!gradeNeighbors(s,e.id(12,10),24).includes(e.id(10,10)));

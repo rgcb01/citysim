@@ -102,3 +102,5 @@ UX.1c: optional Fine (4 × 4) road precision. The 128×128 parcel grid now has 5
 
 ### Elevated roads (0.12.4)
 Choose a road, then Page Up / Page Down or Road height to choose ground or levels +1 through +3. Drag from land or an existing deck to the target height. Ramps require distance. Cross water with clearance or cross a single perpendicular ground-road parcel on a flat elevated span. Drag from an elevated endpoint with Ground selected to return to ground. The lower road remains independent. Fine 4 × 4 anchors remain available. No tunnels, stacked multi-parcel crossings or building overpasses yet. Remove an adjacent elevated segment before demolishing the lower road.
+
+Raised-road junctions: start by clicking the visible deck, and finish a ramp by targeting a visible deck at the selected elevation. Select Ground to descend instead. Junctions connect only through matching deck heights or a deliberately constructed ramp.
