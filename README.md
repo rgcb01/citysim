@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.5.5, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.5.6, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -27,3 +27,5 @@ Stability fix v0.5.3: construction and zoning use projected ground tiles, not ov
 M4.4: factory modules provide raw material yards (+60 stone storage), processing lines (+4 stone/day), manufacturing halls (+6 stone/day), warehouses (+100 goods storage) and loading docks (+4 sales/day, limited by connected shops). Starting shared storage is 100 stone and 100 goods. Production preserves the 1 stone → 2 goods recipe, respects labor, utilities and stock capacity, and does not discard existing overflow when storage is removed. These are shared city inventories, not per-building warehouses; physical delivery and distinct recipes remain future work. Loading docks increase the aggregate sales limit, not physical truck throughput yet.
 
 M4.5: shared facility footprints are derived from explicit ownership and cached on city refresh. Each facility type has a matching paved base, perimeter, internal connectors and road entrance. Elevation differences receive connecting risers. Inspect highlights the full complex; individual modules remain selectable and link back to their main facility. These are visual connections, not physical logistics or service pipes. Run #17 validated and deployed M4.4.
+
+M4.6: each building has explicit daily upkeep and utility demand; disconnected assets pay half upkeep (rounded up) and consume no utilities. Industrial extraction, processing, dispatch and sales use their own assigned workers, commute efficiency and city utility availability, rather than the citywide employment ratio. Inspect shows staffing, efficiency, diagnostics and total complex upkeep/consumption. HUD shows current upkeep and last settled budget. Utility generation remains nominal to avoid circular startup dependency; storage stays pooled and physical deliveries are future milestones. Costs are provisional balance values. Run #18 validated and deployed M4.5.
