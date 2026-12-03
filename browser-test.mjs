@@ -92,6 +92,13 @@ try{
  assert.equal(await page.locator('#inspect-title').textContent(),'Factory');
  assert.match(await page.locator('#inspect-rows').innerText(),/Processing line/);
  assert.match(await page.locator('#notice').textContent(),/Processing line added/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/2 tiles/);
+ await page.mouse.click(mx+48,my+42);
+ assert.equal(await page.locator('#inspect-title').textContent(),'Processing line');
+ assert.equal(await page.locator('#facility-parent').isVisible(),true);
+ await page.locator('#facility-parent').click();
+ assert.equal(await page.locator('#inspect-title').textContent(),'Factory');
+ assert.equal(await page.locator('#facility-parent').isVisible(),false);
  await page.locator('#close-inspector').click();
  const clock=await page.locator('#city-clock').textContent();
  assert.match(await page.locator('#employment-summary').textContent(),/workers employed/);

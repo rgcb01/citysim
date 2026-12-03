@@ -1,4 +1,4 @@
-import {commuterPool} from './traffic.mjs?v=0.5.4';
+import {commuterPool} from './traffic.mjs?v=0.5.5';
 import {generateTerrain} from './terrain.mjs';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
@@ -21,6 +21,25 @@ function normalizeModules(s){
  }
 }
 function ownedModules(s,parent){return s.tiles.map((t,k)=>k).filter(k=>moduleOwner(s,k)===parent);}
+// Build a reusable footprint from explicit ownership, never from visual proximity.
+function facilityLayout(s){
+ const types=new Set(Object.values(catalog).filter(b=>b.parent).map(b=>b.parent));
+ const groups=new Map(),cells=new Map();
+ for(let k=0;k<s.tiles.length;k++)if(types.has(s.tiles[k].kind))groups.set(k,{root:k,kind:s.tiles[k].kind,members:[k]});
+ for(let k=0;k<s.tiles.length;k++){const root=moduleOwner(s,k);if(root!==null&&groups.has(root))groups.get(root).members.push(k);}
+ for(const group of groups.values()){
+  const members=new Set(group.members);
+  for(const k of group.members){
+   const x=k%N,y=Math.floor(k/N),sides=[];
+   for(const [dx,dy] of [[-1,0],[0,-1],[1,0],[0,1]]){
+    const nx=x+dx,ny=y+dy,adjacent=nx>=0&&ny>=0&&nx<N&&ny<N?id(nx,ny):null;
+    sides.push({dx,dy,neighbor:members.has(adjacent)?adjacent:null,entrance:k===group.root&&adjacent!==null&&s.tiles[adjacent].kind==="road"});
+   }
+   cells.set(k,{root:group.root,kind:group.kind,sides});
+  }
+ }
+ return {groups,cells};
+}
 function modulePlan(s,parent,kind,k){
  const b=catalog[kind],t=s.tiles[k];
  if(!b?.parent||s.tiles[parent]?.kind!==b.parent)return "Select a compatible facility";
@@ -234,6 +253,6 @@ function advanceTime(s,minutes){
  }
  return {changed,days};
 }
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout}=engine();
