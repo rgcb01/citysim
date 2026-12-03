@@ -1,8 +1,8 @@
-import {commuterPool} from './traffic.mjs?v=0.5.1';
+import {commuterPool} from './traffic.mjs?v=0.5.2';
 import {generateTerrain} from './terrain.mjs';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
-const catalog={road:{name:"Road",cost:15},home:{name:"Housing",cost:100,people:12},shop:{name:"Commerce",cost:180,jobs:8},mine:{name:"Quarry",cost:250,jobs:8},factory:{name:"Factory",cost:400,jobs:12},power:{name:"Power station",cost:350,jobs:4,power:100},turbine:{name:"Turbine hall",cost:260,jobs:3,power:60,parent:"power"},solar:{name:"Solar array",cost:160,jobs:1,power:25,parent:"power"},water:{name:"Water tower",cost:220,jobs:2,water:100},recycle:{name:"Recycling center",cost:300,jobs:4,waste:25},sorter:{name:"Sorting module",cost:150,jobs:2,waste:15,parent:"recycle"},incinerator:{name:"Incinerator",cost:240,jobs:3,waste:35,parent:"recycle"},generator:{name:"Recovery generator",cost:180,jobs:2,power:25,parent:"recycle"},park:{name:"Park",cost:70}};
+const catalog={road:{name:"Road",cost:15},home:{name:"Housing",cost:100,people:12},shop:{name:"Commerce",cost:180,jobs:8},mine:{name:"Quarry",cost:250,jobs:8},factory:{name:"Factory",cost:400,jobs:12},power:{name:"Power station",cost:350,jobs:4,power:100},turbine:{name:"Turbine hall",cost:260,jobs:3,power:60,parent:"power"},solar:{name:"Solar array",cost:160,jobs:1,power:25,parent:"power"},water:{name:"Water tower",cost:220,jobs:2,water:100},pump:{name:"Pumping station",cost:180,jobs:2,water:45,parent:"water"},reservoir:{name:"Storage reservoir",cost:140,jobs:1,water:25,parent:"water"},treatment:{name:"Treatment unit",cost:290,jobs:3,water:70,parent:"water"},recycle:{name:"Recycling center",cost:300,jobs:4,waste:25},sorter:{name:"Sorting module",cost:150,jobs:2,waste:15,parent:"recycle"},incinerator:{name:"Incinerator",cost:240,jobs:3,waste:35,parent:"recycle"},generator:{name:"Recovery generator",cost:180,jobs:2,power:25,parent:"recycle"},park:{name:"Park",cost:70}};
 const neighbors=(x,y)=>[[x+1,y],[x-1,y],[x,y+1],[x,y-1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N).map(([a,b])=>id(a,b));
 function fresh(seed="citysim"){seed=String(seed);const tiles=generateTerrain(seed,N);tiles[id(12,12)].kind="road";return {version:4,seed,day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:tiles.map(t=>({...t,zone:null}))};}
 function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles)||s.tiles.length!==N*N)return null;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeModules(s);syncCitizens(s);return s;}const next={...s,version:4,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeModules(next);syncCitizens(next);return next;}
@@ -31,7 +31,7 @@ function modulePlan(s,parent,kind,k){
 }
 function moduleOptions(s,parent){
  const t=s.tiles[parent];if(!t)return [];
- return Object.entries(catalog).filter(([,b])=>b.parent===t.kind).map(([kind,b])=>({kind,name:b.name,cost:b.cost,jobs:b.jobs||0,power:b.power||0,waste:b.waste||0,cells:neighbors(parent%N,Math.floor(parent/N)).filter(k=>!modulePlan(s,parent,kind,k))}));
+ return Object.entries(catalog).filter(([,b])=>b.parent===t.kind).map(([kind,b])=>({kind,name:b.name,cost:b.cost,jobs:b.jobs||0,power:b.power||0,water:b.water||0,waste:b.waste||0,cells:neighbors(parent%N,Math.floor(parent/N)).filter(k=>!modulePlan(s,parent,kind,k))}));
 }
 function active(s,k,roads){const b=catalog[s.tiles[k].kind];if(!b||s.tiles[k].kind==="road")return false;
  if(b.parent){const parent=moduleOwner(s,k);return parent!==null&&active(s,parent,roads);}

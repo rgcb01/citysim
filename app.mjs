@@ -1,13 +1,13 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan} from './simulation.mjs?v=0.5.1';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.5.1';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.5.1';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan} from './simulation.mjs?v=0.5.2';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.5.2';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.5.2';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
 let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 let overlay='none',overlayMode='live',overlayCells=new Map(),trafficCache=null;
 let lastClockPaint=0,trafficPool=commuterPool(state),lastFrame=null,lastPaint=0,cityStatsCache=stats(state),roadCache=reachable(state),frameCars=[];
-const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',factory:'#b6a2a0',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79'};
+const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',factory:'#b6a2a0',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79'};
 const labels={road:'Road',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',power:'Power',water:'Water',recycle:'Recycle',park:'Park',bulldoze:'Remove',inspect:'Inspect'};
 const zoneColors={residential:'#86bb82',commercial:'#83a9d4',industrial:'#d9b66f'};
 function origin(){return {x:w/2+pan.x,y:h*.45-N*12*zoom+pan.y};}
@@ -64,6 +64,22 @@ function render(){
      polygon([a,b,c,d],colors[v],'#c4d3d9');
      line(localProject(x+dx,y+.48,6.5),localProject(x+dx+.30,y+.48,6.5),'#9fb8c6',.8*zoom);
      line(localProject(x+dx+.15,y+.18,9),localProject(x+dx+.15,y+.78,4),'#9fb8c6',.8*zoom);
+    }
+   }else if(v==='pump'){
+    block(x+.09,y+.12,.82,.76,4,'#b4c4bb');
+    block(x+.17,y+.23,.39,.52,15,colors[v]);
+    block(x+.63,y+.25,.16,.48,9,'#6c99ac');
+    line(localProject(x+.48,y+.38,13),localProject(x+.72,y+.38,13),'#6c99ac',3*zoom);
+   }else if(v==='reservoir'){
+    block(x+.07,y+.09,.86,.82,6,'#c1c9b7');
+    block(x+.15,y+.17,.70,.66,9,colors[v]);
+    polygon([localProject(x+.21,y+.23,9.5),localProject(x+.79,y+.23,9.5),localProject(x+.79,y+.77,9.5),localProject(x+.21,y+.77,9.5)],'#72aabb','#bfd7da');
+    for(const dy of [.38,.59])line(localProject(x+.28,y+dy,10),localProject(x+.72,y+dy,10),'#a5ced4',.8*zoom);
+   }else if(v==='treatment'){
+    block(x+.08,y+.1,.84,.80,4,'#a9bdb3');
+    for(const dx of [.17,.55]){
+     block(x+dx,y+.18,.27,.54,10,colors[v]);
+     polygon([localProject(x+dx+.04,y+.23,10.5),localProject(x+dx+.23,y+.23,10.5),localProject(x+dx+.23,y+.67,10.5),localProject(x+dx+.04,y+.67,10.5)],'#709ba6','#e0e4da');
     }
    }else if(v==='turbine'){
     block(x+.10,y+.13,.8,.74,16,colors[v]);
@@ -134,7 +150,7 @@ function updateModulePanel(parent){
   b.type='button';b.dataset.module=o.kind;b.disabled=!o.cells.length;
   b.setAttribute('aria-pressed',String(moduleBuild?.kind===o.kind&&moduleBuild?.parent===parent));
   name.textContent=o.name+' · $'+o.cost;
-  details.textContent=[o.waste?'+'+o.waste+' waste capacity':'',o.power?'+'+o.power+' power capacity':'','+'+o.jobs+' jobs',o.cells.length+' available tiles'].filter(Boolean).join(' · ');
+  details.textContent=[o.waste?'+'+o.waste+' waste capacity':'',o.power?'+'+o.power+' power capacity':'',o.water?'+'+o.water+' water capacity':'','+'+o.jobs+' jobs',o.cells.length+' available tiles'].filter(Boolean).join(' · ');
   b.append(name,details);b.onclick=()=>{moduleBuild={parent,kind:o.kind};say('Choose a highlighted expansion tile · Esc to cancel');updateModulePanel(parent);render();};return b;
  }));
  $('module-cancel').hidden=!moduleBuild;
