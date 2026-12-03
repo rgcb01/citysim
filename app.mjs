@@ -1,6 +1,6 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells} from './simulation.mjs?v=0.12.9';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase} from './traffic.mjs?v=0.12.9';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.12.9';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells} from './simulation.mjs?v=0.13.0';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase} from './traffic.mjs?v=0.13.0';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.0';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -239,6 +239,58 @@ function agedColor(hex,condition){
  const rgb=[(value>>16)&255,(value>>8)&255,value&255];
  return '#'+rgb.map((v,i)=>Math.round(v*(1-f*.72)+[124,121,105][i]*f*.72).toString(16).padStart(2,'0')).join('');
 }
+// Stable cosmetic variation: no additional simulation or save fields.
+function sceneryRandom(k,salt){let v=Math.imul(k+1,374761393)^Math.imul(salt+1,668265263);v=Math.imul(v^(v>>>13),1274126177);return ((v^(v>>>16))>>>0)/4294967296;}
+function tintTerrain(hex,amount){
+ const n=parseInt(hex.slice(1),16),channel=s=>Math.max(0,Math.min(255,((n>>s)&255)+amount)).toString(16).padStart(2,'0');return '#'+channel(16)+channel(8)+channel(0);
+}
+const terrainColors=['#a8bf91','#a6bc8d','#a2b789','#9eb285','#98ad80','#92a67c','#8c9e76','#899673','#878f70','#898d76','#92937e','#9b9a88','#aaa99a'];
+function landscapeTile(x,y,k,t,z,land,heat){
+ const editing=!!brush||isRoadTool(tool)||!!zones[tool]||tool==='flatten'||tool==='bulldoze';
+ tile(x,y,heat||land,editing?'#85977d66':undefined);groundFaces.push(pickFaces[pickFaces.length-1]);
+ if(heat||t.kind||t.zone)return;
+ const old=pickCell;pickCell=null;
+ if(t.terrain==='water'){
+  if(sceneryRandom(k,8)>.63&&zoom>.65){const u=.17+sceneryRandom(k,9)*.45,v=.2+sceneryRandom(k,10)*.55;line(project(x+u,y+v,z+.1),project(x+u+.22,y+v,z+.1),'#cee1df70',Math.max(.55,.65*zoom));}
+  for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N||state.tiles[id(nx,ny)].terrain==='water')continue;
+   const u=dx===1?1:0,v=dy===1?1:0;
+   line(project(x+u,y+v,z+.2),project(x+(dx?u:1),y+(dy?v:1),z+.2),'#dce4d0a0',1.8*zoom);
+  }
+ }else if(t.terrain!=='forest'&&zoom>.8&&sceneryRandom(k,3)>.67){
+  const u=.15+sceneryRandom(k,4)*.6,v=.15+sceneryRandom(k,5)*.6;
+  line(project(x+u,y+v,z+.2),project(x+u+.09,y+v-.04,z+.2),t.terrain==='sand'?'#c0b28e70':'#788f6260',.9*zoom);
+ }
+ pickCell=old;
+}
+function scenicTree(x,y,k,salt,height=19,conifer=false){
+ const old=pickCell;pickCell=null;
+ const z=old?heightAt(old.x,old.y):0,at=(u,v,h)=>project(x+u,y+v,z+h);
+ const radius=conifer?.17:.19,variation=Math.floor(sceneryRandom(k,salt)*12)-6;
+ polygon([at(-.13,.03,.2),at(.21,.03,.2),at(.29,.18,.2),at(-.03,.18,.2)],'#425b3930');
+ line(at(0,0,0),at(0,0,height*.55),'#82755b',Math.max(1,2.1*zoom));
+ if(conifer){
+  for(const [h,r] of [[height*.62,radius],[height*.82,radius*.75],[height,radius*.52]]){
+   const apex=at(0,0,h),left=at(-r,r,h-height*.40),right=at(r,r,h-height*.40),back=at(r,-r,h-height*.40);
+   polygon([apex,left,right],tintTerrain('#587b50',variation));polygon([apex,right,back],tintTerrain('#3e6544',variation));
+  }
+ }else{
+  const top=at(0,0,height),left=at(-radius,0,height*.64),front=at(0,radius,height*.55),right=at(radius,0,height*.65),back=at(0,-radius,height*.72);
+  polygon([top,left,front],tintTerrain('#80a065',variation));polygon([top,front,right],tintTerrain('#648b54',variation));polygon([top,right,back],tintTerrain('#51764b',variation));
+ }
+ pickCell=old;
+}
+function drawPark(x,y,k){
+ tile(x,y,'#91ad79');
+ urbanGroundRect(x+.06,y+.06,.88,.88,'#a9bf8e');
+ urbanGroundRect(x+.44,y+.06,.12,.88,'#d9c9a7');
+ urbanGroundRect(x+.06,y+.44,.88,.12,'#d9c9a7');
+ for(const [i,u,v] of [[0,.22,.22],[1,.78,.22],[2,.22,.78],[3,.78,.78]])scenicTree(x+u,y+v,k,i,14+sceneryRandom(k,i)*5,i===2);
+ const old=pickCell;pickCell=null;const z=heightAt(x,y);
+ line(project(x+.34,y+.36,z+2),project(x+.60,y+.36,z+2),'#806b50',2*zoom);
+ line(project(x+.64,y+.66,z+2),project(x+.64,y+.85,z+2),'#806b50',2*zoom);
+ pickCell=old;
+}
 function urbanGroundRect(x,y,w,h,color){
  polygon([localProject(x,y,.5),localProject(x+w,y,.5),localProject(x+w,y+h,.5),localProject(x,y+h,.5)],color);
 }
@@ -253,7 +305,7 @@ function drawUrbanFootprint(bounds,b,root){
  if(garden){
   urbanGroundRect(x+.04,y+.04,w-.08,h-.08,c('#9ab58b'));
   urbanGroundRect(x+w*.46,y+h-.22,w*.08,.20,c('#d7c9b4'));
-  for(const dx of [.10,w-.16])block(x+dx,y+h-.15,.06,.06,5,c('#6f8b69'));
+  for(const [i,dx] of [.15,w-.15].entries())scenicTree(x+dx,y+h-.15,root,40+i,9+i*2,false);
  }else if(parking){
   urbanGroundRect(x+.05,y+h-.20,w-.10,.16,c('#858e88'));
   for(let p=.16;p<w-.1;p+=.24)line(localProject(x+p,y+h-.19,1),localProject(x+p,y+h-.05,1),c('#d6d9c9'),1.2*zoom);
@@ -334,12 +386,12 @@ function render(){
  for(let sum=minSum;sum<=maxSum;sum++)for(let x=Math.max(0,sum-N+1,Math.floor((sum+minDiff)/2));x<=Math.min(N-1,sum,Math.ceil((sum+maxDiff)/2));x++){
   const y=sum-x;const k=id(x,y),t=state.tiles[k],z=heightAt(x,y);pickCell={x,y};
   const east=heightAt(x+1,y),south=heightAt(x,y+1);
-  if(z>east)polygon([project(x+1,y,z),project(x+1,y+1,z),project(x+1,y+1,east),project(x+1,y,east)],'#889980');
-  if(z>south)polygon([project(x,y+1,z),project(x+1,y+1,z),project(x+1,y+1,south),project(x,y+1,south)],'#9dad91');
-  const level=t.elevation||0;
-  const greens=['#b8cda4','#b5c99e','#b0c59a','#a9bf93','#a3b98d','#9eb38a','#97ab85','#91a47f','#8c9d79','#8b9774','#919877','#9ca083','#a9ab8e'];
-  const land=t.terrain==='water'?'#9bbdc3':t.terrain==='sand'?'#d5cba9':t.terrain==='forest'?(level>=8?'#8b9e7c':'#9fb990'):greens[Math.min(12,level)];
-  tile(x,y,(overlay==='air'||overlay==='soil'||overlay.startsWith('resource'))?overlayCells.get(k)?.level.color||land:land,'#aabd9e');groundFaces.push(pickFaces[pickFaces.length-1]);
+  const level=t.elevation||0,variation=Math.floor(sceneryRandom(k,1)*9)-4;
+  if(z>east){polygon([project(x+1,y,z),project(x+1,y+1,z),project(x+1,y+1,east),project(x+1,y,east)],tintTerrain('#798773',variation));if(z-east>=18)line(project(x+1,y,z-8),project(x+1,y+1,z-8),'#a6a28c80',1.2*zoom);}
+  if(z>south){polygon([project(x,y+1,z),project(x+1,y+1,z),project(x+1,y+1,south),project(x,y+1,south)],tintTerrain('#919c80',variation));if(z-south>=18)line(project(x,y+1,z-8),project(x+1,y+1,z-8),'#b2ac9280',1.2*zoom);}
+  const base=t.terrain==='water'?'#84acb5':t.terrain==='sand'?'#d6c6a0':t.terrain==='forest'?(level>=8?'#899a75':'#98b182'):terrainColors[Math.min(12,level)];
+  const land=tintTerrain(base,variation),heat=(overlay==='air'||overlay==='soil'||overlay.startsWith('resource'))?overlayCells.get(k)?.level.color:null;
+  landscapeTile(x,y,k,t,z,land,heat);
   const root=urbanRoot(state,k),bounds=root!==null?urbanBounds(state,root):null;
   if(bounds&&bounds.lots.length>1){
    const b=catalog[state.tiles[root].kind];tile(x,y,b.density===1&&b.quality===3&&b.urban==='residential'?'#9db78d':zoneColors[b.urban]||'#a6b59e');
@@ -356,7 +408,7 @@ function render(){
    for(const car of (carsByCell.get(k)||[]).sort((a,b)=>(a.x+a.y)-(b.x+b.y)))if(!raisedRoad(state.tiles[car.from])&&!raisedRoad(state.tiles[car.to]))drawCar(car);
   }else if(t.kind){
    const v=t.kind;if(facilityView.cells.has(k))drawFacilityPad(x,y,k);else tile(x,y,t.zone?zoneColors[t.zone]:'#a6b59e');
-   if(v==='park'){block(x+.34,y+.34,.32,.32,10,colors[v]);}
+   if(v==='park'){drawPark(x,y,k);}
    else if(catalog[v]?.urban){
     drawUrbanFootprint(bounds,catalog[v],k);
    }else if(['firestation','firebay','clinic','ward','police','patrol'].includes(v)){
@@ -476,7 +528,11 @@ function render(){
    tile(x,y,overlayCells.get(k)?.level.color||zoneColors[t.zone]||land,'#f4f5df');
    if(zoneStatus(state,k,cityStats,roads)?.code==='road'){const [px,py]=localProject(x+.5,y+.5,1);ctx.fillStyle='#a25739';ctx.fillRect(px-2*zoom,py-2*zoom,4*zoom,4*zoom);}
   }else if(t.terrain==='forest'){
-   for(const [dx,dy,h] of [[.26,.30,13],[.66,.62,19]]){block(x+dx-.035,y+dy-.035,.07,.07,6,'#897e65');const a=localProject(x+dx,y+dy,h),b=localProject(x+dx+.19,y+dy+.16,4),c=localProject(x+dx-.18,y+dy+.16,4),d=localProject(x+dx-.18,y+dy-.15,4);polygon([a,b,c],'#577e5f');polygon([a,c,d],'#75966d');}
+   const count=zoom<.7?1:2+(sceneryRandom(k,11)>.78?1:0);
+   for(let i=0;i<count;i++){
+    const u=[.25,.70,.43][i]+(sceneryRandom(k,12+i)-.5)*.13,v=[.22,.65,.44][i]+(sceneryRandom(k,16+i)-.5)*.13;
+    scenicTree(x+u,y+v,k,20+i,14+sceneryRandom(k,24+i)*12,level>=5||sceneryRandom(k,28+i)>.52);
+   }
   }
  }
  pickCell=null;
