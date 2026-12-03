@@ -29,6 +29,7 @@ export const roadDeck=t=>Number.isInteger(t?.roadDeck)?t.roadDeck:(t?.elevation|
 export const raisedRoad=t=>t?.kind==="road"&&roadDeck(t)>(t.elevation||0);
 export const buriedRoad=t=>t?.kind==="road"&&roadDeck(t)<(t.elevation||0);
 export const separatedRoad=t=>raisedRoad(t)||buriedRoad(t);
+export const MAX_GRADE_SPAN=8;
 export function roadNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.length||576)){
  const t=state.tiles?.[k];if(t?.kind!=="road")return [];
  const x=k%N,y=Math.floor(k/N),out=[];
@@ -42,7 +43,7 @@ export function roadNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.lengt
  for(const pair of t.gradeLinks||[]){
   if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isInteger))continue;
   const [dx,dy]=pair,nx=x+dx,ny=y+dy,d=Math.max(Math.abs(dx),Math.abs(dy));
-  if(!d||d>2||nx<0||ny<0||nx>=N||ny>=N)continue;
+  if(!d||d>MAX_GRADE_SPAN||d>1&&dx&&dy||nx<0||ny<0||nx>=N||ny>=N)continue;
   const j=ny*N+nx,other=state.tiles[j];
   if(other?.kind==="road"&&other.gradeLinks?.some(p=>p[0]===-dx&&p[1]===-dy)&&!out.includes(j))out.push(j);
  }
@@ -363,7 +364,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  if(trip.segmentEnds?.length){i=trip.segmentEnds.findIndex(end=>minute<end);if(i<0)i=steps-1;const start=i?trip.segmentEnds[i-1]:trip.start;alpha=Math.max(0,Math.min(1,(minute-start)/(trip.segmentEnds[i]-start)));}
  else{const t=status.progress*steps;i=Math.min(steps-1,Math.floor(t));alpha=t-i;}
  const a=path[i],b=path[i+1];
- const distance=Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)));if(distance!==1&&!(distance===2&&trip.points))return null;
+ const distance=Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)));if(distance!==1&&!(distance>=2&&distance<=MAX_GRADE_SPAN&&trip.points&&(a%N===b%N||Math.floor(a/N)===Math.floor(b/N))))return null;
  const ax=trip.points?.[i]?.x??a%N+.5,ay=trip.points?.[i]?.y??Math.floor(a/N)+.5,bx=trip.points?.[i+1]?.x??b%N+.5,by=trip.points?.[i+1]?.y??Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
  const e=trip.segments?.[i],wait=trip.segmentWait?.[i]||0,motion=trip.segmentMotion?.[i]||0;
  let queued=false;

@@ -124,3 +124,5 @@ Draw a compact diagonal diamond (3×3 parcels) or octagonal ring (5×5 parcels) 
 
 ### Underground road levels (0.12.8)
 Page Down below Ground selects tunnel depths -1 through -3; Page Up returns to surface or raised roads. Signed road decks use reciprocal grade links, three-times construction cost below ground, and a surface-projected dashed depth view with portal markings. A tunnel may pass below one perpendicular surface-road parcel at a time; it cannot share arbitrary parcels with buildings or other tunnels, and underwater construction is deferred. Underground roads provide no direct building frontage. Use the same Street or Highway tool.
+
+Grade-layer foundation: reciprocal flat spans may cross up to seven occupied parcels in a straight line (eight parcel-edge distance). The planner checks all existing span heights at each parcel, enforces two-unit clearance, and permits sufficiently deep tunnels beneath buildings. The inspector lists independent crossing layers. Endpoints still use one road node per parcel; arbitrary stacked junctions are not supported.

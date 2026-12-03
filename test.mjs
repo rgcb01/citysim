@@ -1684,3 +1684,34 @@ import {buriedRoad,separatedRoad} from './traffic.mjs';
  assert.equal(e.place(saved,15,12,'bulldoze'),null);assert.ok(!gradeNeighbors(saved,b,24).includes(a));
 }
 console.log('Signed road decks, underground crossing, ramp and save passed');
+
+{
+ const e=createEngine(24),s=e.fresh('layered-crossings');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ const build=(x,y,u,v,level=0)=>e.buildArea(s,{x,y},{x:u,y:v},'citystreet','grid',level);
+ assert.equal(build(12,5,12,18).error,null);
+ assert.equal(build(6,10,18,10,1).error,null);
+ assert.equal(build(6,11,18,11,-1).error,null);
+ // Three parallel surface streets create a three-parcel crossing.
+ assert.equal(build(13,5,13,8).error,null);
+ assert.equal(build(14,5,14,8).error,null);
+ assert.equal(build(6,7,18,7,-1).error,null);
+ const a=e.id(11,7),b=e.id(15,7);
+ assert.ok(gradeNeighbors(s,a,24).includes(b));
+ assert.ok(!gradeNeighbors(s,e.id(12,7),24).includes(a));
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(gradeNeighbors(saved,a,24).includes(b));
+ assert.equal(e.place(saved,11,7,'bulldoze'),null);assert.ok(!gradeNeighbors(saved,b,24).includes(a));
+}
+{
+ const e=createEngine(24),s=e.fresh('three-decks');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ const build=(x,y,u,v,level=0)=>e.buildArea(s,{x,y},{x:u,y:v},'citystreet','grid',level);
+ assert.equal(build(12,5,12,18).error,null);
+ assert.equal(build(6,10,18,10,1).error,null);
+ // Parallel bridge and tunnel cannot share the same endpoints; cross on
+ // the same surface parcel via a longer occupied run.
+ assert.equal(build(6,10,18,10,-1).error!==null,true);
+ const c=e.id(12,10);
+ assert.equal(deckHeight(s.tiles[c]),0);
+}
+console.log('Long grade-separated spans and layer conflict checks passed');
