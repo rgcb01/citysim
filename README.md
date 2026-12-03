@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.9.2, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.9.3, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -67,3 +67,5 @@ M8.1: persistent per-tile stock ledgers and typed local buffer capacities for pr
 Urban-first roadmap: pause M8.2–M8.6, retain completed industries and inventory bridge. Prioritize M9 roads/density, M10 citizen wealth, M11 government/municipal finance, M12 education, M13 active public services, M14 transit, M15 UI. M9.1 adds local roads ($15, 3 vehicle units), main streets ($30, 6) and avenues ($55, 12), with intersection capacities 2/4/8. Drag over existing roads to upgrade atomically at the cost difference; lower-tier tools never downgrade. All road classes share the existing connected network and routing; travel times reflect road class. Future density ceilings 1/2/3 are displayed but buildings do not evolve yet. No widened multi-tile roads or weighted route selection yet. Run #36 validated M8.1.
 
 M9.2–3 urban variants: residential and commercial buildings use independent density (1–3) and quality (1–3) attributes, with nine archetypes per use. Existing home/shop remain economy low-density starters. Mansions house four people while affordable towers house 64. Retail capacity and jobs are separate: offices create jobs but no shopping destinations. New construction starts low-density; quality is selected from local land value, amenities and safety. Redevelopment checks road ceiling, occupancy, demand and incremental utility capacity; quality upgrades never evict existing occupants. One redevelopment per use per growth cycle. Density and quality overlays and inspector rows added. Quality is building quality, not yet citizen wealth or rent; commercial archetypes are provisional, industrial density remains M9.4. Run #37 validated M9.1.
+
+M9.4: zoned factories gain nine independent density/technology archetypes. All use the existing construction-material recipe, with higher technology trading electricity for throughput and lower emissions per output. Industrial technology uses local utility/access/safety and land-value thresholds as a provisional proxy until education arrives. Occupancy, demand, road ceiling and utility headroom gate redevelopment. Factory-family modules retain compatibility and ownership across variants, and compatible local stocks are retained. Existing specialized industries remain unchanged. Run #38 validated and deployed M9.2–3.

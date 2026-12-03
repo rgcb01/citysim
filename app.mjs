@@ -1,6 +1,6 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport} from './simulation.mjs?v=0.9.2';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.9.2';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.9.2';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport} from './simulation.mjs?v=0.9.3';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.9.3';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.9.3';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -52,7 +52,7 @@ function sidePoints(x,y,dx,dy,z,inset=0){
 }
 function drawFacilityPad(x,y,k){
  const cell=facilityView.cells.get(k);if(!cell)return;
- const palette=facilityPalettes[cell.kind],z=heightAt(x,y);
+ const palette=facilityPalettes[cell.kind]||facilityPalettes[catalog[cell.kind]?.family],z=heightAt(x,y);
  tile(x,y,palette.pad);
  for(const side of cell.sides){
   const {dx,dy,neighbor,entrance}=side;
@@ -110,6 +110,14 @@ function render(){
   }else if(t.kind){
    const v=t.kind;if(facilityView.cells.has(k))drawFacilityPad(x,y,k);else tile(x,y,t.zone?zoneColors[t.zone]:'#a6b59e');
    if(v==='park'){block(x+.34,y+.34,.32,.32,10,colors[v]);}
+   else if(catalog[v]?.urban==='industrial'){
+    const b=catalog[v],d=b.density,q=b.quality,roof=['#b1aa99','#a7b9b3','#c2d2cd'][q-1];
+    block(x+.10,y+.12,.80,.73,16+d*5,roof);
+    if(d>1)block(x+.16,y+.16,.36,.38,19+d*5,roof);
+    if(q===1){for(let j=0;j<d;j++)block(x+.63-j*.14,y+.22,.12,.15,27+d*4,'#a19e8e');}
+    else if(q===2){block(x+.60,y+.23,.18,.23,25+d*4,'#95aaa1');line(localProject(x+.19,y+.50,17+d*5),localProject(x+.73,y+.50,17+d*5),'#d9d9bf',2*zoom);}
+    else{for(let j=0;j<3;j++)line(localProject(x+.22,y+.26+j*.15,17+d*5),localProject(x+.70,y+.26+j*.15,17+d*5),'#618da0',3*zoom);}
+   }
    else if(v==='home'){
     block(x+.17,y+.20,.66,.64,17,colors[v]);
     polygon([localProject(x+.12,y+.16,17),localProject(x+.88,y+.16,17),localProject(x+.88,y+.5,25),localProject(x+.12,y+.5,25)],'#a87c65');
@@ -307,8 +315,8 @@ function updateOverlay(){
   $('overlay-caption').textContent=overlayMode==='forecast'?'Expected vehicles per 15-minute interval':'Vehicles currently on each road tile';
   $('overlay-count').textContent=[...overlayCells.values()].filter(c=>c.ratio>1).length+' / '+overlayCells.size+' roads above capacity';
  }else if(overlay==='urbanDensity'||overlay==='urbanQuality'){
-  $('overlay-caption').textContent=overlay==='urbanDensity'?'Building density is independent of quality. Roads limit maximum density.':'Building quality reflects local desirability and services, not household wealth.';
-  $('overlay-count').textContent=overlayCells.size+' residential and commercial buildings';
+  $('overlay-caption').textContent=overlay==='urbanDensity'?'Building density is independent of quality. Roads limit maximum density.':'Residential/commercial quality and industrial technology are independent of density.';
+  $('overlay-count').textContent=overlayCells.size+' zoned building sites';
  }else if(overlay==='industryStatus'){
   $('overlay-caption').textContent='Production sites: road access, workforce, utilities, input and storage constraints. Forecasts use pooled city stocks.';
   const c=industryCache?.counts;$('overlay-count').textContent=c?c.ready+' ready · '+(c.offline+c.constrained+c.inputs+c.storage)+' limited sites':'No production sites';
