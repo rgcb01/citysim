@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.10.0, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.10.1, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -77,3 +77,5 @@ M9.6: zoned urban buildings track condition, consecutive stress days, abandonmen
 M9.7: seeded, stable architecture variants for every zoned residential, commercial and industrial archetype (three styles per archetype). Shared footprint renderer for single and multiple parcels adds differentiated roofs, window rhythms, balconies, commercial awnings, industrial equipment, gardens and decorative parking. Condition darkens/desaturates finishes, adds cracks and boarded windows; visual changes do not alter gameplay, parking capacity or traffic. Inspector displays architecture. M9 implemented pending browser validation. No external assets or randomness per frame.
 
 M10.1: residents store daily wages, allocated income, savings, paid basic expenses, unmet essentials and smoothed income. Legacy residents receive a starting balance of 15. Job wages depend on role/technology and actual utility/traffic/condition factors. One earning worker shares half their wage with one nonworking co-resident, a temporary support-pair abstraction (not persistent households). Five units per resident/day represent generic living expenses. Income classes derive from smoothed income and savings, independently of building quality. Personal finances do not alter municipal taxes, industrial purchases, or housing/job assignment yet; wages and expenses are abstract external flows, not business cash accounts. Inspector, sidebar and resident income overlay added. Run #42 validated and deployed M9.7.
+
+M10.2: persistent one/two-person household IDs, shared wages and expenses, rent per household (economy 2, standard 6, premium 12/day), household unit limits independent of bed capacity (mansions one unit), affordability from smoothed household income and savings, and joint assignment/relocation. Existing affordable residents retain homes; new or displaced households prefer served affordable housing; an unaffordable fallback is permitted if no affordable unit exists. Unplaced households leave; existing population growth/clamp still controls arrival/departure counts. Rent is an external expense, not municipal revenue; no mortgages or landlord accounts. Inspector and city summary report households and rent. Tests cover rent conservation and persistence. M10.1 build #43 passed.

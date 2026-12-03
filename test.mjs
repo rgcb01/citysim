@@ -1095,7 +1095,7 @@ const cashSocial=socialCity.money;
 assert.equal(jobWage("officetower"),46);assert.equal(jobWage("shop"),16);assert.equal(jobWage("home"),0);
 const daySocial=settleCitizenEconomy(socialCity);
 assert.equal(daySocial.wages,62);assert.equal(daySocial.income,62);
-assert.equal(daySocial.expenses,20);assert.equal(daySocial.savings,102);
+assert.equal(daySocial.expenses,24);assert.equal(daySocial.savings,98);
 assert.equal(socialCity.money,cashSocial);
 assert.equal(socialCity.citizens[0].income,23);assert.equal(socialCity.citizens[1].income,23);
 assert.equal(socialCity.citizens[2].income,8);assert.equal(socialCity.citizens[3].income,8);
@@ -1110,10 +1110,49 @@ assert.equal(personalSaved.citizens[0].savings,socialCity.citizens[0].savings);
 assert.equal(personalSaved.citizens[0].averageIncome,socialCity.citizens[0].averageIncome);
 const noIncome={...socialCity,citizens:[{id:99,home:socialHome,worker:true,job:null,savings:3,averageIncome:20}],pop:1};
 const shortage=settleCitizenEconomy(noIncome);
-assert.equal(shortage.savings,0);assert.equal(shortage.expenses,3);assert.equal(shortage.unmet,2);
+assert.equal(shortage.savings,0);assert.equal(shortage.expenses,3);assert.equal(shortage.unmet,4);
 assert.equal(shortage.financialStress,1);assert.equal(citizenClass(noIncome.citizens[0]),"low");
 assert.equal(normalizeCitizenEconomy({savings:-50,averageIncome:Infinity}).savings,0);
 assert.equal(citizenClass({averageIncome:12,savings:50}),"middle");
 assert.equal(citizenClass({averageIncome:20,savings:150}),"high");
 assert.equal(citizenClass({averageIncome:20,savings:1}),"low");
 console.log("Personal wages, dependent support, balance conservation, income classes, savings migration and financial stress passed");
+
+import {householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary} from './simulation.mjs';
+assert.equal(housingUnits("mansion"),1);assert.equal(housingUnits("budgettower"),32);
+assert.equal(housingRent("home"),2);assert.equal(housingRent("mansion"),12);
+const familyCity=fresh("households");
+for(const t of familyCity.tiles){t.terrain="grass";t.elevation=0;}familyCity.money=30000;
+assert.equal(buildArea(familyCity,{x:12,y:12},{x:18,y:12},"road").error,null);
+assert.equal(place(familyCity,12,11,"power"),null);
+assert.equal(place(familyCity,13,11,"water"),null);
+assert.equal(place(familyCity,12,13,"home"),null);
+assert.equal(place(familyCity,13,13,"mansion"),null);
+assert.equal(place(familyCity,14,13,"home"),null);
+const modest=id(12,13),villa=id(13,13),other=id(14,13);
+familyCity.citizens=[
+ {id:1,worker:true,home:null,savings:200,averageIncome:20},
+ {id:2,worker:false,home:null,savings:150,averageIncome:20},
+ {id:3,worker:true,home:null,savings:15,averageIncome:0},
+ {id:4,worker:false,home:null,savings:15,averageIncome:0}
+];familyCity.pop=4;syncCitizens(familyCity);
+assert.equal(familyCity.citizens[0].home,villa);assert.equal(familyCity.citizens[1].home,villa);
+assert.equal(familyCity.citizens[0].householdId,familyCity.citizens[1].householdId);
+assert.equal(familyCity.citizens[2].home,familyCity.citizens[3].home);
+assert(familyCity.citizens[2].home!==villa);
+assert.equal(householdSummary(familyCity).households,2);
+const familyIds=familyCity.citizens.map(c=>c.householdId);
+syncCitizens(familyCity);assert.deepEqual(familyCity.citizens.map(c=>c.householdId),familyIds);
+const familyReload=migrate(JSON.parse(JSON.stringify(familyCity)));
+assert.deepEqual(familyReload.citizens.map(c=>c.householdId),familyIds);
+assert.equal(householdSummary(familyReload).homes.get(villa).households,1);
+const oldSavings=familyReload.citizens.reduce((n,c)=>n+c.savings,0),oldTreasury=familyReload.money;
+const settledFamily=settleCitizenEconomy(familyReload);
+assert.equal(settledFamily.savings,oldSavings+settledFamily.wages-settledFamily.expenses);
+assert.equal(familyReload.money,oldTreasury);
+assert.equal(householdSummary(familyReload).rentDue,14);
+assert(inspectTile(familyReload,13,13).rows.some(([k,v])=>k==="Households"&&v==="1 / 1"));
+assert.equal(place(familyReload,13,13,"bulldoze"),null);
+assert.equal(familyReload.citizens[0].home,familyReload.citizens[1].home);
+assert(familyReload.citizens[0].home!==villa);
+console.log("Persistent households, rent, affordability, dwelling limits, joint relocation and balance conservation passed");
