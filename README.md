@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.4.3, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.4.4, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -8,7 +8,7 @@ Drag roads from the central road and paint rectangular residential, commercial a
 
 ## Pages
 
-In Settings → Pages select GitHub Actions, then run CitySim Pages. The workflow validates JavaScript and simulation before deploying static files.
+In Settings → Pages select GitHub Actions, then run CitySim Pages. The workflow pins Ubuntu 24.04 for Playwright 1.51.1 compatibility, validates JavaScript and simulation, and runs Chromium smoke tests (inspector at two resolutions and populated city clock, workforce, traffic and save/reload) before deploying static files. Do not advance milestones until the deployment succeeds.
 
 ## Roadmap
 

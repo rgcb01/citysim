@@ -33,6 +33,7 @@ export function roadCapacity(state,k,N=24){
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
 export function forecastLoad(state,routines,N=24){
  const load=new Map(),capacity=new Map();
+ for(let k=0;k<(state.tiles?.length||0);k++)if(state.tiles[k].kind==='road')capacity.set(k,roadCapacity(state,k,N));
  for(const r of routines)for(const trip of r.trips){
   const steps=trip.path.length-1;if(steps<1)continue;const dt=(trip.end-trip.start)/steps;
   for(let i=0;i<steps;i++){
@@ -93,6 +94,7 @@ export function trafficStatus(pool,minute){
  return {cells,congested,peak,averageDelay:pool.workDelay,productivity:pool.productivity};
 }
 export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
+ minute=((minute%1440)+1440)%1440;
  const status=routineAt(c,minute,trips),trip=status.trip;
  if(!trip||trip.path.length<2)return null;
  const path=trip.path,steps=path.length-1;let i,alpha;

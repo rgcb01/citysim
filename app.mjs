@@ -1,5 +1,5 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime} from './simulation.mjs?v=0.4.3';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.4.3';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime} from './simulation.mjs?v=0.4.4';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.4.4';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -125,7 +125,7 @@ function animate(now){
   const result=advanceTime(state,dt*speed*1440/DAY_SECONDS);
   if(result.changed){refresh();}
   else if(now-lastPaint>=1000/30&&trafficPool.total){lastPaint=now;render();}
-  if(now-lastClockPaint>=200){lastClockPaint=now;updateClock();}
+  if(now-lastClockPaint>=200){lastClockPaint=now;updateClock();if(tool==='inspect'&&inspectOpen&&selected)updateInspector(cityStatsCache);}
  }
  requestAnimationFrame(animate);
 }

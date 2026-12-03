@@ -142,3 +142,7 @@ const intersection=fresh();for(const [x,y] of [[11,12],[13,12],[12,11]])assert.e
 assert.equal(roadCapacity(intersection,id(12,12)),2);assert.equal(roadCapacity(intersection,id(11,12)),3);
 const baselineCity=fresh();baselineCity.citizens=[travelCitizen];tick(baselineCity,false);assert.equal(baselineCity.lastTraffic.productivity,1);
 console.log("Congestion forecast, segment delays, road capacity and work efficiency passed");
+
+assert.deepEqual(carPosition(travelCitizen,trips[0].start+5+1440,24,busy.routines[0].trips),carPosition(travelCitizen,trips[0].start+5,24,busy.routines[0].trips));
+assert.equal(commuterPool(intersection).forecast.capacity.get(id(12,12)),2);
+console.log("Traffic day normalization and idle intersection capacity passed");

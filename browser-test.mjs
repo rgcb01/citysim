@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
+import {fresh,place,buildArea,tick,id} from './simulation.mjs';
 const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1'],{stdio:'ignore'});
 let browser;
 try{
@@ -9,6 +10,7 @@ try{
  for(const viewport of [{width:1280,height:800},{width:820,height:700}]){
   const page=await browser.newPage({viewport});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify({version:4,seed:'browser-empty',day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:Array.from({length:576},(_,i)=>({terrain:'grass',elevation:0,kind:i===300?'road':null,zone:null}))}));});
   await page.goto('http://127.0.0.1:8765/');
   const inspect=page.locator('[data-tool=inspect]'),panel=page.locator('#inspector'),title=page.locator('#inspect-title');
   await inspect.waitFor();
@@ -29,8 +31,38 @@ try{
   await page.keyboard.press('Escape');assert.equal(await panel.isVisible(),false);
   await page.mouse.click(cx+24,cy-16);
   assert.equal(await panel.isVisible(),true);assert.equal(await title.textContent(),'Power station');
+  assert.match(await page.locator('#inspect-rows').innerText(),/Assigned workers/);
+  const frozen=await page.locator('#city-clock').textContent();await page.waitForTimeout(350);assert.equal(await page.locator('#city-clock').textContent(),frozen);
   assert.deepEqual(errors,[]);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }
+ const city=fresh('browser-city');
+ assert.equal(buildArea(city,{x:12,y:12},{x:16,y:12},'road').error,null);
+ for(const [x,y,k] of [[12,13,'home'],[16,13,'shop'],[12,11,'power'],[13,11,'water']])assert.equal(place(city,x,y,k),null);
+ for(let i=0;i<8;i++)tick(city);
+ city.minute=420;
+ const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},city);
+ await page.goto('http://127.0.0.1:8765/');
+ await page.locator('[data-tool=inspect]').waitFor();
+ await page.locator('#pause').click();
+ const clock=await page.locator('#city-clock').textContent();
+ assert.match(await page.locator('#employment-summary').textContent(),/workers employed/);
+ assert.match(await page.locator('#traffic-summary').textContent(),/on the road/);
+ assert.match(await page.locator('#congestion-summary').textContent(),/expected work efficiency/);
+ await page.waitForTimeout(400);assert.equal(await page.locator('#city-clock').textContent(),clock);
+ await page.locator('#pause').click();
+ await page.waitForFunction(old=>document.querySelector('#city-clock').textContent!==old,clock);
+ await page.locator('#pause').click();
+ await page.locator('#save').click();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert(saved.citizens.length>0);assert(saved.minute>=420);assert(saved.citizens.some(c=>c.job!==null));
+ await page.reload();
+ await page.locator('[data-tool=inspect]').waitFor();
+ assert.match(await page.locator('#employment-summary').textContent(),/workers employed/);
+ assert.deepEqual(errors,[]);
+ console.log('Populated city: time, workforce, traffic, pause and save/reload passed');
+ await page.close();
 }finally{await browser?.close();server.kill();}
