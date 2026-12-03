@@ -756,3 +756,24 @@ assert.equal(soldFlow.recipes.food.produced.food,6);assert.equal(soldFlow.consum
 console.log("Local consumption, shared retail priority, industrial purchases, construction acceleration and revenue passed");
 
 import {growCity} from './simulation.mjs';
+
+import {marketBalance} from './simulation.mjs';
+const balanceCity=fresh("market-forecast");
+balanceCity.pop=24;balanceCity.citizens=Array.from({length:24},(_,i)=>({id:i+1,shoppingRoute:[id(12,12)],route:i%2===0?[id(12,12)]:null}));
+balanceCity.iron=8;balanceCity.coal=2;balanceCity.timber=4;balanceCity.food=10;balanceCity.oil=100;balanceCity.constructionComponentsUsed=2;
+const balanceStats=stats(balanceCity),balanceOps={extraction:0,processing:0,retail:3,dispatch:0,raw:{coal:0,oil:5},recipes:{steel:4,tools:2,lumber:2},industrialActivity:24};
+const beforeBalance=JSON.stringify(balanceCity);
+const forecast=marketBalance(balanceCity,balanceStats,balanceOps);
+assert.equal(JSON.stringify(balanceCity),beforeBalance);
+assert.equal(forecast.rows.coal.demand,4);assert.equal(forecast.rows.coal.used,2);assert.equal(forecast.rows.coal.status,"shortage");
+assert.equal(forecast.rows.iron.status,"blocked");assert.equal(forecast.rows.steel.supply,4);assert.equal(forecast.rows.steel.used,4);
+assert.equal(forecast.rows.food.demand,6);assert.equal(forecast.rows.food.used,3);assert.equal(forecast.rows.food.status,"blocked");
+assert.equal(forecast.rows.oil.status,"full");assert.equal(forecast.rows.lumber.status,"surplus");
+assert.equal(forecast.rows.tools.demand,2);assert.equal(forecast.rows.tools.used,2);assert.equal(forecast.constructionUsed,2);
+assert.equal(Object.keys(forecast.rows).length,16);
+assert.equal(Object.values(forecast.counts).reduce((n,v)=>n+v,0),16);
+const actualBalance=JSON.parse(beforeBalance),actualFlow=industrialFlow(actualBalance,balanceStats,1,balanceOps,true);
+for(const row of Object.values(forecast.rows)){assert.equal(row.projected,actualBalance[row.key]);assert.equal(row.stock+row.supply-row.used,row.projected);}
+assert.equal(forecast.projectedRevenue,actualFlow.consumption.revenue);
+assert.equal(marketBalance(fresh("empty-market")).rows.steel.status,"idle");
+console.log("Supply-demand forecasts, nonmutation, stock conservation, shortages, blocked retail, surplus and full storage passed");

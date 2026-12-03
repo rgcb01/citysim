@@ -93,6 +93,7 @@ try{
   for(const kind of ['steelmill','refinery','sawmill','foodplant','cementplant']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
   for(const kind of ['toolworks','machineworks','furnitureworks','precastworks']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
   assert.match(await page.locator('#product-summary').textContent(),/machinery/);
+  await page.locator('#market-open').click();assert.equal(await page.locator('#market-panel').isVisible(),true);assert.equal(await page.locator('#market-rows tr').count(),16);assert.match(await page.locator('#market-summary').textContent(),/shortages/);await page.locator('#market-close').click();assert.equal(await page.locator('#market-panel').isVisible(),false);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }
