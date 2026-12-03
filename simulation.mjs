@@ -41,21 +41,39 @@ function buildArea(s,from,to,kind){
 function demand(s,a=stats(s)){
  const clamp=n=>Math.max(0,Math.min(100,Math.round(n)));
  const workers=Math.floor(s.pop*.5);
- return {residential:clamp((a.jobs*2+12-a.homes)*5),commercial:clamp((Math.max(8,s.pop*.45)-a.shops*8)*5),industrial:clamp((Math.max(0,workers-a.jobs)+Math.max(0,a.shops-a.factories)*8+Math.min(12,s.stone/3))*6)};
+ return {residential:clamp((a.jobs*2+12-a.homes)*5),commercial:clamp((Math.max(8,s.pop*.45)-a.shops*8)*5),industrial:clamp((Math.max(8,Math.max(0,workers-a.jobs)+a.shops*8+Math.min(12,s.stone/3))-a.factories*8)*6)};
+}
+function zoneStatus(s,k,a=stats(s),roads=reachable(s)){
+ const t=s.tiles[k],def=zones[t?.zone];if(!def)return null;
+ const connected=neighbors(k%N,Math.floor(k/N)).some(j=>roads.has(j));
+ if(!connected)return {code:"road",label:"Connect to the town road network"};
+ const hasPower=a.power>=a.powerNeed+(t.kind?0:2)&&a.power>0;
+ const hasWater=a.water>=a.waterNeed+(t.kind?0:1)&&a.water>0;
+ const serviceLabel=!hasPower&&!hasWater?"Needs power and water":!hasPower?"Needs power":"Needs water";
+ if(t.kind)return hasPower&&hasWater?{code:"built",label:"Built · connected"}:{code:"services",label:"Built · "+serviceLabel};
+ const existing=def.building==="home"?a.homes/12:def.building==="shop"?a.shops:a.factories;
+ if(demand(s,a)[t.zone]<=0)return {code:"demand",label:"Waiting for demand"};
+ if(existing>0&&(!hasPower||!hasWater))return {code:"services",label:serviceLabel+" for more development"};
+ if(existing>0&&t.zone!=="residential"&&s.pop<4)return {code:"population",label:"Waiting for residents"};
+ return {code:"ready",label:hasPower&&hasWater?"Ready · develops next days":"Ready · starter building can develop without utilities"};
+}
+function growthSummary(s,a=stats(s),roads=reachable(s)){
+ const result={residential:{built:0,total:0},commercial:{built:0,total:0},industrial:{built:0,total:0}};
+ const blocked={road:0,services:0,demand:0,population:0,ready:0};
+ for(let k=0;k<s.tiles.length;k++){const t=s.tiles[k];if(!zones[t.zone])continue;const row=result[t.zone];row.total++;if(t.kind){row.built++;continue;}const status=zoneStatus(s,k,a,roads);if(status&&status.code in blocked)blocked[status.code]++;}
+ return {zones:result,blocked};
 }
 function develop(s){
  const roads=reachable(s);
  for(const [zone,def] of Object.entries(zones)){
-  const a=stats(s),d=demand(s,a);if(d[zone]<=0||a.power<a.powerNeed+2||a.water<a.waterNeed+1)continue;
-  if(zone!=="residential"&&s.pop<4)continue;
-  if(zone==="residential"&&a.homes>=a.jobs*2+12)continue;
-  const candidates=s.tiles.map((t,k)=>({t,k})).filter(({t,k})=>!t.kind&&t.zone===zone&&neighbors(k%N,Math.floor(k/N)).some(j=>roads.has(j)));
+  const a=stats(s);
+  const candidates=s.tiles.map((t,k)=>({t,k})).filter(({t,k})=>!t.kind&&t.zone===zone&&zoneStatus(s,k,a,roads)?.code==="ready");
   if(!candidates.length)continue;
   const {t}=candidates[s.day%candidates.length];t.kind=def.building;
  }
 }
 
-function tick(s){develop(s);const a=stats(s),target=Math.floor(Math.min(a.homes,a.jobs*2+12)*a.service*(.6+.4*a.wasteRatio));s.pop=Math.min(a.homes,Math.max(0,s.pop+Math.sign(target-s.pop)*Math.min(3,Math.abs(target-s.pop))));const labor=Math.min(1,s.pop/Math.max(1,a.jobs));s.stone+=Math.floor(a.mines*8*labor*a.service);const input=Math.min(s.stone,Math.floor(a.factories*6*labor*a.service));s.stone-=input;s.materials+=input*2;const sale=Math.min(s.materials,Math.floor(a.shops*4*labor));s.materials-=sale;s.money+=s.pop*2+sale*9-a.buildings*2;s.day++;return stats(s);}
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand};
+function tick(s){develop(s);const a=stats(s),target=Math.floor(Math.min(a.homes,a.jobs*2+12)*a.service*(.6+.4*a.wasteRatio));s.pop=Math.min(a.homes,Math.max(0,s.pop+Math.sign(target-s.pop)*Math.min(3,Math.abs(target-s.pop))));const labor=Math.min(1,s.pop/Math.max(1,a.jobs));s.stone+=Math.floor(a.mines*8*labor*a.service);const input=Math.min(s.stone,Math.floor(a.factories*6*labor*a.service));s.stone-=input;s.materials+=input*2;const sale=Math.min(s.materials,Math.floor(a.shops*4*labor*a.service));s.materials-=sale;s.money+=s.pop*2+sale*9-a.buildings*2;s.day++;return stats(s);}
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary}=engine();

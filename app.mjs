@@ -1,4 +1,4 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand} from './simulation.mjs';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary} from './simulation.mjs';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -18,7 +18,7 @@ function block(x,y,dx,dy,z,c){const a=localProject(x,y,z),b=localProject(x+dx,y,
 function line(a,b,c,width){ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=c;ctx.lineWidth=width;ctx.stroke();}
 function render(){
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#d8e2d2';ctx.fillRect(0,0,w,h);
- pickFaces=[];const roads=reachable(state);
+ pickFaces=[];const roads=reachable(state),cityStats=stats(state);
  for(let sum=0;sum<2*N-1;sum++)for(let x=0;x<N;x++){
   const y=sum-x;if(y<0||y>=N)continue;const k=id(x,y),t=state.tiles[k],z=heightAt(x,y);pickCell={x,y};
   const east=heightAt(x+1,y),south=heightAt(x,y+1);
@@ -30,7 +30,7 @@ function render(){
    tile(x,y,'#747f7d','#a6aaa2');
    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<N&&ny<N&&state.tiles[id(nx,ny)].kind==='road')line(localProject(x+.5,y+.5),localProject(x+.5+dx*.5,y+.5+dy*.5),'#dce0d4',1.2*zoom);}
   }else if(t.kind){
-   const v=t.kind;tile(x,y,'#a6b59e');
+   const v=t.kind;tile(x,y,t.zone?zoneColors[t.zone]:'#a6b59e');
    if(v==='park'){block(x+.34,y+.34,.32,.32,10,colors[v]);}
    else if(v==='home'){
     block(x+.17,y+.20,.66,.64,17,colors[v]);
@@ -39,9 +39,10 @@ function render(){
    }else{
     block(x+.10,y+.12,.8,.76,v==='water'?30:v==='factory'?24:16,colors[v]);if(['factory','power','incinerator'].includes(v))block(x+.60,y+.23,.16,.16,35,'#b1aaa1');
    }
-   if(!active(state,k,roads)){const [px,py]=localProject(x+.5,y+.5,35);ctx.fillStyle='#b76c48';ctx.beginPath();ctx.arc(px,py,3.5*zoom,0,Math.PI*2);ctx.fill();}
+   if(!active(state,k,roads)||(t.zone&&cityStats.service<1)){const [px,py]=localProject(x+.5,y+.5,35);ctx.fillStyle='#b76c48';ctx.beginPath();ctx.arc(px,py,3.5*zoom,0,Math.PI*2);ctx.fill();}
   }else if(t.zone){
    tile(x,y,zoneColors[t.zone]||land,'#f4f5df');
+   if(zoneStatus(state,k,cityStats,roads)?.code==='road'){const [px,py]=localProject(x+.5,y+.5,1);ctx.fillStyle='#a25739';ctx.fillRect(px-2*zoom,py-2*zoom,4*zoom,4*zoom);}
   }else if(t.terrain==='forest'){
    for(const [dx,dy,h] of [[.26,.30,13],[.66,.62,19]]){block(x+dx-.035,y+dy-.035,.07,.07,6,'#897e65');const a=localProject(x+dx,y+dy,h),b=localProject(x+dx+.19,y+dy+.16,4),c=localProject(x+dx-.18,y+dy+.16,4),d=localProject(x+dx-.18,y+dy-.15,4);polygon([a,b,c],'#577e5f');polygon([a,c,d],'#75966d');}
   }else if(t.terrain==='ore'){
@@ -53,7 +54,7 @@ function render(){
  for(const p of [selected,hover])if(p&&p.x>=0&&p.y>=0&&p.x<N&&p.y<N)tile(p.x,p.y,p===hover?'#ffffff22':'#ffeb7833',p===hover?'#fff':'#e3a94d');
 }
 function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);w=r.width;h=r.height;canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);render();}
-function refresh(){const a=stats(state);$('world-seed').textContent=state.seed;const d=demand(state,a);for(const [k,v] of Object.entries(d)){const bar=$('demand-'+k);bar.style.width=v+'%';bar.parentElement.setAttribute('aria-label',k+' demand '+v+'%');}$('metrics').replaceChildren(...[['Funds','$'+Math.round(state.money).toLocaleString()],['People',state.pop],['Jobs',a.jobs],['Power',a.power+'/'+a.powerNeed],['Water',a.water+'/'+a.waterNeed],['Waste',a.waste+'/'+a.wasteNeed],['Stone',state.stone],['Goods',state.materials],['Day',state.day]].map(([k,v])=>{const el=document.createElement('div');el.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=k;b.textContent=v;el.append(small,b);return el;}));if(selected){const t=state.tiles[id(selected.x,selected.y)];if(t)$('detail').textContent=(catalog[t.kind]?.name||t.terrain)+'\nTile '+selected.x+', '+selected.y+' · '+t.terrain+' · Level '+(t.elevation||0)+(t.zone?' · '+zones[t.zone].name:'')+'\n'+(t.kind&&t.kind!=='road'?(active(state,id(selected.x,selected.y),reachable(state))?'Connected':'No road access'):'')+'\nCity satisfaction: '+a.happiness+'%';}render();}
+function refresh(){const a=stats(state);$('world-seed').textContent=state.seed;const d=demand(state,a),g=growthSummary(state,a);for(const [k,v] of Object.entries(d)){const bar=$('demand-'+k);bar.style.width=v+'%';bar.parentElement.setAttribute('aria-label',k+' demand '+v+'%');$('growth-'+k).textContent=g.zones[k].built+'/'+g.zones[k].total;}const notes=[];if(g.blocked.ready)notes.push(g.blocked.ready+' ready to develop');if(g.blocked.road)notes.push(g.blocked.road+' need road access');if(g.blocked.services)notes.push(g.blocked.services+' need more utilities');if(g.blocked.demand)notes.push(g.blocked.demand+' waiting for demand');if(g.blocked.population)notes.push(g.blocked.population+' waiting for residents');if(a.service<1&&a.buildings)notes.push('Supply power and water for occupancy');$('growth-notes').textContent=(paused?'Simulation paused. ':'')+(notes.join(' · ')||'Paint zones along connected roads.');$('metrics').replaceChildren(...[['Funds','$'+Math.round(state.money).toLocaleString()],['People',state.pop],['Jobs',a.jobs],['Power',a.power+'/'+a.powerNeed],['Water',a.water+'/'+a.waterNeed],['Waste',a.waste+'/'+a.wasteNeed],['Stone',state.stone],['Goods',state.materials],['Day',state.day]].map(([k,v])=>{const el=document.createElement('div');el.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=k;b.textContent=v;el.append(small,b);return el;}));if(selected){const t=state.tiles[id(selected.x,selected.y)];if(t)$('detail').textContent=(catalog[t.kind]?.name||t.terrain)+'\nTile '+selected.x+', '+selected.y+' · '+t.terrain+' · Level '+(t.elevation||0)+(t.zone?' · '+zones[t.zone].name:'')+'\n'+(t.kind&&t.kind!=='road'?(active(state,id(selected.x,selected.y),reachable(state))?'Connected':'No road access'):'')+'\n'+(t.zone?zoneStatus(state,id(selected.x,selected.y),a)?.label+'\n':'')+'City satisfaction: '+a.happiness+'%';}render();}
 function say(t){$('notice').textContent=t;}
 for(const [k,label] of Object.entries(labels)){const b=document.createElement('button');b.type='button';b.textContent=label;const small=document.createElement('small');small.textContent=zones[k]?'$'+zones[k].cost+'/tile':catalog[k]?'$'+catalog[k].cost+(k==='road'?'/tile':''):'—';b.append(small);b.dataset.tool=k;b.classList.toggle('selected',k===tool);b.onclick=()=>{tool=k;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('selected',x===b));brush=null;say(zones[k]||k==='road'?'Click and drag to build':catalog[k]?.parent?'Place beside a recycling center':label+' selected');render();};$('tools').append(b);}
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
@@ -71,14 +72,14 @@ canvas.addEventListener('pointermove',e=>{
  render();
 });
 canvas.addEventListener('pointerup',e=>{
- if(brush){const p=unproject(e.offsetX,e.offsetY);if(inside(p)){const b=buildArea(state,brush.from,p,brush.kind);say(b.error||b.changes.length+' tiles built · $'+b.cost);selected=p;}else say('Construction cancelled');brush=null;}
+ if(brush){const p=unproject(e.offsetX,e.offsetY);if(inside(p)){const b=buildArea(state,brush.from,p,brush.kind);say(b.error||b.changes.length+(zones[brush.kind]?' tiles zoned · buildings develop automatically':' road tiles built')+' · $'+b.cost);selected=p;}else say('Construction cancelled');brush=null;}
  drag=null;refresh();
 });
 for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{if(brush)say('Construction cancelled');brush=null;drag=null;render();});
 canvas.addEventListener('pointerleave',()=>{hover=null;render();});
 canvas.addEventListener('wheel',e=>{e.preventDefault();const old=zoom;const o=origin();zoom=Math.max(.45,Math.min(2.8,zoom*Math.exp(-e.deltaY*.001)));const n=origin();pan.x+=e.offsetX-(n.x+(e.offsetX-o.x)*zoom/old);pan.y+=e.offsetY-(n.y+(e.offsetY-o.y)*zoom/old);render();},{passive:false});
 window.addEventListener('keydown',e=>{if(e.target.matches?.('input,textarea,select'))return;if(e.key==='Escape'&&brush){brush=null;say('Construction cancelled');render();return;}const d={w:[0,45],s:[0,-45],a:[45,0],d:[-45,0]}[e.key.toLowerCase()];if(d){pan.x+=d[0];pan.y+=d[1];render();}});window.addEventListener('resize',resize);
-$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';};$('speed').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('speed').textContent=speed+'×';};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';refresh();};$('speed').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('speed').textContent=speed+'×';};
 function save(){try{localStorage.setItem('citysim-v1',JSON.stringify(state));say('Town saved locally');}catch{say('Local storage unavailable');}}
 $('save').onclick=save;$('reset').onclick=()=>{const seed=prompt('Enter a world seed, or leave blank for a random map. This replaces the local save.','');if(seed!==null){state=fresh(seed.trim()||randomSeed());selected=null;hover=null;brush=null;drag=null;pan={x:0,y:0};zoom=1;$('detail').textContent='';save();refresh();}};
 setInterval(()=>{if(!paused){for(let i=0;i<speed;i++)tick(state);refresh();}},1600);resize();refresh();
