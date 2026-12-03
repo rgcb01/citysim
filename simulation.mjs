@@ -73,7 +73,30 @@ function develop(s){
  }
 }
 
+
+function inspectTile(s,x,y,a=stats(s),roads=reachable(s)){
+ if(!validCell({x,y}))return null;
+ const k=id(x,y),t=s.tiles[k],b=catalog[t.kind],z=zones[t.zone];
+ const near=neighbors(x,y);
+ const connected=t.kind==="road"?roads.has(k):t.kind?active(s,k,roads):near.some(j=>roads.has(j));
+ const title=b?.name||(z?z.name+" lot":({grass:"Grassland",sand:"Beach",forest:"Forest",ore:"Stone deposit",water:"Water"}[t.terrain]||"Terrain"));
+ const rows=[["Location",x+", "+y],["Terrain",t.terrain],["Elevation",String(t.elevation||0)]];
+ if(z)rows.push(["Zone",z.name],["Development",zoneStatus(s,k,a,roads)?.label||""]);
+ if(t.terrain!=="water")rows.push(["Road access",connected?"Connected":"Not connected"]);
+ if(b){
+  for(const [key,label] of [["people","Housing capacity"],["jobs","Job capacity"],["power","Power capacity"],["water","Water capacity"],["waste","Waste capacity"]])if(b[key])rows.push([label,String(b[key])+(connected?"":" (offline)")]);
+  if(b.parent)rows.push(["Facility",catalog[b.parent].name],["Adjacent facilities",String(near.filter(j=>s.tiles[j].kind===b.parent).length)]);
+  if(t.kind==="recycle"){const mods=near.map(j=>catalog[s.tiles[j].kind]).filter(v=>v?.parent==="recycle");rows.push(["Adjacent modules",mods.map(v=>v.name).join(", ")||"None"]);}
+  if(t.kind==="mine")rows.push(["Output","Stone · up to 8/day"]);
+  if(t.kind==="factory")rows.push(["Input / output","Stone → materials"]);
+  if(t.kind==="shop")rows.push(["Input","Materials"]);
+ }
+ let status=t.kind?(connected?"Connected":"No road access"):z?(zoneStatus(s,k,a,roads)?.label||"Zoned"):"Undeveloped terrain";
+ if(t.kind&&z&&connected)status=zoneStatus(s,k,a,roads)?.label||status;
+ return {title,status,rows};
+}
+
 function tick(s){develop(s);const a=stats(s),target=Math.floor(Math.min(a.homes,a.jobs*2+12)*a.service*(.6+.4*a.wasteRatio));s.pop=Math.min(a.homes,Math.max(0,s.pop+Math.sign(target-s.pop)*Math.min(3,Math.abs(target-s.pop))));const labor=Math.min(1,s.pop/Math.max(1,a.jobs));s.stone+=Math.floor(a.mines*8*labor*a.service);const input=Math.min(s.stone,Math.floor(a.factories*6*labor*a.service));s.stone-=input;s.materials+=input*2;const sale=Math.min(s.materials,Math.floor(a.shops*4*labor*a.service));s.materials-=sale;s.money+=s.pop*2+sale*9-a.buildings*2;s.day++;return stats(s);}
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile}=engine();

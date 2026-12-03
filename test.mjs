@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fresh,place,stats,tick,migrate,buildArea,footprint,plan,demand,id,zoneStatus,growthSummary} from './simulation.mjs';
+import {fresh,place,stats,tick,migrate,buildArea,footprint,plan,demand,id,zoneStatus,growthSummary,inspectTile} from './simulation.mjs';
 const s=fresh();
 for(const [x,y,k] of [[11,12,'home'],[13,12,'power'],[12,11,'water'],[12,13,'recycle'],[13,13,'incinerator']])assert.equal(place(s,x,y,k),null);
 assert.equal(stats(s).waste,60);
@@ -71,3 +71,13 @@ assert(boot.pop>0);
 assert.equal(boot.tiles[id(15,13)].kind,"home");
 assert.equal(zoneStatus(boot,id(12,13)).code,"built");
 console.log("Starter buildings, service recovery, and zone diagnostics passed");
+
+assert.equal(inspectTile(boot,-1,0),null);
+assert.equal(inspectTile(boot,12,12).title,"Road");
+assert.equal(inspectTile(boot,12,13).title,"Housing");
+assert(inspectTile(boot,12,13).rows.some(([k,v])=>k==="Housing capacity"&&v==="12"));
+assert.equal(inspectTile(boot,16,14).status,"Connect to the town road network");
+assert.equal(inspectTile(boot,12,11).title,"Power station");
+assert(inspectTile(boot,12,11).rows.some(([k,v])=>k==="Power capacity"&&v==="100"));
+assert(inspectTile(s,12,13).rows.some(([k,v])=>k==="Adjacent modules"&&v==="Incinerator"));
+console.log("Inspector terrain, building, zone and module details passed");
