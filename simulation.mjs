@@ -1,12 +1,46 @@
-import {commuterPool} from './traffic.mjs?v=0.7.3';
-import {generateTerrain} from './terrain.mjs?v=0.7.3';
+import {commuterPool} from './traffic.mjs?v=0.8.0';
+import {generateTerrain} from './terrain.mjs?v=0.8.0';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
 const resources={stone:{name:"Stone",minimum:25},coal:{name:"Coal",minimum:25},iron:{name:"Iron ore",minimum:25},oil:{name:"Crude oil",minimum:25},crops:{name:"Crops",minimum:25},timber:{name:"Timber",minimum:25}};
 function richness(t,type){return t?.terrain==="water"?0:Math.max(0,Math.min(100,Math.round(Number(t?.geology?.[type])||0)));}
 function extractionRate(t,type,max=8){const value=richness(t,type);return value>=resources[type].minimum?Math.max(1,Math.ceil(max*value/100)):0;}
 const rawTypes=['coal','iron','oil','crops','timber'];
-function normalizeRawStocks(s){for(const key of rawTypes)s[key]=Number.isFinite(s[key])?Math.max(0,Math.floor(s[key])):0;}
+const productTypes=['steel','fuel','lumber','food','cement'];
+// Recipes are integer batches. Capacities are batches per day, not output units.
+const recipes={
+ materials:{name:"Construction materials",inputs:{stone:1},outputs:{materials:2}},
+ steel:{name:"Steel",inputs:{iron:2,coal:1},outputs:{steel:2}},
+ fuel:{name:"Fuel",inputs:{oil:2},outputs:{fuel:3}},
+ lumber:{name:"Lumber",inputs:{timber:2},outputs:{lumber:3}},
+ food:{name:"Food",inputs:{crops:2},outputs:{food:3}},
+ cement:{name:"Cement",inputs:{stone:2},outputs:{cement:3}}
+};
+const itemNames={stone:"Stone",coal:"Coal",iron:"Iron ore",oil:"Crude oil",crops:"Crops",timber:"Timber",materials:"Materials",steel:"Steel",fuel:"Fuel",lumber:"Lumber",food:"Food",cement:"Cement"};
+function stockCapacity(a,key){return key==="stone"?a.stoneStorage:key==="materials"?a.goodsStorage:(a.rawStorage?.[key]??a.productStorage?.[key]??0);}
+function recipeDescription(recipe){const fmt=items=>Object.entries(items).map(([key,n])=>n+" "+itemNames[key].toLowerCase()).join(" + ");return fmt(recipe.inputs)+" → "+fmt(recipe.outputs);}
+function recipePlan(s,a,key,capacity){
+ const recipe=recipes[key];if(!recipe)return null;
+ const requested=Math.max(0,Math.floor(Number.isFinite(capacity)?capacity:0));
+ let batches=requested;const shortages=[],full=[];
+ for(const [item,amount] of Object.entries(recipe.inputs)){
+  const available=Math.max(0,Math.floor(s[item]||0));const limit=Math.floor(available/amount);
+  if(limit<requested)shortages.push(item);batches=Math.min(batches,limit);
+ }
+ for(const [item,amount] of Object.entries(recipe.outputs)){
+  const free=Math.max(0,stockCapacity(a,item)-(s[item]||0));const limit=Math.floor(free/amount);
+  if(limit<requested)full.push(item);batches=Math.min(batches,limit);
+ }
+ const scale=items=>Object.fromEntries(Object.entries(items).map(([item,amount])=>[item,amount*batches]));
+ return {requested,batches,consumed:scale(recipe.inputs),produced:scale(recipe.outputs),shortages,full};
+}
+function runRecipe(s,a,key,capacity){
+ const result=recipePlan(s,a,key,capacity);if(!result)return null;
+ for(const [item,amount] of Object.entries(result.consumed))s[item]=(s[item]||0)-amount;
+ for(const [item,amount] of Object.entries(result.produced))s[item]=(s[item]||0)+amount;
+ return result;
+}
+function normalizeRawStocks(s){for(const key of [...rawTypes,...productTypes])s[key]=Number.isFinite(s[key])?Math.max(0,Math.floor(s[key])):0;}
 function normalizeGeology(s){
  const defaults=s.tiles.some(t=>!t.geology||t.terrain==="ore"||Object.keys(resources).some(key=>!Number.isFinite(t.geology[key])))?generateTerrain(s.seed||"legacy",N):null;
  for(let k=0;k<s.tiles.length;k++){
@@ -17,7 +51,7 @@ function normalizeGeology(s){
   if(legacy)t.terrain=defaults[k].terrain==="forest"?"forest":"grass";
  }
 }
-const catalog={road:{name:"Road",cost:15},home:{name:"Housing",cost:100,people:12},shop:{name:"Commerce",cost:180,jobs:8},mine:{name:"Quarry",cost:250,jobs:8,resource:"stone",extraction:8},crusher:{name:"Crusher",cost:150,jobs:2,resource:"stone",extraction:4,parent:"mine"},coalmine:{name:"Coal mine",cost:380,jobs:10,resource:"coal",extraction:10},coalshaft:{name:"Additional coal shaft",cost:210,jobs:4,resource:"coal",extraction:5,parent:"coalmine"},ironmine:{name:"Iron mine",cost:420,jobs:10,resource:"iron",extraction:8},ironshaft:{name:"Additional iron shaft",cost:240,jobs:4,resource:"iron",extraction:4,parent:"ironmine"},oilwell:{name:"Oil well",cost:450,jobs:6,resource:"oil",extraction:10},oilpump:{name:"Pump unit",cost:230,jobs:2,resource:"oil",extraction:5,parent:"oilwell"},farm:{name:"Farm",cost:260,jobs:6,resource:"crops",extraction:10},cropfield:{name:"Crop field",cost:100,jobs:2,resource:"crops",extraction:6,parent:"farm",localRichness:true},forestry:{name:"Forestry camp",cost:300,jobs:6,resource:"timber",extraction:9},loggingplot:{name:"Managed forest",cost:120,jobs:2,resource:"timber",extraction:5,parent:"forestry",localRichness:true},depot:{name:"Storage depot",cost:240,jobs:2,stoneStorage:60,goodsStorage:100},bulkstorage:{name:"Bulk materials yard",cost:160,jobs:1,stoneStorage:80,rawStorage:{coal:80,iron:80},parent:"depot"},grainstorage:{name:"Grain silos",cost:180,jobs:1,rawStorage:{crops:120},parent:"depot"},oilstorage:{name:"Oil tanks",cost:220,jobs:1,rawStorage:{oil:120},parent:"depot"},timberstorage:{name:"Timber yard",cost:140,jobs:1,rawStorage:{timber:100},parent:"depot"},goodsdepot:{name:"Distribution warehouse",cost:190,jobs:1,goodsStorage:150,parent:"depot"},factory:{name:"Factory",cost:400,jobs:12,processing:6},rawyard:{name:"Raw material yard",cost:120,jobs:1,stoneStorage:60,parent:"factory"},processor:{name:"Processing line",cost:220,jobs:4,processing:4,parent:"factory"},assembly:{name:"Manufacturing hall",cost:320,jobs:5,processing:6,parent:"factory"},warehouse:{name:"Finished goods warehouse",cost:160,jobs:1,goodsStorage:100,parent:"factory"},loadingdock:{name:"Loading dock",cost:190,jobs:2,dispatch:4,parent:"factory"},power:{name:"Power station",cost:350,jobs:4,power:100},turbine:{name:"Turbine hall",cost:260,jobs:3,power:60,parent:"power"},solar:{name:"Solar array",cost:160,jobs:1,power:25,parent:"power"},water:{name:"Water tower",cost:220,jobs:2,water:100},pump:{name:"Pumping station",cost:180,jobs:2,water:45,parent:"water"},reservoir:{name:"Storage reservoir",cost:140,jobs:1,water:25,parent:"water"},treatment:{name:"Treatment unit",cost:290,jobs:3,water:70,parent:"water"},recycle:{name:"Recycling center",cost:300,jobs:4,waste:25},sorter:{name:"Sorting module",cost:150,jobs:2,waste:15,parent:"recycle"},incinerator:{name:"Incinerator",cost:240,jobs:3,waste:35,parent:"recycle"},generator:{name:"Recovery generator",cost:180,jobs:2,power:25,parent:"recycle"},park:{name:"Park",cost:70},firestation:{name:"Fire station",cost:360,jobs:4,fire:24},firebay:{name:"Engine bay",cost:180,jobs:2,fire:16,parent:"firestation"},clinic:{name:"Clinic",cost:320,jobs:4,health:20},ward:{name:"Treatment ward",cost:190,jobs:2,health:16,parent:"clinic"},police:{name:"Police station",cost:340,jobs:4,security:24},patrol:{name:"Patrol garage",cost:170,jobs:2,security:16,parent:"police"}};
+const catalog={road:{name:"Road",cost:15},home:{name:"Housing",cost:100,people:12},shop:{name:"Commerce",cost:180,jobs:8},mine:{name:"Quarry",cost:250,jobs:8,resource:"stone",extraction:8},crusher:{name:"Crusher",cost:150,jobs:2,resource:"stone",extraction:4,parent:"mine"},coalmine:{name:"Coal mine",cost:380,jobs:10,resource:"coal",extraction:10},coalshaft:{name:"Additional coal shaft",cost:210,jobs:4,resource:"coal",extraction:5,parent:"coalmine"},ironmine:{name:"Iron mine",cost:420,jobs:10,resource:"iron",extraction:8},ironshaft:{name:"Additional iron shaft",cost:240,jobs:4,resource:"iron",extraction:4,parent:"ironmine"},oilwell:{name:"Oil well",cost:450,jobs:6,resource:"oil",extraction:10},oilpump:{name:"Pump unit",cost:230,jobs:2,resource:"oil",extraction:5,parent:"oilwell"},farm:{name:"Farm",cost:260,jobs:6,resource:"crops",extraction:10},cropfield:{name:"Crop field",cost:100,jobs:2,resource:"crops",extraction:6,parent:"farm",localRichness:true},forestry:{name:"Forestry camp",cost:300,jobs:6,resource:"timber",extraction:9},loggingplot:{name:"Managed forest",cost:120,jobs:2,resource:"timber",extraction:5,parent:"forestry",localRichness:true},depot:{name:"Storage depot",cost:240,jobs:2,stoneStorage:60,goodsStorage:100},bulkstorage:{name:"Bulk materials yard",cost:160,jobs:1,stoneStorage:80,rawStorage:{coal:80,iron:80},parent:"depot"},grainstorage:{name:"Grain silos",cost:180,jobs:1,rawStorage:{crops:120},parent:"depot"},oilstorage:{name:"Oil tanks",cost:220,jobs:1,rawStorage:{oil:120},parent:"depot"},timberstorage:{name:"Timber yard",cost:140,jobs:1,rawStorage:{timber:100},parent:"depot"},goodsdepot:{name:"Distribution warehouse",cost:190,jobs:1,goodsStorage:150,parent:"depot"},factory:{name:"Factory",cost:400,jobs:12,processing:6,recipe:"materials"},rawyard:{name:"Raw material yard",cost:120,jobs:1,stoneStorage:60,parent:"factory"},processor:{name:"Processing line",cost:220,jobs:4,processing:4,recipe:"materials",parent:"factory"},assembly:{name:"Manufacturing hall",cost:320,jobs:5,processing:6,recipe:"materials",parent:"factory"},warehouse:{name:"Finished goods warehouse",cost:160,jobs:1,goodsStorage:100,parent:"factory"},loadingdock:{name:"Loading dock",cost:190,jobs:2,dispatch:4,parent:"factory"},power:{name:"Power station",cost:350,jobs:4,power:100},turbine:{name:"Turbine hall",cost:260,jobs:3,power:60,parent:"power"},solar:{name:"Solar array",cost:160,jobs:1,power:25,parent:"power"},water:{name:"Water tower",cost:220,jobs:2,water:100},pump:{name:"Pumping station",cost:180,jobs:2,water:45,parent:"water"},reservoir:{name:"Storage reservoir",cost:140,jobs:1,water:25,parent:"water"},treatment:{name:"Treatment unit",cost:290,jobs:3,water:70,parent:"water"},recycle:{name:"Recycling center",cost:300,jobs:4,waste:25},sorter:{name:"Sorting module",cost:150,jobs:2,waste:15,parent:"recycle"},incinerator:{name:"Incinerator",cost:240,jobs:3,waste:35,parent:"recycle"},generator:{name:"Recovery generator",cost:180,jobs:2,power:25,parent:"recycle"},park:{name:"Park",cost:70},firestation:{name:"Fire station",cost:360,jobs:4,fire:24},firebay:{name:"Engine bay",cost:180,jobs:2,fire:16,parent:"firestation"},clinic:{name:"Clinic",cost:320,jobs:4,health:20},ward:{name:"Treatment ward",cost:190,jobs:2,health:16,parent:"clinic"},police:{name:"Police station",cost:340,jobs:4,security:24},patrol:{name:"Patrol garage",cost:170,jobs:2,security:16,parent:"police"}};
 // Daily operating cost and utility demand by building type; offline assets still cost upkeep.
 const operatingProfiles={
  home:[1,1,1],shop:[3,2,1],mine:[4,3,2],factory:[5,4,3],
@@ -30,7 +64,7 @@ const operatingProfiles={
 };
 function operatingProfile(kind){const [upkeep,powerUse,waterUse]=operatingProfiles[kind]||[0,0,0];return {upkeep,powerUse,waterUse};}
 const neighbors=(x,y)=>[[x+1,y],[x-1,y],[x,y+1],[x,y-1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N).map(([a,b])=>id(a,b));
-function fresh(seed="citysim"){seed=String(seed);const tiles=generateTerrain(seed,N);tiles[id(12,12)].kind="road";return {version:4,seed,day:0,minute:360,money:6000,stone:0,coal:0,iron:0,oil:0,crops:0,timber:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:tiles.map(t=>({...t,zone:null}))};}
+function fresh(seed="citysim"){seed=String(seed);const tiles=generateTerrain(seed,N);tiles[id(12,12)].kind="road";return {version:4,seed,day:0,minute:360,money:6000,stone:0,coal:0,iron:0,oil:0,crops:0,timber:0,steel:0,fuel:0,lumber:0,food:0,cement:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:tiles.map(t=>({...t,zone:null}))};}
 function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles)||s.tiles.length!==N*N)return null;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeRawStocks(s);normalizeGeology(s);normalizeModules(s);syncCitizens(s);return s;}const next={...s,version:4,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeRawStocks(next);normalizeGeology(next);normalizeModules(next);syncCitizens(next);return next;}
 function reachable(s){const root=id(12,12),found=new Set([root]),queue=[root];for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of neighbors(k%N,Math.floor(k/N)))if(s.tiles[j].kind==="road"&&!found.has(j)){found.add(j);queue.push(j);}}return found;}
 function moduleOwner(s,k){
@@ -86,7 +120,7 @@ function active(s,k,roads){const b=catalog[s.tiles[k].kind];if(!b||s.tiles[k].ki
  return neighbors(k%N,Math.floor(k/N)).some(j=>roads.has(j));
 }
 function place(s,x,y,kind,owner=null){if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=N||y>=N)return "Outside map";const k=id(x,y),t=s.tiles[k],near=neighbors(x,y);if(kind==="bulldoze"){if(k===id(12,12))return "Entrance cannot be removed";if(!t.kind&&!t.zone)return "Nothing to remove";if(ownedModules(s,k).length)return "Remove modules first";t.kind=null;t.zone=null;delete t.owner;delete t.garbage;syncCitizens(s);return null;}const b=catalog[kind];if(!b)return "Select a tool";if(t.kind||t.terrain==="water")return "Tile unavailable";if(b.resource&&!b.parent&&richness(t,b.resource)<resources[b.resource].minimum)return b.name+" needs "+resources[b.resource].name.toLowerCase()+" richness of at least "+resources[b.resource].minimum+"%";if(b.parent){if(owner===null)owner=near.filter(j=>s.tiles[j].kind===b.parent).sort((a,b)=>a-b)[0]??null;const error=modulePlan(s,owner,kind,k);if(error)return error;}if(s.money<b.cost)return "Not enough funds";s.money-=b.cost;t.kind=kind;t.zone=null;if(b.parent)t.owner=owner;syncCitizens(s);return null;}
-function stats(s){const roads=reachable(s),a={homes:0,jobs:0,power:0,water:0,waste:0,mines:0,factories:0,shops:0,parks:0,buildings:0,offline:0,processing:0,stoneStorage:100,goodsStorage:100,rawStorage:{coal:100,iron:100,oil:100,crops:100,timber:100},dispatch:0,upkeep:0,powerUse:0,waterUse:0};s.tiles.forEach((t,k)=>{if(!t.kind||t.kind==="road")return;const profile=operatingProfile(t.kind);if(!active(s,k,roads)){a.offline++;a.upkeep+=Math.ceil(profile.upkeep/2);return;}a.upkeep+=profile.upkeep;a.powerUse+=profile.powerUse;a.waterUse+=profile.waterUse;const b=catalog[t.kind];a.buildings++;a.homes+=b.people||0;a.jobs+=b.jobs||0;a.power+=b.power||0;a.water+=b.water||0;a.waste+=b.waste||0;for(const key of ['processing','stoneStorage','goodsStorage','dispatch'])a[key]+=b[key]||0;for(const key of rawTypes)a.rawStorage[key]+=b.rawStorage?.[key]||0;const field={mine:"mines",factory:"factories",shop:"shops",park:"parks"}[t.kind];if(field)a[field]++;});a.utilities=utilityNetwork(s,roads);a.powerNeed=a.utilities.power.need;a.waterNeed=a.utilities.water.need;a.wasteReport=wasteNetwork(s,roads);a.wasteNeed=a.wasteReport.generated;a.service=Math.min(a.utilities.power.ratio,a.utilities.water.ratio);a.wasteRatio=a.wasteReport.need?a.wasteReport.collected/a.wasteReport.need:1;a.pollution=pollutionReport(s,roads);a.emergency=emergencyNetwork(s,a.pollution,roads);a.neighborhood=neighborhoodReport(s,a,roads);a.happiness=a.neighborhood.wellbeing;return a;}
+function stats(s){const roads=reachable(s),a={homes:0,jobs:0,power:0,water:0,waste:0,mines:0,factories:0,shops:0,parks:0,buildings:0,offline:0,processing:0,stoneStorage:100,goodsStorage:100,rawStorage:{coal:100,iron:100,oil:100,crops:100,timber:100},productStorage:Object.fromEntries(productTypes.map(key=>[key,100])),recipeCapacity:{},dispatch:0,upkeep:0,powerUse:0,waterUse:0};s.tiles.forEach((t,k)=>{if(!t.kind||t.kind==="road")return;const profile=operatingProfile(t.kind);if(!active(s,k,roads)){a.offline++;a.upkeep+=Math.ceil(profile.upkeep/2);return;}a.upkeep+=profile.upkeep;a.powerUse+=profile.powerUse;a.waterUse+=profile.waterUse;const b=catalog[t.kind];a.buildings++;a.homes+=b.people||0;a.jobs+=b.jobs||0;a.power+=b.power||0;a.water+=b.water||0;a.waste+=b.waste||0;for(const key of ['stoneStorage','goodsStorage','dispatch'])a[key]+=b[key]||0;if(b.recipe){a.recipeCapacity[b.recipe]=(a.recipeCapacity[b.recipe]||0)+(b.processing||0);if(b.recipe==='materials')a.processing+=b.processing||0;}for(const key of productTypes)a.productStorage[key]+=b.productStorage?.[key]||0;for(const key of rawTypes)a.rawStorage[key]+=b.rawStorage?.[key]||0;const field={mine:"mines",factory:"factories",shop:"shops",park:"parks"}[t.kind];if(field)a[field]++;});a.utilities=utilityNetwork(s,roads);a.powerNeed=a.utilities.power.need;a.waterNeed=a.utilities.water.need;a.wasteReport=wasteNetwork(s,roads);a.wasteNeed=a.wasteReport.generated;a.service=Math.min(a.utilities.power.ratio,a.utilities.water.ratio);a.wasteRatio=a.wasteReport.need?a.wasteReport.collected/a.wasteReport.need:1;a.pollution=pollutionReport(s,roads);a.emergency=emergencyNetwork(s,a.pollution,roads);a.neighborhood=neighborhoodReport(s,a,roads);a.happiness=a.neighborhood.wellbeing;return a;}
 
 const zones={residential:{name:"Residential",cost:5,building:"home"},commercial:{name:"Commercial",cost:8,building:"shop"},industrial:{name:"Industrial",cost:10,building:"factory"}};
 const validCell=p=>p&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&p.x>=0&&p.y>=0&&p.x<N&&p.y<N;
@@ -447,7 +481,7 @@ function siteExtraction(s,k){
 function operationReport(s,a=stats(s),trafficEfficiency=1,roads=reachable(s)){
  const counts=new Map();
  for(const c of s.citizens||[])if(Number.isInteger(c.job)&&c.route?.length)counts.set(c.job,(counts.get(c.job)||0)+1);
- const cells=new Map(),totals={extraction:0,processing:0,retail:0,dispatch:0,raw:{coal:0,iron:0,oil:0,crops:0,timber:0}};
+ const cells=new Map(),totals={extraction:0,processing:0,retail:0,dispatch:0,raw:{coal:0,iron:0,oil:0,crops:0,timber:0},recipes:{}};
  for(let k=0;k<s.tiles.length;k++){
   const kind=s.tiles[k].kind,b=catalog[kind];if(!b||kind==="road")continue;
   const connected=active(s,k,roads),profile=operatingProfile(kind),workers=counts.get(k)||0;
@@ -458,7 +492,7 @@ function operationReport(s,a=stats(s),trafficEfficiency=1,roads=reachable(s)){
   cells.set(k,row);
   if(b.resource){const output=siteExtraction(s,k)*efficiency;if(b.resource==="stone")totals.extraction+=output;else totals.raw[b.resource]+=output;}
   if(kind==="shop")totals.retail+=4*efficiency;
-  totals.processing+=(b.processing||0)*efficiency;totals.dispatch+=(b.dispatch||0)*efficiency;
+  if(b.recipe){const capacity=(b.processing||0)*efficiency;totals.recipes[b.recipe]=(totals.recipes[b.recipe]||0)+capacity;if(b.recipe==='materials')totals.processing+=capacity;}totals.dispatch+=(b.dispatch||0)*efficiency;
  }
  return {cells,totals};
 }
@@ -491,7 +525,7 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null){
    const garbage=a.wasteReport.cells.get(k);if(garbage){rows.push(['Garbage stored',String(garbage.stock)],['Waste generated / day',String(garbage.generated)],['Next collection',garbage.collected+' / '+garbage.need+(garbage.distance===null?' (out of range)':'')]);}
    const issues=[];if(environment?.air>=50||environment?.soil>=50)issues.push('High pollution');if(garbage?.stock>=6)issues.push('Garbage accumulation');if(!op.connected)issues.push("No road access");else{if(b.jobs&&op.staffing<1)issues.push("Understaffed");if(op.service<1)issues.push("Utility shortage");if(b.jobs&&op.efficiency<op.staffing*op.service-.001)issues.push("Commute delays");}
    if(b.resource){const cap=b.resource==="stone"?a.stoneStorage:a.rawStorage[b.resource];if((s[b.resource]||0)>=cap)issues.push("Resource storage full");}
-   if((b.processing||0)>0){if(!s.stone)issues.push("No stone");if(s.materials>=a.goodsStorage)issues.push("Goods storage full");}
+   if(b.recipe){const result=recipePlan(s,a,b.recipe,Math.max(1,b.processing||0));if(result){for(const item of result.shortages)issues.push("Insufficient "+itemNames[item].toLowerCase());for(const item of result.full)issues.push(itemNames[item]+" storage limited");}}
    rows.push(["Operation",issues.join(" · ")||"Ready"]);
   }
   const residents=(s.citizens||[]).filter(c=>c.home===k),employees=(s.citizens||[]).filter(c=>c.job===k);
@@ -518,7 +552,11 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null){
    if(!b.parent)rows.push(["Complex extraction / day",String([k,...ownedModules(s,k)].reduce((n,j)=>n+siteExtraction(s,j),0))+(connected?"":" (offline)")]);
    else rows.push(["Deposit source",b.localRichness?"Local parcel":"Main facility"]);
   }
-  if(t.kind==="factory")rows.push(["Input / output","1 stone → 2 materials"],["City stone stock",s.stone+" / "+a.stoneStorage],["City goods stock",s.materials+" / "+a.goodsStorage]);
+  if(b.recipe&&recipes[b.recipe]){
+   const recipe=recipes[b.recipe],capacity=(b.processing||0)*(op?.efficiency||0),preview=recipePlan(s,a,b.recipe,capacity);
+   rows.push(["Input / output",recipeDescription(recipe)],["Effective batches / day",String(Math.floor(capacity))],["Available batches",String(preview.batches)]);
+   for(const item of new Set([...Object.keys(recipe.inputs),...Object.keys(recipe.outputs)]))rows.push([itemNames[item]+" city stock",(s[item]||0)+" / "+stockCapacity(a,item)]);
+  }
   if(t.kind==="shop")rows.push(["Input","Materials"]);
  }
  let status=t.kind?(connected?"Connected":"No road access"):z?(zoneStatus(s,k,a,roads)?.label||"Zoned"):"Undeveloped terrain";
@@ -538,11 +576,16 @@ function industrialFlow(s,a,labor,operations=null){
  const extracted=Math.min(Math.max(0,a.stoneStorage-s.stone),Math.floor(operations?operations.extraction:a.mines*8*factor));
  s.stone+=extracted;
  const raw={};normalizeRawStocks(s);for(const key of rawTypes){raw[key]=Math.min(Math.max(0,(a.rawStorage?.[key]??100)-s[key]),Math.floor(Math.max(0,operations?.raw?.[key]||0)));s[key]+=raw[key];}
- const input=Math.min(s.stone,Math.floor(operations?operations.processing:a.processing*factor),Math.floor(Math.max(0,a.goodsStorage-s.materials)/2));
- s.stone-=input;s.materials+=input*2;
+ const recipeResults={};
+ // Fixed recipe order gives deterministic allocation of shared inputs.
+ for(const key of Object.keys(recipes)){
+  const capacity=key==='materials'?(operations?(operations.recipes?.[key]??operations.processing??0):(a.processing||0)*factor):(operations?(operations.recipes?.[key]||0):(a.recipeCapacity?.[key]||0)*factor);
+  recipeResults[key]=runRecipe(s,a,key,capacity);
+ }
+ const input=recipeResults.materials.consumed.stone;
  const salesCapacity=Math.floor(operations?Math.min(operations.retail*2,operations.retail+operations.dispatch):Math.min(a.shops*8,a.shops*4+a.dispatch)*factor);
  const sale=Math.min(s.materials,salesCapacity);s.materials-=sale;
- return {extracted,input,produced:input*2,sale,raw};
+ return {extracted,input,produced:recipeResults.materials.produced.materials,sale,raw,recipes:recipeResults};
 }
 function tick(s,grow=true){
  const workforce=grow?growCity(s):citizenSummary(s),a=stats(s),traffic=commuterPool(s,0),labor=Math.min(1,workforce.employed/Math.max(1,a.jobs))*traffic.productivity;
@@ -565,6 +608,6 @@ function advanceTime(s,minutes){
  }
  return {changed,days};
 }
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames}=engine();

@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.7.3, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.8.0, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -49,3 +49,5 @@ M6.4: quarry, coal mine, iron mine and oil well have distinct construction, staf
 M6.5: deterministic soil fertility and forest productivity fields are independent of harvestable surface objects. Farms and forestry camps extract crops/timber into separate shared stocks; crop fields and managed forest expansion plots use their own local suitability, while inheriting the parent road access. Suitability never depletes. Existing saved geological fields are preserved and only missing renewable fields generated. Selecting Farm or Forestry activates its overlay. Processing crops into food and timber into lumber follows in M7; inventories remain shared until logistics work. Run #27 validated and deployed M6.4.
 
 M6.6: a Storage depot provides additional stone and goods capacity; attach bulk yards, grain silos, oil tanks, timber yards and distribution warehouses for specialized storage. Each contributes fixed capacity to its matching city stock while road-connected. Removing or disconnecting storage retains overflow and stops further extraction into full stocks. No geological depletion. Inventory is citywide until physical logistics (M8); storage is infrastructure capacity rather than physical per-building cargo. M6.3 remains postponed. M6 implementation complete pending CI.
+
+M7.1: the recipe registry supports integer batches, multiple inputs and outputs, independent storage constraints, non-mutating previews and deterministic settlement. Existing factory/processing/manufacturing modules use the construction-material recipe; legacy daily production and retail economics are preserved. Steel, fuel, lumber, food and cement recipes and saved product stocks are defined but have no production buildings or buyers yet. Product stocks have provisional separate 100-unit capacities. Production is still pooled citywide. Run #29 validated and deployed M6.6.
