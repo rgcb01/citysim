@@ -273,8 +273,12 @@ try{
  // Highway built from the existing fine street, then a street access to its endpoint.
  await roadPage.keyboard.press('PageDown');
  await roadPage.locator('[data-tool=highway]').click();
- await roadPage.mouse.move(rx+132,ry+78);await roadPage.mouse.down();
- await roadPage.mouse.move(rx+228,ry+126,{steps:8});await roadPage.mouse.up();
+ // Use parcel centers instead of points exactly on shared tile boundaries.
+ await roadPage.mouse.move(rx+120,ry+72);await roadPage.mouse.down();
+ await roadPage.mouse.move(rx+216,ry+120,{steps:8});
+ assert.match(await roadPage.locator('#notice').textContent(),/1 highway access connection/);
+ await roadPage.mouse.up();
+ assert.match(await roadPage.locator('#notice').textContent(),/1 automatic highway connection/);
  await roadPage.locator('#save').click();
  const highwaySave=await roadPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
  assert.equal(highwaySave.tiles[roadEngine.id(69,64)].roadType,'citystreet');
