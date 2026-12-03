@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.9.4, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.9.5, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -71,3 +71,5 @@ M9.2–3 urban variants: residential and commercial buildings use independent de
 M9.4: zoned factories gain nine independent density/technology archetypes. All use the existing construction-material recipe, with higher technology trading electricity for throughput and lower emissions per output. Industrial technology uses local utility/access/safety and land-value thresholds as a provisional proxy until education arrives. Occupancy, demand, road ceiling and utility headroom gate redevelopment. Factory-family modules retain compatibility and ownership across variants, and compatible local stocks are retained. Existing specialized industries remain unchanged. Run #38 validated and deployed M9.2–3.
 
 M9.5: contiguous, flat, same-zone vacant parcels can be reserved by one urban building during development/redevelopment. Mansions and high-density buildings prefer 2×2; supermarkets and medium-density buildings generally prefer 1×2 or 2×1. Fallback to smaller footprints is allowed. Root holds all capacity, inventory and citizen references; access can use any parcel frontage. Reserved cells cannot be independently zoned or constructed; demolition clears the entire footprint and recovers root inventory. Overlay/inspector cover the whole footprint, and the isometric renderer draws a single larger building. Existing single-tile buildings remain valid; no forced mergers of occupied sites, no footprints above 2×2 yet. Run #39 validated and deployed M9.4.
+
+M9.6: zoned urban buildings track condition, consecutive stress days, abandonment and recovery. Two daily grace days precede 25 condition loss per bad day; healthy days repair 20. Prolonged severe road/service/pollution/garbage problems or vacancy in established low-demand towns can close buildings. Closure retains footprint, modules and isolated stock, removes operational housing/jobs/production and releases utilities. Three consecutive healthy days with demand and sufficient utilities reopen at 60 condition. Condition reduces effective production and residential attractiveness before closure. Manual specialized buildings are excluded. Building condition overlay, inspector and city summary added. Run #40 validated and deployed M9.5.

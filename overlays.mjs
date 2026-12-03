@@ -142,7 +142,18 @@ export function urbanOverlay(state,catalog,axis){
  for(let k=0;k<state.tiles.length;k++){const t=state.tiles[k],b=catalog?.[t.kind||state.tiles[t.urbanOwner]?.kind];if(b?.urban)cells.set(k,{value:b[axis],level:levels[b[axis]-1]});}
  return cells;
 }
+const conditionLevels=[{key:'healthy',label:'Healthy',color:'#79b38b'},{key:'wear',label:'Deteriorating',color:'#d8b769'},{key:'critical',label:'Critical',color:'#c66b60'},{key:'abandoned',label:'Abandoned',color:'#838983'}];
+export function conditionOverlay(state,catalog){
+ const cells=new Map();
+ for(let k=0;k<state.tiles.length;k++){
+  const t=state.tiles[k],root=t.kind?t:state.tiles[t.urbanOwner],b=catalog?.[root?.kind];
+  if(!b?.urban)continue;
+  const value=root.condition??100,level=conditionLevels[root.abandoned?3:value<=25?2:value<100?1:0];cells.set(k,{value,level});
+ }
+ return cells;
+}
 export const overlayRegistry={
+ buildingCondition:{name:'Building condition',legend:conditionLevels,modes:[],sample({state,catalog}){return conditionOverlay(state,catalog);}},
  urbanDensity:{name:'Urban density',legend:urbanDensityLevels,modes:[],sample({state,catalog}){return urbanOverlay(state,catalog,'density');}},
  urbanQuality:{name:'Building quality',legend:urbanQualityLevels,modes:[],sample({state,catalog}){return urbanOverlay(state,catalog,'quality');}},
  industryStatus:{name:'Industry status',legend:industryLevels,modes:[],sample({industry}){return industryOverlay(industry);}},

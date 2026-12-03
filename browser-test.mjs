@@ -36,6 +36,7 @@ try{
   await toggle.selectOption('wellbeing');assert.match(await legend.innerText(),/WELLBEING/);
   await toggle.selectOption('landValue');assert.match(await legend.innerText(),/LAND VALUE/);assert.match(await legend.innerText(),/Mean lot value/);
   await toggle.selectOption('urbanDensity');assert.match(await legend.innerText(),/URBAN DENSITY/);await toggle.selectOption('urbanQuality');assert.match(await legend.innerText(),/BUILDING QUALITY/);
+  await toggle.selectOption('buildingCondition');assert.match(await legend.innerText(),/BUILDING CONDITION/);assert.match(await legend.innerText(),/Abandoned/);
   await toggle.selectOption('industryStatus');assert.match(await legend.innerText(),/INDUSTRY STATUS/);assert.match(await legend.innerText(),/Missing inputs/);
   await toggle.selectOption('resourceCoal');assert.match(await legend.innerText(),/COAL RICHNESS/);assert.match(await legend.innerText(),/25% minimum richness/);
   await toggle.selectOption('resourceOil');assert.match(await legend.innerText(),/OIL RICHNESS/);
@@ -119,6 +120,7 @@ try{
  assert.equal(await page.locator('#inspect-title').textContent(),'Factory');
  assert.match(await page.locator('#inspect-rows').innerText(),/Technology level/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Building footprint/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Building condition/);
  assert.match(await page.locator('[data-module=processor]').innerText(),/\+4 stone\/day/);
  await page.locator('[data-module=processor]').click();
  await page.mouse.click(mx+48,my+60);
