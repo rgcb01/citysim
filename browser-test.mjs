@@ -89,6 +89,7 @@ try{
   await page.locator('[data-tool=farm]').click();assert.equal(await toggle.inputValue(),'resourceCrops');assert.match(await legend.innerText(),/SOIL FERTILITY/);
   await page.locator('[data-tool=forestry]').click();assert.equal(await toggle.inputValue(),'resourceTimber');assert.match(await legend.innerText(),/FOREST PRODUCTIVITY/);
   assert.match(await page.locator('#resource-summary').textContent(),/Crops/);
+  await page.locator('[data-tool=depot]').click();assert.equal(await page.locator('[data-tool=depot]').getAttribute('aria-pressed'),'true');
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }

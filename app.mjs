@@ -1,14 +1,14 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand} from './simulation.mjs?v=0.7.2';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.7.2';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.7.2';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand} from './simulation.mjs?v=0.7.3';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.7.3';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.7.3';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
 let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 let overlay='none',overlayMode='live',overlayCells=new Map(),trafficCache=null;
 let lastClockPaint=0,trafficPool=commuterPool(state),lastFrame=null,lastPaint=0,cityStatsCache=stats(state),roadCache=reachable(state),frameCars=[],facilityView=facilityLayout(state),operationsCache=null;
-const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',crusher:'#9d998d',coalmine:'#777f7a',coalshaft:'#888f88',ironmine:'#b39983',ironshaft:'#ad9584',oilwell:'#b8ae8c',oilpump:'#a5a18c',farm:'#bcad81',cropfield:'#a8b476',forestry:'#829b7c',loggingplot:'#72936b',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79',firestation:'#b77d70',firebay:'#c7a391',clinic:'#d0ded4',ward:'#c4d5cd',police:'#91a6b8',patrol:'#a5b7c1'};
-const labels={road:'Road',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',coalmine:'Coal mine',ironmine:'Iron mine',oilwell:'Oil well',farm:'Farm',forestry:'Forestry',power:'Power',water:'Water',recycle:'Recycle',park:'Park',firestation:'Fire',clinic:'Clinic',police:'Police',bulldoze:'Remove',inspect:'Inspect'};
+const colors={home:'#e9ddbd',shop:'#9dbbc5',mine:'#a49a88',crusher:'#9d998d',coalmine:'#777f7a',coalshaft:'#888f88',ironmine:'#b39983',ironshaft:'#ad9584',oilwell:'#b8ae8c',oilpump:'#a5a18c',farm:'#bcad81',cropfield:'#a8b476',forestry:'#829b7c',loggingplot:'#72936b',depot:'#adb6b0',bulkstorage:'#b6aa94',grainstorage:'#d4c5a4',oilstorage:'#a2b0b4',timberstorage:'#ad9576',goodsdepot:'#aab7b9',factory:'#b6a2a0',rawyard:'#9f9986',processor:'#a9a3b1',assembly:'#bca6a0',warehouse:'#b2b8ab',loadingdock:'#9da9a5',power:'#d0ad78',turbine:'#c9bca0',solar:'#526e85',water:'#9dbbd1',pump:'#a4bbc0',reservoir:'#88b5c3',treatment:'#c3d3c9',recycle:'#94b698',sorter:'#a4c9ad',incinerator:'#c6a193',generator:'#e0be78',park:'#83ac79',firestation:'#b77d70',firebay:'#c7a391',clinic:'#d0ded4',ward:'#c4d5cd',police:'#91a6b8',patrol:'#a5b7c1'};
+const labels={road:'Road',residential:'Residential',commercial:'Commercial',industrial:'Industrial',mine:'Quarry',coalmine:'Coal mine',ironmine:'Iron mine',oilwell:'Oil well',farm:'Farm',forestry:'Forestry',depot:'Storage',power:'Power',water:'Water',recycle:'Recycle',park:'Park',firestation:'Fire',clinic:'Clinic',police:'Police',bulldoze:'Remove',inspect:'Inspect'};
 const zoneColors={residential:'#86bb82',commercial:'#83a9d4',industrial:'#d9b66f'};
 function origin(){return {x:w/2+pan.x,y:h*.45-N*12*zoom+pan.y};}
 function project(x,y,z=0){const o=origin();return [o.x+(x-y)*24*zoom,o.y+((x+y)*12-z)*zoom];}
@@ -34,6 +34,7 @@ function tile(x,y,fill,stroke){const z=heightAt(x,y);polygon([project(x,y,z),pro
 function block(x,y,dx,dy,z,c){const a=localProject(x,y,z),b=localProject(x+dx,y,z),d=localProject(x+dx,y+dy,z),e=localProject(x,y+dy,z);polygon([b,d,localProject(x+dx,y+dy),localProject(x+dx,y)],'#788c83');polygon([e,d,localProject(x+dx,y+dy),localProject(x,y+dy)],'#a0afa2');polygon([a,b,d,e],c,'#64796c');}
 function line(a,b,c,width){ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=c;ctx.lineWidth=width;ctx.stroke();}
 const facilityPalettes={
+ depot:{pad:'#b8bdb1',edge:'#859388',link:'#d1d6c8'},
  farm:{pad:'#b9b78c',edge:'#8d936a',link:'#d4c9a3'},forestry:{pad:'#a6bb9c',edge:'#728b70',link:'#c6d0b1'},
  mine:{pad:'#bcb9aa',edge:'#8d897b',link:'#d4c9b5'},coalmine:{pad:'#aab0a8',edge:'#707d74',link:'#c4c9bc'},ironmine:{pad:'#bfb3a3',edge:'#9a897b',link:'#dac5aa'},oilwell:{pad:'#c5bda8',edge:'#948b72',link:'#d8cfad'},
  factory:{pad:'#b0b2a4',edge:'#7a8377',link:'#d2ccaf'},
@@ -121,6 +122,15 @@ function render(){
      const accent=v==='firestation'||v==='firebay'?'#a95248':'#527c9a';
      block(x+.19,y+.25,.22,.32,height+4,accent);
      line(localProject(x+.47,y+.22,height+1),localProject(x+.47,y+.77,height+1),'#e4e5dc',1.6*zoom);
+    }
+   }else if(['depot','bulkstorage','grainstorage','oilstorage','timberstorage','goodsdepot'].includes(v)){
+    if(v==='grainstorage'||v==='oilstorage'){
+     for(const dx of [.16,.55]){block(x+dx,y+.25,.28,.47,v==='grainstorage'?26:15,colors[v]);block(x+dx+.025,y+.29,.23,.39,v==='grainstorage'?28:17,'#d6d5c6');}
+    }else if(v==='bulkstorage'||v==='timberstorage'){
+     block(x+.10,y+.12,.80,.76,3,'#b5b5a6');
+     for(let i=0;i<3;i++)block(x+.15,y+.19+i*.22,.68,.13,v==='timberstorage'?7:10,v==='timberstorage'?'#947354':['#aba59a','#626f69','#af8973'][i]);
+    }else{
+     block(x+.10,y+.14,.80,.70,v==='depot'?18:23,colors[v]);for(let i=0;i<3;i++)block(x+.18+i*.23,y+.64,.17,.20,7,'#d3d4c6');
     }
    }else if(v==='farm'||v==='cropfield'){
     for(let i=0;i<5;i++){const y0=y+.12+i*.15;block(x+.10,y0,.80,.075,2,i%2?'#829956':'#a6b76d');}
@@ -275,7 +285,7 @@ function updateModulePanel(parent){
   b.type='button';b.dataset.module=o.kind;b.disabled=!o.cells.length;
   b.setAttribute('aria-pressed',String(moduleBuild?.kind===o.kind&&moduleBuild?.parent===parent));
   name.textContent=o.name+' · $'+o.cost;
-  details.textContent=[o.waste?'+'+o.waste+' waste capacity':'',o.power?'+'+o.power+' power capacity':'',o.water?'+'+o.water+' water capacity':'',o.processing?'+'+o.processing+' stone/day':'',o.stoneStorage?'+'+o.stoneStorage+' stone storage':'',o.goodsStorage?'+'+o.goodsStorage+' goods storage':'',o.dispatch?'+'+o.dispatch+' dispatch/day':'',o.fire?'+'+o.fire+' fire capacity':'',o.health?'+'+o.health+' health capacity':'',o.security?'+'+o.security+' police capacity':'',o.extraction?'+'+o.extraction+' max extraction/day':'','+'+o.jobs+' jobs','$'+o.upkeep+'/day',o.powerUse+' power / '+o.waterUse+' water',o.cells.length+' available tiles'].filter(Boolean).join(' · ');
+  details.textContent=[o.waste?'+'+o.waste+' waste capacity':'',o.power?'+'+o.power+' power capacity':'',o.water?'+'+o.water+' water capacity':'',o.processing?'+'+o.processing+' stone/day':'',o.stoneStorage?'+'+o.stoneStorage+' stone storage':'',o.goodsStorage?'+'+o.goodsStorage+' goods storage':'',o.dispatch?'+'+o.dispatch+' dispatch/day':'',o.fire?'+'+o.fire+' fire capacity':'',o.health?'+'+o.health+' health capacity':'',o.security?'+'+o.security+' police capacity':'',o.extraction?'+'+o.extraction+' max extraction/day':'',...Object.entries(o.rawStorage||{}).map(([key,cap])=>'+'+cap+' '+key+' storage'),'+'+o.jobs+' jobs','$'+o.upkeep+'/day',o.powerUse+' power / '+o.waterUse+' water',o.cells.length+' available tiles'].filter(Boolean).join(' · ');
   b.append(name,details);b.onclick=()=>{moduleBuild={parent,kind:o.kind};say('Choose a highlighted expansion tile · Esc to cancel');updateModulePanel(parent);render();};return b;
  }));
  $('module-cancel').hidden=!moduleBuild;

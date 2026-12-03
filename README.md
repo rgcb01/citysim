@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.7.2, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.7.3, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -47,3 +47,5 @@ M6.1–M6.2: resources are hidden underground richness fields, never terrain typ
 M6.4: quarry, coal mine, iron mine and oil well have distinct construction, staff, upkeep, service requirements and emission profiles. Each has an extraction expansion module whose output uses its owner's richness and its own staffing/utility efficiency. Construction tools select the matching underground layer. Coal, iron and oil accrue in separate shared stocks (100 each), with no depletion of geological richness. Stone retains its existing processing recipe. New raw materials have no consumption recipes or export revenue yet; these are M7/M8 work. M6.3 finite reserves is intentionally postponed by user request. Run #26 validated and deployed M6.1–M6.2.
 
 M6.5: deterministic soil fertility and forest productivity fields are independent of harvestable surface objects. Farms and forestry camps extract crops/timber into separate shared stocks; crop fields and managed forest expansion plots use their own local suitability, while inheriting the parent road access. Suitability never depletes. Existing saved geological fields are preserved and only missing renewable fields generated. Selecting Farm or Forestry activates its overlay. Processing crops into food and timber into lumber follows in M7; inventories remain shared until logistics work. Run #27 validated and deployed M6.4.
+
+M6.6: a Storage depot provides additional stone and goods capacity; attach bulk yards, grain silos, oil tanks, timber yards and distribution warehouses for specialized storage. Each contributes fixed capacity to its matching city stock while road-connected. Removing or disconnecting storage retains overflow and stops further extraction into full stocks. No geological depletion. Inventory is citywide until physical logistics (M8); storage is infrastructure capacity rather than physical per-building cargo. M6.3 remains postponed. M6 implementation complete pending CI.

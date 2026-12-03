@@ -584,3 +584,35 @@ assert.equal(sampleOverlay("resourceCrops",{state:renewableCity}).get(farmLot).v
 assert.equal(sampleOverlay("resourceTimber",{state:renewableCity}).get(forestLot).value,80);
 assert.equal(place(renewableCity,12,11,"bulldoze"),"Remove modules first");
 console.log("Agriculture, forestry, local field richness, infinite productivity, stock limits and save migration passed");
+
+const storageCity=fresh("storage");
+for(const t of storageCity.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(storageCity,{x:12,y:12},{x:15,y:12},"road").error,null);
+assert.equal(place(storageCity,13,11,"depot"),null);
+const storageRoot=id(13,11);
+assert.equal(place(storageCity,12,11,"bulkstorage",storageRoot),null);
+assert.equal(place(storageCity,14,11,"grainstorage",storageRoot),null);
+assert.equal(place(storageCity,13,10,"oilstorage",storageRoot),null);
+let storageStats=stats(storageCity);
+assert.equal(storageStats.stoneStorage,240);assert.equal(storageStats.goodsStorage,200);
+assert.equal(storageStats.rawStorage.coal,180);assert.equal(storageStats.rawStorage.iron,180);
+assert.equal(storageStats.rawStorage.crops,220);assert.equal(storageStats.rawStorage.oil,220);
+assert.equal(moduleOptions(storageCity,storageRoot).find(o=>o.kind==="oilstorage").rawStorage.oil,120);
+storageCity.coal=175;
+let storageFlow=industrialFlow(storageCity,storageStats,1,{extraction:0,processing:0,retail:0,dispatch:0,raw:{coal:10}});
+assert.equal(storageFlow.raw.coal,5);assert.equal(storageCity.coal,180);
+assert.equal(place(storageCity,12,11,"bulldoze"),null);
+assert.equal(stats(storageCity).rawStorage.coal,100);assert.equal(storageCity.coal,180);
+assert.equal(industrialFlow(storageCity,stats(storageCity),1,{extraction:0,processing:0,retail:0,dispatch:0,raw:{coal:10}}).raw.coal,0);
+assert.equal(storageCity.coal,180);
+assert.equal(place(storageCity,12,11,"timberstorage",storageRoot),null);
+assert.equal(stats(storageCity).rawStorage.timber,200);
+assert(inspectTile(storageCity,13,11).rows.some(([k,v])=>k==="Complex crude oil storage"&&v==="120"));
+assert.equal(migrate(JSON.parse(JSON.stringify(storageCity))).coal,180);
+assert.equal(place(storageCity,13,12,"bulldoze"),null);
+assert.equal(stats(storageCity).rawStorage.oil,100);
+assert.equal(stats(storageCity).rawStorage.timber,100);
+assert.equal(place(storageCity,13,12,"road"),null);
+assert.equal(stats(storageCity).rawStorage.oil,220);
+assert.equal(place(storageCity,13,11,"bulldoze"),"Remove modules first");
+console.log("Specialized storage, modular expansion, capacity, overflow preservation, road access and saves passed");
