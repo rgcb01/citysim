@@ -28,6 +28,8 @@ try{
   await toggle.selectOption('power');assert.equal(await legend.isVisible(),true);assert.equal(await mode.isVisible(),false);assert.match(await legend.innerText(),/Out of range/);
   await toggle.selectOption('water');assert.match(await legend.innerText(),/WATER/);assert.match(await legend.innerText(),/units delivered/);
   await toggle.selectOption('waste');assert.match(await legend.innerText(),/WASTE/);assert.match(await legend.innerText(),/Severe accumulation/);
+  await toggle.selectOption('air');assert.match(await legend.innerText(),/AIR POLLUTION/);assert.match(await legend.innerText(),/Severe/);
+  await toggle.selectOption('soil');assert.match(await legend.innerText(),/SOIL POLLUTION/);assert.match(await legend.innerText(),/Persistent soil/);
   await toggle.selectOption('none');assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
   await page.locator('#close-inspector').click();assert.equal(await panel.isVisible(),false);
   await page.locator('[data-tool=power]').click();
@@ -105,6 +107,8 @@ try{
  assert.match(await page.locator('#inspect-rows').innerText(),/Water supply/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Garbage stored/);
  assert.match(await page.locator('#inspect-rows').innerText(),/Next collection/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Air pollution/);
+ assert.match(await page.locator('#inspect-rows').innerText(),/Soil pollution/);
  await page.mouse.click(mx+48,my+42);
  assert.equal(await page.locator('#inspect-title').textContent(),'Processing line');
  assert.match(await page.locator('#inspect-rows').innerText(),/Operating efficiency/);

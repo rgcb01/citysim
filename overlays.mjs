@@ -66,12 +66,28 @@ export function wasteOverlay(state,report){
  }
  return cells;
 }
+export const pollutionLevels=[
+ {key:'clean',label:'Clean / low',color:'#9abf9b',max:10},
+ {key:'moderate',label:'Moderate',color:'#d8c77c',max:25},
+ {key:'high',label:'High',color:'#da965e',max:49},
+ {key:'severe',label:'Severe',color:'#bd655c',max:100}
+];
+export function pollutionOverlay(state,report,type){
+ const cells=new Map();if(!report)return cells;
+ for(const [k,row] of report.cells){
+  if(type==='soil'&&state.tiles[k].terrain==='water')continue;
+  const value=row[type];cells.set(k,{value,level:pollutionLevels.find(l=>value<=l.max)||pollutionLevels[3]});
+ }
+ return cells;
+}
+function pollutionLayer(type,name){return {name,legend:pollutionLevels,modes:[],sample({state,pollution}){return pollutionOverlay(state,pollution,type);}};}
 export const overlayRegistry={
  traffic:{name:'Traffic',legend:trafficLevels,modes:[{key:'live',label:'Live'},{key:'forecast',label:'Forecast'}],sample({state,traffic,pool,minute,mode}){
   const cells=new Map();
   for(let k=0;k<state.tiles.length;k++)if(state.tiles[k].kind==='road')cells.set(k,trafficCell(state,k,traffic,pool,minute,mode));
   return cells;
  }},
- power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water'),waste:{name:'Waste',legend:wasteLevels,modes:[],sample({state,waste}){return wasteOverlay(state,waste);}}
+ power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water'),waste:{name:'Waste',legend:wasteLevels,modes:[],sample({state,waste}){return wasteOverlay(state,waste);}},
+ air:pollutionLayer('air','Air pollution'),soil:pollutionLayer('soil','Soil pollution')
 };
 export function sampleOverlay(key,context){return overlayRegistry[key]?.sample(context)||new Map();}

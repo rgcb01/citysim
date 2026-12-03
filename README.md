@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.6.2, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.6.3, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -35,3 +35,5 @@ M5.1: electricity and water follow connected roads, with provisional maximum dis
 M5.2: Map layer selector replaces the single Traffic button. Electricity and Water views use cached allocation: building markers show full/partial/absent supply, sources have a distinct marker, and roads and undeveloped zoned lots show coverage and remaining capacity. Road coverage does not imply every neighboring building can be served. Layers remain independent of construction and Inspect. Run #20 validated and deployed M5.1.
 
 M5.3: occupied homes produce ceil(residents × .3) garbage/day; connected commercial/industrial buildings generate type-specific daily amounts. Garbage accumulates per tile and persists in saves. Recycling and compatible waste modules collect by connected road distance (10 edges), limited by nominal processing capacity. Older backlog is prioritized, then distance and tile ID. Collection settles at midnight. Severe backlog reduces local housing capacity by up to 40% and lowers city happiness through collection coverage. Demolition clears garbage on that tile. Waste overlay shows projected post-collection accumulation; inspector shows actual backlog and forecast collection. No physical garbage trucks or separate waste inventory at facilities yet; those belong to logistics and pollution milestones. Run #21 validated and deployed M5.2.
+
+M5.4: connected industrial, power and recycling buildings emit abstract air and soil pollution, with Manhattan distance falloff (4 and 2 tiles). Accumulated garbage also emits; parks mitigate local air pollution and accelerate soil recovery. Air is recomputed on city refresh; soil is saved per tile and settles daily, persists through demolition, and recovers gradually. Residential capacity and happiness decrease under elevated pollution. The Air pollution and Soil pollution layers and inspector expose indices from 0 to 100. Nominal connected-facility emissions, not a physical dispersion or wind model; no real-world concentration units. Run #22 validated and deployed M5.3.
