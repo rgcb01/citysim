@@ -1,4 +1,4 @@
-import {commuterPool} from './traffic.mjs?v=0.6.0';
+import {commuterPool} from './traffic.mjs?v=0.6.1';
 import {generateTerrain} from './terrain.mjs';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
@@ -156,9 +156,9 @@ function utilityDemand(kind,type){
 function utilityNetwork(s,roads=reachable(s)){
  const accesses=new Map(),trees=new Map(),cells=new Map(),result={cells};
  for(let k=0;k<s.tiles.length;k++){
-  const t=s.tiles[k];if(t.kind==="road"||(!t.kind&&!t.zone))continue;
+  const t=s.tiles[k];if(!t.kind&&!t.zone)continue;
   const access=accessRoads(s,k,roads);accesses.set(k,access);
-  if(t.kind)cells.set(k,{connected:access.length>0,service:0});
+  if(t.kind&&t.kind!=="road")cells.set(k,{connected:access.length>0,service:0});
  }
  function distance(tree,access){let best=Infinity;for(const k of access){const d=tree.distance[k];if(d>=0)best=Math.min(best,d);}return best;}
  for(const type of ["power","water"]){
@@ -190,7 +190,7 @@ function utilityNetwork(s,roads=reachable(s)){
    const choices=candidates(k);
    coverage.set(k,{distance:choices[0]?.distance??null,remaining:choices.reduce((n,c)=>n+c.source.left,0)});
   }
-  result[type]={need,supplied,ratio:need?supplied/need:sources.length?1:0,capacity:sources.reduce((n,r)=>n+r.capacity,0),remaining:sources.reduce((n,r)=>n+r.left,0),coverage};
+  result[type]={need,supplied,ratio:need?supplied/need:sources.length?1:0,capacity:sources.reduce((n,r)=>n+r.capacity,0),remaining:sources.reduce((n,r)=>n+r.left,0),coverage,sources:new Map(sources.map(r=>[r.k,{capacity:r.capacity,remaining:r.left}]))};
  }
  for(const cell of cells.values())cell.service=cell.connected?Math.min(cell.power.ratio,cell.water.ratio):0;
  return result;

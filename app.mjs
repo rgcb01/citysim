@@ -1,6 +1,6 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport} from './simulation.mjs?v=0.6.0';
-import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.6.0';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.6.0';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand} from './simulation.mjs?v=0.6.1';
+import {commuterPool,trafficFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity} from './traffic.mjs?v=0.6.1';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.6.1';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -151,9 +151,12 @@ function render(){
    }else{
     block(x+.10,y+.12,.8,.76,v==='water'?30:v==='factory'?24:16,colors[v]);if(['factory','power','incinerator'].includes(v))block(x+.60,y+.23,.16,.16,35,'#b1aaa1');
    }
-   if(!active(state,k,roads)||(t.zone&&(cityStats.utilities.cells.get(k)?.service??0)<1)){const [px,py]=localProject(x+.5,y+.5,35);ctx.fillStyle='#b76c48';ctx.beginPath();ctx.arc(px,py,3.5*zoom,0,Math.PI*2);ctx.fill();}
+   if(overlay!=='none'&&overlay!=='traffic'&&overlayCells.has(k)){
+    const marker=overlayCells.get(k),[px,py]=localProject(x+.5,y+.5,42);
+    ctx.beginPath();ctx.arc(px,py,5*zoom,0,Math.PI*2);ctx.fillStyle=marker.level.color;ctx.fill();ctx.strokeStyle='#f8faf3';ctx.lineWidth=1.5*zoom;ctx.stroke();
+   }else if(!active(state,k,roads)||(t.zone&&(cityStats.utilities.cells.get(k)?.service??0)<1)){const [px,py]=localProject(x+.5,y+.5,35);ctx.fillStyle='#b76c48';ctx.beginPath();ctx.arc(px,py,3.5*zoom,0,Math.PI*2);ctx.fill();}
   }else if(t.zone){
-   tile(x,y,zoneColors[t.zone]||land,'#f4f5df');
+   tile(x,y,overlayCells.get(k)?.level.color||zoneColors[t.zone]||land,'#f4f5df');
    if(zoneStatus(state,k,cityStats,roads)?.code==='road'){const [px,py]=localProject(x+.5,y+.5,1);ctx.fillStyle='#a25739';ctx.fillRect(px-2*zoom,py-2*zoom,4*zoom,4*zoom);}
   }else if(t.terrain==='forest'){
    for(const [dx,dy,h] of [[.26,.30,13],[.66,.62,19]]){block(x+dx-.035,y+dy-.035,.07,.07,6,'#897e65');const a=localProject(x+dx,y+dy,h),b=localProject(x+dx+.19,y+dy+.16,4),c=localProject(x+dx-.18,y+dy+.16,4),d=localProject(x+dx-.18,y+dy-.15,4);polygon([a,b,c],'#577e5f');polygon([a,c,d],'#75966d');}
@@ -176,22 +179,29 @@ function updateClock(){
  $('traffic-summary').textContent=r.roadTrips+' on the road · '+r.working+' working · '+r.shopping+' shopping';$('congestion-summary').textContent=traffic.congested+' congested tiles · '+Math.round(traffic.averageDelay)+' min avg. work delay · '+Math.round(traffic.productivity*100)+'% expected work efficiency';
 }
 function updateOverlay(){
- overlayCells=sampleOverlay(overlay,{state,traffic:trafficCache,pool:trafficPool,minute:state.minute??360,mode:overlayMode});
+ overlayCells=sampleOverlay(overlay,{state,traffic:trafficCache,pool:trafficPool,minute:state.minute??360,mode:overlayMode,utilities:cityStatsCache.utilities,demandForLot:(zone,type)=>utilityDemand(zones[zone]?.building,type)});
  const legend=$('overlay-legend'),layer=overlayRegistry[overlay];legend.hidden=!layer;
  if(!layer)return;
- $('overlay-caption').textContent=overlayMode==='forecast'?'Expected vehicles per 15-minute interval':'Vehicles currently on each road tile';
- $('overlay-count').textContent=[...overlayCells.values()].filter(c=>c.ratio>1).length+' / '+overlayCells.size+' roads above capacity';
+ $('overlay-title').textContent=layer.name.toUpperCase();
+ if(overlay==='traffic'){
+  $('overlay-caption').textContent=overlayMode==='forecast'?'Expected vehicles per 15-minute interval':'Vehicles currently on each road tile';
+  $('overlay-count').textContent=[...overlayCells.values()].filter(c=>c.ratio>1).length+' / '+overlayCells.size+' roads above capacity';
+ }else{
+  const u=cityStatsCache.utilities[overlay]; // summary uses actual network allocation
+  $('overlay-caption').textContent='Building markers show actual supply; roads and lots show coverage and spare capacity.';
+  $('overlay-count').textContent=u.supplied+' / '+u.need+' units delivered · '+u.remaining+' spare';
+ }
 }
 function setOverlay(key){
- overlay=overlayRegistry[key]?key:'none';$('overlay-toggle').setAttribute('aria-pressed',String(overlay!=='none'));
- $('overlay-mode').hidden=overlay==='none';
+ overlay=overlayRegistry[key]?key:'none';$('overlay-select').value=overlay;
+ $('overlay-mode').hidden=overlay!=='traffic';
  if(overlay!=='none'){
   const layer=overlayRegistry[overlay];
   $('overlay-swatches').replaceChildren(...layer.legend.map(l=>{const el=document.createElement('span'),swatch=document.createElement('i');swatch.style.background=l.color;el.append(swatch,document.createTextNode(l.label));return el;}));
  }
  updateOverlay();render();
 }
-$('overlay-toggle').onclick=()=>setOverlay(overlay==='traffic'?'none':'traffic');
+$('overlay-select').onchange=e=>setOverlay(e.target.value);
 $('overlay-mode').onchange=e=>{overlayMode=e.target.value;updateOverlay();render();};
 function updateInspector(a=stats(state)){
  const panel=$('inspector'),data=tool==='inspect'&&selected?inspectTile(state,selected.x,selected.y,a,roadCache,operationsCache):null;

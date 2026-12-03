@@ -1,6 +1,6 @@
 # CitySim
 
-Lightweight isometric city and industry simulation. Prototype 0.6.0, dependency-free Canvas 2D and ES modules.
+Lightweight isometric city and industry simulation. Prototype 0.6.1, dependency-free Canvas 2D and ES modules.
 
 Run `python -m http.server 8000` and visit http://localhost:8000. Run `node test.mjs` for smoke tests.
 
@@ -31,3 +31,5 @@ M4.5: shared facility footprints are derived from explicit ownership and cached 
 M4.6: each building has explicit daily upkeep and utility demand; disconnected assets pay half upkeep (rounded up) and consume no utilities. Industrial extraction, processing, dispatch and sales use their own assigned workers, commute efficiency and city utility availability, rather than the citywide employment ratio. Inspect shows staffing, efficiency, diagnostics and total complex upkeep/consumption. HUD shows current upkeep and last settled budget. Utility generation remains nominal to avoid circular startup dependency; storage stays pooled and physical deliveries are future milestones. Costs are provisional balance values. Run #18 validated and deployed M4.5.
 
 M5.1: electricity and water follow connected roads, with provisional maximum distances of 10 and 8 road edges respectively. Capacity is assigned nearest-first with deterministic ties and can combine multiple sources; residential demand reserves full housing occupancy. Building growth and industrial efficiency respond to local supply, while inspector reports delivered/required units. This is a road-corridor model, not physical electrical wiring or pipes. Generation is nominal and does not depend on other utilities yet. Run #19 validated and deployed M4.6.
+
+M5.2: Map layer selector replaces the single Traffic button. Electricity and Water views use cached allocation: building markers show full/partial/absent supply, sources have a distinct marker, and roads and undeveloped zoned lots show coverage and remaining capacity. Road coverage does not imply every neighboring building can be served. Layers remain independent of construction and Inspect. Run #20 validated and deployed M5.1.

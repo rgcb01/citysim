@@ -22,10 +22,12 @@ try{
   const cx=canvas.x+canvas.width/2,cy=canvas.y+canvas.height*.45;
   await page.mouse.click(cx,cy+12);
   assert.equal(await title.textContent(),'Road');
-  const toggle=page.locator('#overlay-toggle'),legend=page.locator('#overlay-legend'),mode=page.locator('#overlay-mode');
-  await toggle.click();assert.equal(await legend.isVisible(),true);assert.equal(await toggle.getAttribute('aria-pressed'),'true');assert.match(await legend.innerText(),/Free flow/);assert.match(await page.locator('#inspect-rows').innerText(),/Current load/);
+  const toggle=page.locator('#overlay-select'),legend=page.locator('#overlay-legend'),mode=page.locator('#overlay-mode');
+  await toggle.selectOption('traffic');assert.equal(await legend.isVisible(),true);assert.equal(await toggle.inputValue(),'traffic');assert.match(await legend.innerText(),/Free flow/);assert.match(await page.locator('#inspect-rows').innerText(),/Current load/);
   await mode.selectOption('forecast');assert.match(await legend.innerText(),/Expected vehicles/);assert.equal(await title.textContent(),'Road');
-  await toggle.click();assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
+  await toggle.selectOption('power');assert.equal(await legend.isVisible(),true);assert.equal(await mode.isVisible(),false);assert.match(await legend.innerText(),/Out of range/);
+  await toggle.selectOption('water');assert.match(await legend.innerText(),/WATER/);assert.match(await legend.innerText(),/units delivered/);
+  await toggle.selectOption('none');assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
   await page.locator('#close-inspector').click();assert.equal(await panel.isVisible(),false);
   await page.locator('[data-tool=power]').click();
   await page.mouse.click(cx+24,cy);
@@ -62,6 +64,8 @@ try{
   assert.match(await page.locator('#inspect-rows').innerText(),/Pumping station/);
   assert.match(await page.locator('#inspect-rows').innerText(),/145/);
   assert.match(await page.locator('#notice').textContent(),/Pumping station added/);
+  await toggle.selectOption('water');assert.match(await legend.innerText(),/units delivered/);assert.equal(await title.textContent(),'Water tower');
+  await toggle.selectOption('none');
   await page.locator('#save').click();const moduleSave=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
   assert.equal(moduleSave.tiles[13*24+13].owner,13*24+12);
   assert.equal(moduleSave.tiles[11*24+13].kind,'turbine');assert.equal(moduleSave.tiles[11*24+13].owner,11*24+12);

@@ -352,3 +352,18 @@ assert.equal(supply.water.supplied,100);
 assert.deepEqual([...utilityNetwork(limited).cells],[...supply.cells]);
 assert(inspectTile(limited,12,13).rows.some(([k])=>k==="Power supply"));
 console.log("Utility road distance, capacity allocation, local housing and disconnection passed");
+
+import {utilityOverlay} from './overlays.mjs';
+const powerLayer=utilityOverlay(limited,supply,'power',()=>6);
+assert.equal(powerLayer.get(id(12,11)).level.key,'source');
+assert.equal(powerLayer.get(id(12,13)).level.key,'full');
+assert.equal([...powerLayer.values()].some(c=>c.level.key==='none'||c.level.key==='partial'),true);
+assert.equal(powerLayer.has(id(0,0)),false);
+const waterLayer=utilityOverlay(limited,supply,'water',()=>7);
+assert.equal(waterLayer.get(id(13,11)).level.key,'source');
+assert.equal(waterLayer.get(id(13,13)).level.key,'full');
+assert.equal(waterLayer.has(id(12,12)),true);
+const distantLayer=utilityOverlay(networkCity,utilityNetwork(networkCity),'water',()=>7);
+assert.equal(distantLayer.get(id(23,13)).level.key,'range');
+assert.equal(sampleOverlay('power',{state:limited,utilities:supply,demandForLot:()=>6}).size,powerLayer.size);
+console.log("Utility overlays distinguish sources, actual supply, spare capacity and disconnected zones");
