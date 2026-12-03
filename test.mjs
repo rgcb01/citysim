@@ -1231,3 +1231,37 @@ assert.equal(tradeForecast.rows.furniture.projected,tradeCity.furniture);
 assert.equal(tradeSettled.consumption.retailUsed,4);
 assert.equal(tradeSettled.consumption.revenue,32);
 console.log("Income-based household shopping, food priority, cash conservation, store throughput, unmet causes and forecast purity passed");
+
+import {migrationReport,migrationLedger,householdMigrationStress,settleMigration} from './simulation.mjs';
+const migrationCity=fresh("household-migration");for(const t of migrationCity.tiles){t.terrain="grass";t.elevation=0;}migrationCity.money=30000;
+assert.equal(buildArea(migrationCity,{x:12,y:12},{x:18,y:12},"road").error,null);
+for(const [x,y,kind] of [[12,11,"power"],[13,11,"water"],[12,13,"home"],[13,13,"mansion"],[14,13,"factory"]])assert.equal(place(migrationCity,x,y,kind),null);
+const moveFrom=id(12,13),moveTo=id(13,13);
+assert(migrationReport(migrationCity).arrivalCapacity>0);
+migrationCity.citizens=[{id:1,householdId:1,worker:true,home:moveFrom,savings:150,averageIncome:20},{id:2,householdId:1,worker:false,home:moveFrom,savings:150,averageIncome:20}];migrationCity.pop=2;
+syncCitizens(migrationCity);migrationCity.day=4;
+let moveStats=stats(migrationCity);
+Object.assign(moveStats.neighborhood.cells.get(moveFrom),{wellbeing:55,service:1});
+Object.assign(moveStats.neighborhood.cells.get(moveTo),{wellbeing:90,service:1});
+assert.equal(settleMigration(migrationCity,moveStats).moves,1);
+assert(migrationCity.citizens.every(c=>c.home===moveTo&&c.householdId===1));
+assert.equal(migrationLedger(migrationCity).moves,1);
+const movedReload=migrate(JSON.parse(JSON.stringify(migrationCity)));
+assert(movedReload.citizens.every(c=>c.lastMoveDay===4&&c.householdId===1));
+assert.equal(movedReload.migration.moves,1);
+const recoveryCity=migrate(JSON.parse(JSON.stringify(movedReload)));
+recoveryCity.day=8;
+for(const c of recoveryCity.citizens){c.savings=0;c.averageIncome=0;c.rentDue=6;c.rentPaid=0;c.unmetExpenses=5;}
+const recoveryStats=stats(recoveryCity);
+assert.equal(settleMigration(recoveryCity,recoveryStats).moves,1);
+assert(recoveryCity.citizens.every(c=>c.home===moveFrom&&c.householdId===1));
+for(const c of movedReload.citizens){c.savings=0;c.averageIncome=0;c.unmetExpenses=5;}
+let severe=stats(movedReload);
+Object.assign(severe.neighborhood.cells.get(moveTo),{service:0,wellbeing:10});
+Object.assign(severe.neighborhood.cells.get(moveFrom),{service:0,wellbeing:10});
+for(let i=0;i<6;i++){movedReload.day++;settleMigration(movedReload,severe);assert.equal(movedReload.pop,2);}
+movedReload.day++;assert.equal(settleMigration(movedReload,severe).departures,2);
+assert.equal(movedReload.pop,0);assert.equal(movedReload.migration.departures,2);
+assert.equal(movedReload.migration.reasons.Utilities,2);
+const noHomes=fresh("no-immigration");assert.equal(migrationReport(noHomes).arrivalCapacity,0);
+console.log("Migration opportunity, household mobility, persistent stress, whole-family departures and save compatibility passed");
