@@ -44,12 +44,34 @@ export function utilityOverlay(state,network,type,demandForLot){
 function utilityLayer(type,name){
  return {name,legend:utilityLevels,modes:[],sample({state,utilities,demandForLot}){return utilityOverlay(state,utilities,type,demandForLot);}};
 }
+export const wasteLevels=[
+ {key:'clean',label:'Collected / clean',color:'#79b38b'},
+ {key:'partial',label:'Waste accumulating',color:'#d8b769'},
+ {key:'overflow',label:'Severe accumulation',color:'#c66b60'},
+ {key:'range',label:'Outside collection range',color:'#8a8691'},
+ {key:'available',label:'Collection capacity',color:'#91b5c8'},
+ {key:'source',label:'Waste facility',color:'#d4c377'}
+];
+export function wasteOverlay(state,report){
+ const cells=new Map();if(!report)return cells;
+ const levels=Object.fromEntries(wasteLevels.map(l=>[l.key,l]));
+ for(const [k,c] of report.coverage){
+  const row=report.cells.get(k),source=report.sources.get(k),t=state.tiles[k];
+  let key;
+  if(source)key='source';
+  else if(row&&(row.need||row.stock))key=row.remaining>=12?'overflow':row.remaining>0?'partial':'clean';
+  else if(t.kind==='road'||t.zone&&!t.kind)key=c.distance===null?'range':c.remaining>0?'available':'partial';
+  else continue;
+  cells.set(k,{level:levels[key]});
+ }
+ return cells;
+}
 export const overlayRegistry={
  traffic:{name:'Traffic',legend:trafficLevels,modes:[{key:'live',label:'Live'},{key:'forecast',label:'Forecast'}],sample({state,traffic,pool,minute,mode}){
   const cells=new Map();
   for(let k=0;k<state.tiles.length;k++)if(state.tiles[k].kind==='road')cells.set(k,trafficCell(state,k,traffic,pool,minute,mode));
   return cells;
  }},
- power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water')
+ power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water'),waste:{name:'Waste',legend:wasteLevels,modes:[],sample({state,waste}){return wasteOverlay(state,waste);}}
 };
 export function sampleOverlay(key,context){return overlayRegistry[key]?.sample(context)||new Map();}

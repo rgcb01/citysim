@@ -367,3 +367,32 @@ const distantLayer=utilityOverlay(networkCity,utilityNetwork(networkCity),'water
 assert.equal(distantLayer.get(id(23,13)).level.key,'range');
 assert.equal(sampleOverlay('power',{state:limited,utilities:supply,demandForLot:()=>6}).size,powerLayer.size);
 console.log("Utility overlays distinguish sources, actual supply, spare capacity and disconnected zones");
+
+import {wasteNetwork,settleWaste,wasteHousingFactor,WASTE_RANGE} from './simulation.mjs';
+import {wasteOverlay} from './overlays.mjs';
+const refuse=fresh("waste-test");
+for(const t of refuse.tiles){t.terrain="grass";t.elevation=0;}
+assert.equal(buildArea(refuse,{x:12,y:12},{x:23,y:12},"road").error,null);
+for(const [x,y,k] of [[12,11,"recycle"],[12,13,"factory"],[23,13,"factory"],[13,11,"sorter"]])assert.equal(place(refuse,x,y,k),null);
+const nearWaste=id(12,13),farWaste=id(23,13);
+assert.equal(WASTE_RANGE,10);
+let refusePlan=wasteNetwork(refuse);
+assert.equal(refusePlan.capacity,40);
+assert.equal(refusePlan.generated,4);assert.equal(refusePlan.collected,2);assert.equal(refusePlan.cells.get(farWaste).distance,null);
+assert.equal(refuse.tiles[farWaste].garbage,undefined);
+for(let d=0;d<6;d++)settleWaste(refuse);
+assert.equal(refuse.tiles[farWaste].garbage,12);assert.equal(wasteHousingFactor(refuse.tiles[farWaste]),.6);
+assert.equal(wasteOverlay(refuse,wasteNetwork(refuse)).get(farWaste).level.key,'overflow');
+assert.equal(migrate(JSON.parse(JSON.stringify(refuse))).tiles[farWaste].garbage,12);
+assert.equal(place(refuse,23,11,"recycle"),null);
+refusePlan=wasteNetwork(refuse);assert.equal(refusePlan.collected,16);
+settleWaste(refuse,refusePlan);assert.equal(refuse.tiles[farWaste].garbage,undefined);
+assert.equal(wasteOverlay(refuse,wasteNetwork(refuse)).get(farWaste).level.key,'clean');
+refuse.tiles[nearWaste].garbage=100;
+refusePlan=wasteNetwork(refuse);assert(refusePlan.collected<=refusePlan.capacity);assert.equal(refusePlan.need-refusePlan.collected,refusePlan.remaining);
+assert.equal(place(refuse,20,12,"bulldoze"),null);
+refuse.tiles[farWaste].garbage=10;
+assert.equal(wasteNetwork(refuse).cells.get(farWaste).collected,0);
+assert.equal(place(refuse,23,13,"bulldoze"),null);assert.equal(refuse.tiles[farWaste].garbage,undefined);
+assert(inspectTile(refuse,12,13).rows.some(([k,v])=>k==="Garbage stored"&&v==="100"));
+console.log("Persistent garbage, daily collection, route range, capacity, housing penalty, save and overlay passed");
