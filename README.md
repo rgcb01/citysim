@@ -131,3 +131,6 @@ Road construction feedback: a non-interactive HUD appears only for road tools, w
 
 ### Road visual polish (0.12.9)
 Street and highway asphalt are distinguished by width, surface color, shoulders and lane markings. Raised road decks now have concrete piers, caps, fascia, parapets and soft ground shadows. Tunnel approaches draw portal frames and dark openings; cars have width-correct glass and lights. Intersection centers use shorter markings to reduce visual clutter. Rendering-only changes preserve existing geometry, costs, traffic and saves. Visual assets remain procedural canvas shapes.
+
+### Landscape art pass (0.13.0)
+The normal city view uses a muted elevation-dependent terrain palette with stable coordinate-based variation, softer natural ground without permanent parcel outlines, water highlights and shore edges, layered cliff tones, varied deciduous/conifer silhouettes, ground shadows, and landscaped parks with paths, trees and benches. Construction tools restore grid guides. Cosmetic drawing does not intercept terrain selection or mutate saves; no new simulation systems are introduced. The browser suite continues to exercise inspection and road placement. Visual review remains necessary.
