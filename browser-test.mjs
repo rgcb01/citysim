@@ -90,6 +90,8 @@ try{
   await page.locator('[data-tool=forestry]').click();assert.equal(await toggle.inputValue(),'resourceTimber');assert.match(await legend.innerText(),/FOREST PRODUCTIVITY/);
   assert.match(await page.locator('#resource-summary').textContent(),/Crops/);
   await page.locator('[data-tool=depot]').click();assert.equal(await page.locator('[data-tool=depot]').getAttribute('aria-pressed'),'true');
+  for(const kind of ['steelmill','refinery','sawmill','foodplant','cementplant']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
+  assert.match(await page.locator('#product-summary').textContent(),/steel/);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
   await page.close();
  }

@@ -642,3 +642,43 @@ assert.equal(runRecipe(recipeCity,recipeStats,"food",-2).batches,0);
 assert.equal(migrate(JSON.parse(JSON.stringify(recipeCity))).food,9);
 assert.equal(Object.keys(recipes).length,6);
 console.log("Data-driven recipes, atomic integer batches, multiple inputs, capacity, deterministic flow and saves passed");
+
+const primaryCity=fresh("primary-industry");for(const t of primaryCity.tiles){t.terrain="grass";t.elevation=0;}
+primaryCity.money=20000;
+assert.equal(buildArea(primaryCity,{x:12,y:12},{x:20,y:12},"road").error,null);
+const primaryCases=[[12,"steelmill","blastfurnace","steel",8],[13,"refinery","distillation","fuel",8],[14,"sawmill","sawline","lumber",6],[15,"foodplant","packline","food",6],[16,"cementplant","cementkiln","cement",7]];
+for(const [x,kind,module,key,total] of primaryCases){
+ const k=id(x,11);assert.equal(place(primaryCity,x,11,kind),null);
+ assert.equal(place(primaryCity,x,10,module,k),null);
+ assert.equal(stats(primaryCity).recipeCapacity[key],total);
+ assert.equal(moduleOptions(primaryCity,k)[0].recipe,key);
+ assert.equal(place(primaryCity,x,11,"bulldoze"),"Remove modules first");
+ assert(inspectTile(primaryCity,x,11).rows.some(([label,value])=>label==="Complex recipe batches / day"&&value===String(total)));
+}
+assert.equal(place(primaryCity,18,11,"power"),null);
+assert.equal(place(primaryCity,19,11,"water"),null);
+assert.equal(place(primaryCity,20,11,"depot"),null);
+assert.equal(place(primaryCity,20,10,"goodsdepot",id(20,11)),null);
+assert.equal(place(primaryCity,21,11,"oilstorage",id(20,11)),null);
+let primaryStats=stats(primaryCity);
+assert.equal(primaryStats.productStorage.steel,160);assert.equal(primaryStats.productStorage.fuel,220);
+assert.equal(primaryStats.productStorage.food,160);
+assert(inspectTile(primaryCity,20,11).rows.some(([label,value])=>label==="Complex fuel storage"&&value==="120"));
+primaryCity.iron=60;primaryCity.coal=60;primaryCity.oil=60;primaryCity.timber=60;primaryCity.crops=60;primaryCity.stone=60;
+// Full staffing fixture for operation-to-recipe integration (citizens normally assigned by syncCitizens).
+primaryCity.citizens=[];let workerId=1;
+for(const [x,kind,module] of primaryCases)for(const [y,type] of [[11,kind],[10,module]])for(let i=0;i<catalog[type].jobs;i++)primaryCity.citizens.push({id:workerId++,worker:true,job:id(x,y),route:[id(x,12)]});
+const primaryOps=operationReport(primaryCity,primaryStats,1);
+for(const [, , ,key,total] of primaryCases)assert.equal(primaryOps.totals.recipes[key],total);
+const primaryFlow=industrialFlow(primaryCity,primaryStats,1,primaryOps.totals);
+assert.equal(primaryCity.steel,16);assert.equal(primaryCity.fuel,24);assert.equal(primaryCity.lumber,18);assert.equal(primaryCity.food,18);assert.equal(primaryCity.cement,21);
+assert.equal(primaryCity.iron,44);assert.equal(primaryCity.coal,52);
+assert.equal(primaryFlow.recipes.steel.batches,8);
+assert.equal(place(primaryCity,13,12,"bulldoze"),null);
+assert.equal(stats(primaryCity).recipeCapacity.fuel,undefined);
+assert.equal(stats(primaryCity).productStorage.fuel,100);
+assert.equal(primaryCity.fuel,24);
+assert.equal(migrate(JSON.parse(JSON.stringify(primaryCity))).steel,16);
+console.log("Primary industries, modular recipes, staffed production, product storage and disconnected capacity passed");
+
+import {catalog} from './simulation.mjs';
