@@ -1,5 +1,5 @@
-import {commuterPool,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.10.5';
-import {generateTerrain} from './terrain.mjs?v=0.10.5';
+import {commuterPool,roadTypes,roadClass,isRoadTool} from './traffic.mjs?v=0.11.0';
+import {generateTerrain} from './terrain.mjs?v=0.11.0';
 const engine = function engine(){
 const N=24, id=(x,y)=>y*N+x;
 const resources={stone:{name:"Stone",minimum:25},coal:{name:"Coal",minimum:25},iron:{name:"Iron ore",minimum:25},oil:{name:"Crude oil",minimum:25},crops:{name:"Crops",minimum:25},timber:{name:"Timber",minimum:25}};
@@ -164,7 +164,7 @@ function transferInventory(s,from,to,key,quantity){
  return moved;
 }
 function fresh(seed="citysim"){seed=String(seed);const tiles=generateTerrain(seed,N);tiles[id(12,12)].kind="road";tiles[id(12,12)].roadType="road";return {version:4,seed,day:0,minute:360,money:6000,stone:0,coal:0,iron:0,oil:0,crops:0,timber:0,steel:0,fuel:0,lumber:0,food:0,cement:0,tools:0,machinery:0,furniture:0,components:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:tiles.map(t=>({...t,zone:null}))};}
-function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles)||s.tiles.length!==N*N)return null;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeRawStocks(s);normalizeGeology(s);normalizeModules(s);normalizeUrbanLots(s);initializeInventories(s);syncCitizens(s);return s;}const next={...s,version:4,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeRawStocks(next);normalizeGeology(next);normalizeModules(next);normalizeUrbanLots(next);initializeInventories(next);syncCitizens(next);return next;}
+function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles)||s.tiles.length!==N*N)return null;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeRawStocks(s);normalizeGeology(s);normalizeModules(s);normalizeUrbanLots(s);s.taxRates=taxRates(s);initializeInventories(s);syncCitizens(s);return s;}const next={...s,version:4,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeRawStocks(next);normalizeGeology(next);normalizeModules(next);normalizeUrbanLots(next);next.taxRates=taxRates(next);initializeInventories(next);syncCitizens(next);return next;}
 function reachable(s){const root=id(12,12),found=new Set([root]),queue=[root];for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of neighbors(k%N,Math.floor(k/N)))if(s.tiles[j].kind==="road"&&!found.has(j)){found.add(j);queue.push(j);}}return found;}
 function compatibleParent(kind,parent){return !!parent&&(kind===parent||catalog[kind]?.family===parent);}
 function moduleOwner(s,k){
@@ -345,6 +345,32 @@ function buildArea(s,from,to,kind){
 }
 // Separate market segments. Demand is a bounded pressure index, not a
 // percentage probability or a zoning restriction chosen by the player.
+const defaultTaxRates={residential:10,commercial:10,industrial:10};
+function taxRates(s){
+ const out={};
+ for(const [zone,rate] of Object.entries(defaultTaxRates)){
+  const n=s.taxRates?.[zone];out[zone]=Number.isFinite(n)?Math.max(0,Math.min(25,Math.round(n))):rate;
+ }
+ return out;
+}
+function setTaxRate(s,zone,value){
+ if(!Object.hasOwn(defaultTaxRates,zone)||!Number.isFinite(value))return false;
+ s.taxRates=taxRates(s);s.taxRates[zone]=Math.max(0,Math.min(25,Math.round(value)));return true;
+}
+function taxPressure(rate){return Math.max(.25,Math.min(1.25,1+(10-rate)*.05));}
+// Estimated operating activity, not private business profit.
+function businessTaxReport(s,operations,rates=taxRates(s)){
+ const bases={commercial:0,industrial:0},taxes={commercial:0,industrial:0},cells=new Map();
+ for(const [k,op] of operations.cells){
+  const b=catalog[s.tiles[k].kind];if(!b||!op.connected)continue;
+  const zone=b.urban==="commercial"?"commercial":b.urban==="industrial"||b.recipe||b.resource?"industrial":null;
+  if(!zone)continue;
+  const base=Math.floor((b.jobs||0)*jobWage(s.tiles[k].kind)*Math.max(0,Math.min(1,op.efficiency||0))*.5);
+  const tax=Math.floor(base*rates[zone]/100);
+  bases[zone]+=base;taxes[zone]+=tax;cells.set(k,{zone,base,tax});
+ }
+ return {bases,taxes,cells,total:taxes.commercial+taxes.industrial};
+}
 function demandByTier(s,a=stats(s),roads=reachable(s)){
  const segments={residential:[],commercial:[],industrial:[]};
  for(const zone of Object.keys(segments))for(let i=0;i<3;i++)segments[zone].push({tier:i+1,wanted:0,supply:0,pressure:0});
@@ -384,11 +410,11 @@ function demandByTier(s,a=stats(s),roads=reachable(s)){
  // workers are a prerequisite, and existing advanced capacity absorbs demand.
  if(!qualTech&&!qualPro)segments.industrial[1].wanted=0;
  if(!qualPro)segments.industrial[2].wanted=0;
- const totals={};
+ const totals={},rates=taxRates(s);
  for(const [zone,rows] of Object.entries(segments)){
   for(const row of rows){
    row.wanted=Math.round(row.wanted*10)/10;row.supply=Math.round(row.supply*10)/10;
-   row.pressure=Math.max(0,Math.min(100,Math.round((row.wanted-row.supply)*(zone==="industrial"?6:5))));
+   row.pressure=Math.max(0,Math.min(100,Math.round(Math.max(0,Math.min(100,(row.wanted-row.supply)*(zone==="industrial"?6:5)))*taxPressure(rates[zone]))));
   }
   totals[zone]=Math.max(...rows.map(r=>r.pressure));
  }
@@ -822,7 +848,7 @@ function laborMarket(s,roads=reachable(s)){
 function normalizeCitizenEconomy(c){
  const integer=(v,fallback)=>Number.isFinite(v)?Math.max(0,Math.min(1e9,Math.floor(v))):fallback;
  normalizeQualification(c);c.savings=integer(c.savings,citizenEconomyRules.startingSavings);
- c.wage=integer(c.wage,0);c.income=integer(c.income,0);c.expenses=integer(c.expenses,0);
+ c.wage=integer(c.wage,0);c.income=integer(c.income,0);c.incomeTax=integer(c.incomeTax,0);c.expenses=integer(c.expenses,0);
  c.unmetExpenses=integer(c.unmetExpenses,0);
  c.migrationStress=integer(c.migrationStress,0);c.lastMoveDay=Number.isFinite(c.lastMoveDay)?Math.floor(c.lastMoveDay):-3;
  c.averageIncome=Number.isFinite(c.averageIncome)?Math.round(Math.max(0,Math.min(1e9,c.averageIncome))*100)/100:0;
@@ -905,14 +931,15 @@ function householdSummary(s){
  }
  return {households:groups.size,homes,rent,rentDue,burdened,unaffordable};
 }
-function settleCitizenEconomy(s,a=stats(s),productivity=1){
+function settleCitizenEconomy(s,a=stats(s),productivity=1,rates={residential:0}){
  const roads=reachable(s),list=s.citizens||[],groups=normalizeHouseholds(list);
  const before=list.reduce((n,c)=>n+(normalizeCitizenEconomy(c).savings),0);
  const factor=Number.isFinite(productivity)?Math.max(0,Math.min(1,productivity)):1;
  for(const c of list){
   const k=c.job,b=s.tiles[k],valid=c.worker&&Number.isInteger(k)&&c.route?.length&&b&&active(s,k,roads);
   c.wage=valid?Math.floor(roleWage(b.kind,c.jobRole)*(a.utilities.cells.get(k)?.service||0)*factor*(.5+.5*urbanCondition(s.tiles[moduleOwner(s,k)??k])/100)):0;
-  c.income=c.wage;
+  c.incomeTax=Math.floor(c.wage*Math.max(0,Math.min(25,rates.residential||0))/100);
+  c.income=c.wage-c.incomeTax;
   if(c.wage>0&&c.jobRole){c.experience++;if(c.qualification===0&&c.experience>=10)c.qualification=1;}
  }
  // Share wages only within the persistent household.
@@ -920,7 +947,7 @@ function settleCitizenEconomy(s,a=stats(s),productivity=1){
   const earners=group.filter(c=>c.wage>0).sort((a,b)=>a.id-b.id);
   const dependents=group.filter(c=>!c.worker).sort((a,b)=>a.id-b.id);
   for(let i=0;i<Math.min(earners.length,dependents.length);i++){
-   const share=Math.floor(earners[i].wage/2);earners[i].income-=share;dependents[i].income+=share;
+   const share=Math.floor(earners[i].income/2);earners[i].income-=share;dependents[i].income+=share;
   }
  }
  for(const group of groups.values()){
@@ -940,8 +967,8 @@ function settleCitizenEconomy(s,a=stats(s),productivity=1){
    if(Math.abs(c.averageIncome-c.income)<=.05)c.averageIncome=c.income;
   }
  }
- const report=citizenEconomySummary(s);
- s.lastCitizenEconomy={day:s.day+1,classes:report.classes,wages:report.wages,income:report.income,expenses:report.expenses,unmet:report.unmet,savingsBefore:before,savingsAfter:report.savings,financialStress:report.financialStress,rent:householdSummary(s).rent};
+ const report=citizenEconomySummary(s);report.incomeTax=list.reduce((n,c)=>n+c.incomeTax,0);
+ s.lastCitizenEconomy={day:s.day+1,classes:report.classes,wages:report.wages,income:report.income,incomeTax:report.incomeTax,expenses:report.expenses,unmet:report.unmet,savingsBefore:before,savingsAfter:report.savings,financialStress:report.financialStress,rent:householdSummary(s).rent};
  return report;
 }
 function migrationLedger(s){
@@ -973,7 +1000,7 @@ function migrationReport(s,a=stats(s),roads=reachable(s)){
   if(role)freeRoles[role]--;
  }
  const openJobs=Object.values(freeRoles).reduce((n,v)=>n+v,0),allowance=Math.max(0,12-(s.pop||0));
- const arrivalCapacity=Math.min(starterBeds,Math.max(allowance,openJobs*2));
+ const arrivalCapacity=Math.min(starterBeds,Math.floor(Math.min(starterBeds,Math.max(allowance,openJobs*2))*taxPressure(taxRates(s).residential)));
  const reason=!starterBeds?"No served affordable housing":!arrivalCapacity?"Not enough job opportunities":appeal<45?"Limited neighborhood appeal":"Open to new households";
  return {availableBeds,affordableUnits,starterBeds,vacancies,openJobs,appeal,arrivalCapacity,reason};
 }
@@ -1215,6 +1242,7 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
    for(const role of laborRoles)if(roles[role])rows.push([role[0].toUpperCase()+role.slice(1)+" jobs",assigned[role]+" / "+roles[role]+" · $"+roleWage(t.kind,role)+"/day"]);
    rows.push(["Base wage / worker / day","$"+jobWage(t.kind)]);
   }
+  if(b.urban){const rates=taxRates(s);rows.push(["Municipal tax rate",rates[b.urban]+"%"]);if(b.people)rows.push(["Resident income tax last day","$"+residents.reduce((n,c)=>n+(c.incomeTax||0),0)]);}
   if(b.jobs)rows.push(["Assigned workers",employees.length+" / "+b.jobs],["Avg. commute",employees.length?(employees.reduce((sum,c)=>sum+Math.max(0,(c.route?.length||1)-1),0)/employees.length).toFixed(1)+" road tiles":"—"]);
   for(const [key,label] of [["people","Housing capacity"],["jobs","Job capacity"],["power","Power capacity"],["water","Water capacity"],["waste","Waste capacity"]])if(b[key])rows.push([label,String(b[key])+(connected?"":" (offline)")]);
   for(const [key,capacity] of Object.entries(b.productStorage||{}))if(capacity)rows.push([itemNames[key]+" storage added",String(capacity)+(connected?"":" (offline)")],[itemNames[key]+" city stock",(s[key]||0)+" / "+stockCapacity(a,key)]);
@@ -1545,8 +1573,9 @@ function tick(s,grow=true){
  initializeInventories(s);const workforce=grow?growCity(s):citizenSummary(s),a=stats(s),traffic=commuterPool(s,0),labor=Math.min(1,workforce.employed/Math.max(1,a.jobs))*traffic.productivity;
  s.lastTraffic={averageDelay:traffic.workDelay,productivity:traffic.productivity};
  const operations=operationReport(s,a,traffic.productivity),flow=inventorySettlement(s,a,labor,operations.totals),sale=flow.sale;s.lastIndustry=flow;settleWaste(s,a.wasteReport);settlePollution(s,pollutionReport(s));
- settleCitizenEconomy(s,a,traffic.productivity);
- const taxes=s.pop*2,sales=flow.consumption.revenue,upkeep=a.upkeep,net=taxes+sales-upkeep;s.lastBudget={taxes,sales,upkeep,net};s.money+=net;s.day++;settleUrbanLifecycle(s,stats(s));settleMigration(s,stats(s));return stats(s);
+ const rates=taxRates(s),people=settleCitizenEconomy(s,a,traffic.productivity,rates),business=businessTaxReport(s,operations,rates);
+ const bySector={residential:people.incomeTax,...business.taxes},taxes=Object.values(bySector).reduce((n,v)=>n+v,0),sales=0,privateSales=flow.consumption.revenue,upkeep=a.upkeep,net=taxes-upkeep;
+ s.lastBudget={taxes,sales,privateSales,upkeep,net,bySector,rates,businessBases:business.bases};s.money+=net;s.day++;settleUrbanLifecycle(s,stats(s));settleMigration(s,stats(s));return stats(s);
 }
 // A day is 1440 city minutes. Development runs every two city hours,
 // while production, tax and maintenance settle at midnight.
@@ -1563,6 +1592,6 @@ function advanceTime(s,minutes){
  }
  return {changed,days};
 }
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind,defaultTaxRates,taxRates,setTaxRate,taxPressure,businessTaxReport};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind}=engine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind,defaultTaxRates,taxRates,setTaxRate,taxPressure,businessTaxReport}=engine();

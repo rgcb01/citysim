@@ -166,8 +166,15 @@ try{
  await page.locator('#pause').click();
  await page.waitForFunction(old=>document.querySelector('#city-clock').textContent!==old,clock);
  await page.locator('#pause').click();
+ await page.locator('#tax-open').click();
+ await page.locator('#tax-panel').waitFor({state:'visible'});
+ await page.locator('#tax-residential').fill('15');
+ assert.equal(await page.locator('#tax-value-residential').textContent(),'15%');
+ assert.match(await page.locator('#tax-forecast').textContent(),/Estimated daily taxes/);
+ await page.locator('#tax-close').click();
  await page.locator('#save').click();
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(saved.taxRates.residential,15);
  assert.equal(saved.inventoryVersion,1);assert(saved.tiles[id(15,13)].inventory);
  assert.equal(saved.tiles[id(15,13)].kind,'processor');assert.equal(saved.tiles[id(15,13)].owner,id(14,13));
  assert(saved.citizens.every(c=>Number.isFinite(c.savings)&&Number.isFinite(c.averageIncome)&&Number.isInteger(c.householdId)&&Number.isInteger(c.qualification)));
