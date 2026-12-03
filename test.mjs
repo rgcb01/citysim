@@ -1467,3 +1467,42 @@ assert(largeEngine.buildArea(conflictCity,{x:65,y:65},{x:65,y:65},"residential")
 assert.equal(largeEngine.place(conflictCity,65,66,"bulldoze"),null);
 assert.equal(ROAD_SUBDIVISIONS,4);assert.equal(validRoadAnchor([4,0]),false);
 console.log("4x4 subcell road anchors, real footprint masks, collision, traffic geometry and migration passed");
+
+import {roadNeighbors as gradeNeighbors,roadDeck as deckHeight} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('grade-crossing');
+ for(let y=5;y<=15;y++)for(let x=3;x<=19;x++){const t=s.tiles[e.id(x,y)];t.terrain='grass';t.elevation=0;t.kind=null;t.zone=null;delete t.roadAnchor;delete t.roadLinks;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ assert.equal(e.buildArea(s,{x:11,y:6},{x:11,y:14},'road').error,null);
+ const before=s.money;assert.ok(e.buildArea(s,{x:5,y:10},{x:6,y:10},'road','grid',1).error);assert.equal(s.money,before);
+ assert.equal(e.buildArea(s,{x:5,y:10},{x:14,y:10},'road','grid',1).error,null);
+ assert.equal(deckHeight(s.tiles[e.id(14,10)]),3);
+ assert.ok(gradeNeighbors(s,e.id(10,10),24).includes(e.id(12,10)));
+ assert.ok(!gradeNeighbors(s,e.id(11,10),24).includes(e.id(10,10)));
+ assert.ok(gradeNeighbors(s,e.id(11,10),24).includes(e.id(11,9)));
+ assert.equal(e.buildArea(s,{x:14,y:10},{x:18,y:10},'road','grid',0).error,null);
+ assert.equal(deckHeight(s.tiles[e.id(18,10)]),0);
+ // A second approach can join the same elevated endpoint without joining the lower road.
+ const beforeJoin=s.money;
+ const wrong=e.buildArea(s,{x:14,y:5},{x:14,y:10},'road','grid',2);
+ assert.ok(wrong.error);assert.equal(s.money,beforeJoin);
+ const join=e.buildArea(s,{x:14,y:5},{x:14,y:10},'road','grid',1);
+ assert.equal(join.error,null);
+ assert.ok(gradeNeighbors(s,e.id(14,10),24).includes(e.id(14,9)));
+ assert.ok(gradeNeighbors(s,e.id(14,9),24).includes(e.id(14,10)));
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(gradeNeighbors(saved,e.id(10,10),24).includes(e.id(12,10)));
+ assert.ok(e.place(s,11,10,'bulldoze'));assert.equal(e.place(s,10,10,'bulldoze'),null);
+ assert.ok(!gradeNeighbors(s,e.id(12,10),24).includes(e.id(10,10)));
+}
+console.log('Grade-separated road checks passed');
+
+{
+ const e=createEngine(24),s=e.fresh('water-bridge');
+ for(let x=4;x<=16;x++){const t=s.tiles[e.id(x,8)];t.kind=null;t.zone=null;t.elevation=0;t.terrain=x>=9&&x<=11?'water':'grass';}
+ s.money=10000;
+ const p=e.buildArea(s,{x:4,y:8,subX:1,subY:1},{x:13,y:8,subX:1,subY:1},'street','diagonal',1);
+ assert.equal(p.error,null);assert.equal(s.tiles[e.id(10,8)].terrain,'water');assert.equal(deckHeight(s.tiles[e.id(10,8)]),3);
+ assert.deepEqual(s.tiles[e.id(13,8)].roadAnchor,[1,1]);
+ const r=e.buildArea(s,{x:13,y:8},{x:16,y:8},'street','grid',0);assert.equal(r.error,null);assert.equal(deckHeight(s.tiles[e.id(16,8)]),0);
+}
+console.log('Fine bridge over water and descending ramp checks passed');

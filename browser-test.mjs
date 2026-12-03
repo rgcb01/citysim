@@ -244,6 +244,30 @@ try{
  assert.deepEqual(fineSaved.tiles[roadEngine.id(67,64)].roadAnchor,[1,1]);
  assert.deepEqual(fineSaved.tiles[roadEngine.id(69,64)].roadAnchor,[1,1]);
  assert.deepEqual(roadErrors,[]);
+ // Raise the selected road while dragging and save the resulting deck.
+ await roadPage.locator('#road-mode').selectOption('grid');
+ await roadPage.locator('#road-snap').selectOption('parcel');
+ await roadPage.locator('[data-tool=road]').click();
+ await roadPage.mouse.move(rx,ry+12);await roadPage.mouse.down();
+ await roadPage.mouse.move(rx+96,ry-36,{steps:8});
+ await roadPage.keyboard.press('PageUp');
+ assert.equal(await roadPage.locator('#road-level').inputValue(),'1');
+ await roadPage.mouse.up();
+ await roadPage.locator('#save').click();
+ const raisedSave=await roadPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(raisedSave.tiles[roadEngine.id(64,60)].roadDeck,3);
+ assert.equal(raisedSave.tiles[roadEngine.id(64,63)].roadDeck,1);
+ await roadPage.keyboard.press('PageDown');
+ assert.equal(await roadPage.locator('#road-level').inputValue(),'0');
+ // Connect another approach by pointing at the visible raised deck, not its ground projection.
+ await roadPage.keyboard.press('PageUp');
+ await roadPage.mouse.move(rx,ry-84);await roadPage.mouse.down();
+ await roadPage.mouse.move(rx+96,ry-64,{steps:8});await roadPage.mouse.up();
+ await roadPage.locator('#save').click();
+ const junctionSave=await roadPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(junctionSave.tiles[roadEngine.id(63,60)].roadDeck,3);
+ assert.ok(junctionSave.tiles[roadEngine.id(64,60)].gradeLinks.some(p=>p[0]===-1&&p[1]===0));
+ assert.deepEqual(roadErrors,[]);
  await roadPage.close();
- console.log('Road layout selector, diagonal and fine-grid drag and save passed');
+ console.log('Road layout, fine-grid construction and elevation keyboard drag/save passed');
 }finally{await browser?.close();server.kill();}
