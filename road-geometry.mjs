@@ -124,3 +124,24 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const c2={x:s.x-out.x*Math.min(.32,length*.3),y:s.y-out.y*Math.min(.32,length*.3)};
   return (t,extra=0)=>cubicSection(start,c1,c2,s,t,.15,.22,zh,zs,extra);
  }
+
+ // A visual auxiliary shoulder at a highway connection. It does not add
+ // graph edges or traffic capacity. The taper stays within the local node.
+ export function accessTaper(anchor,sample,half,extra=0){
+  const s=sample(0),dx=s.ny,dy=-s.nx,side=(s.x-anchor.x)*s.nx+(s.y-anchor.y)*s.ny>=0?1:-1;
+  const at=(u,offset)=>[anchor.x+dx*u+s.nx*side*offset,anchor.y+dy*u+s.ny*side*offset,s.z];
+  const inner=half-.035+extra;
+  const outer=(u,w)=>at(u,half+w+extra);
+  const points=[at(-.46,inner),at(.46,inner),outer(.46,0),outer(.22,.09),outer(-.09,.15),outer(-.30,.08),outer(-.46,0)];
+  return {points,mark:(u)=>at(u,half-.025)};
+ }
+ // Crosswalk rectangles follow the actual road section and are clipped to
+ // the available asphalt. Return world-space polygons, not pixel stripes.
+ export function zebraCrossing(sample,distance,from=.39){
+  if(distance<.85||from<=0||from>=.5)return [];
+  const lo=Math.max(0,from-.045/distance),hi=Math.min(.5,from+.045/distance),p=sample(lo),q=sample(hi);
+  const w=Math.min(p.w,q.w)-.035;if(w<=0)return [];
+  const n=Math.max(3,Math.floor(2*w/.065)),step=2*w/n;
+  const point=(s,d)=>[s.x+s.nx*d,s.y+s.ny*d,s.z+.22];
+  return Array.from({length:n},(_,i)=>{const l=-w+i*step,r=l+step*.56;return [point(p,l),point(p,r),point(q,r),point(q,l)];});
+ }

@@ -1963,3 +1963,22 @@ console.log('Roundabout arc seams, deflected access and tangent highway ramp geo
  assert.ok(Math.abs(end.nx)<1e-9,'outgoing arm tangent');
 }
 console.log('Bounded rounded junctions, narrow-bend guard and tangent roundabout joins passed');
+
+import {accessTaper,zebraCrossing} from './road-geometry.mjs';
+{
+ const a={x:0,y:0},w=.36;
+ for(const sign of [-1,1]){
+  const ramp=highwayAccessGeometry(a,{x:0,y:sign},{x:1,y:0},1,1),shape=accessTaper(a,ramp,w);
+  assert.ok(shape.points.flat().every(Number.isFinite));
+  assert.ok(shape.points.every(p=>Math.abs(p[0])<=.47&&p[1]*sign>=w-.036));
+  assert.ok(shape.points.some(p=>p[1]*sign>w+.12));
+  const curb=accessTaper(a,ramp,w,.06);
+  assert.ok(Math.abs(Math.abs(curb.points[3][1])-Math.abs(shape.points[3][1])-.06)<1e-9);
+ }
+ const sample=t=>section(a,{x:1,y:0},null,t,.22,.22,1,1);
+ const crosswalk=zebraCrossing(sample,1);
+ assert.ok(crosswalk.length>=3);
+ assert.ok(crosswalk.flat().every(p=>p[0]>=.34&&p[0]<=.44&&Math.abs(p[1])<=.185001));
+ assert.deepEqual(zebraCrossing(sample,.5),[]);
+}
+console.log('Highway auxiliary taper bounds and asphalt-clipped zebra crossings passed');
