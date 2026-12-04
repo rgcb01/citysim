@@ -170,3 +170,6 @@ Road half-segments use flush caps at shared midpoints rather than overlapping ro
 
 ### World-space road surfaces (0.13.12)
 Replace screen-space strokes with projected polygon ribbons, using consistent shared midpoint cross-sections and interpolated width between road types. Junction polygons fill the center, curb and asphalt are separate material passes, and lane markings follow world coordinates. Curved ramp edges and bridge height are preserved. Road options now live inside the contextual road HUD; category switching avoids hidden active construction tools. Update browser coverage for the now opt-in City overview and add pure geometry tests. Manual visual review remains required.
+
+### Road continuity polish (0.13.13)
+Separate ground rendering from roads, then render all ground road curbs, asphalt and markings in material order before buildings and traffic. Adjacent ribbon halves overlap by a small world-space seam allowance. Same-width two-arm corners use a tangent-continuous quadratic fillet with interpolated deck heights and aligned markings; mixed-width ramps retain their existing geometry. No simulation or save changes. Corner geometry tests added. Still uses a canvas painter renderer, and full multilayer depth sorting and physical ramp geometry remain future work. Manual review needed.
