@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: '22'
       - name: Check JavaScript and simulation
-        run: node --check browser-test.mjs && node --check app.mjs && node --check simulation.mjs && node --check terrain.mjs && node --check traffic.mjs && node --check overlays.mjs && node test.mjs
+        run: node --check browser-test.mjs && node --check app.mjs && node --check simulation.mjs && node --check terrain.mjs && node --check traffic.mjs && node --check road-geometry.mjs && node --check overlays.mjs && node test.mjs
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node browser-test.mjs

@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check browser-test.mjs && node --check app.mjs && node --check simulation.mjs && node --check terrain.mjs && node --check traffic.mjs && node --check overlays.mjs && node test.mjs
+      - run: node --check browser-test.mjs && node --check app.mjs && node --check simulation.mjs && node --check terrain.mjs && node --check traffic.mjs && node --check road-geometry.mjs && node --check overlays.mjs && node test.mjs
       - name: Install browser test dependency
         run: npm install --no-save --package-lock=false playwright@1.51.1
       - name: Install Chromium
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: |
           mkdir site
-          cp index.html style.css app.mjs simulation.mjs terrain.mjs traffic.mjs overlays.mjs site/
+          cp index.html style.css app.mjs simulation.mjs terrain.mjs traffic.mjs overlays.mjs road-geometry.mjs site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
