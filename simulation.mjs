@@ -1,5 +1,5 @@
-import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.6';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.6';
+import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.7';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.7';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;
@@ -749,7 +749,56 @@ function removalPlan(s,from,to,options){
  for(const k of changes)for(const j of (filter==="zones"?[k]:[k,...urbanLots(s,k)]))if(!seen.has(j)){seen.add(j);cells.push({x:j%N,y:Math.floor(j/N)});}
  return {cells,changes,skipped:[...skipped,...blocked],blocked,cost:0,error:!selected.length?"Invalid removal area":null,removal:true,filter};
 }
+// Conversion follows the existing graph, never lays new road cells or
+// changes deck elevations. Snapshot implicit street edges before retyping.
+function roadConversionPlan(s,from,to,kind){
+ const p={cells:[],changes:[],cost:0,ramps:0,gradeEdges:[],conversion:true,frontageLost:0,error:null};
+ const fail=error=>({...p,error});
+ if(!validCell(from)||!validCell(to))return fail("Choose existing road endpoints");
+ const start=id(from.x,from.y),end=id(to.x,to.y);
+ if(s.tiles[start].kind!=="road"||s.tiles[end].kind!=="road")return fail("Choose existing road endpoints");
+ const prev=new Map([[start,-1]]),q=[start];
+ for(let i=0;i<q.length&&!prev.has(end);i++)for(const j of roadNeighbors(s,q[i],N).sort((a,b)=>a-b))if(!prev.has(j)){prev.set(j,q[i]);q.push(j);}
+ if(!prev.has(end))return fail("Road endpoints are not connected");
+ const path=[];for(let k=end;k>=0;k=prev.get(k))path.push(k);path.reverse();
+ p.cells=path.map(k=>({x:k%N,y:Math.floor(k/N)}));
+ p.changes=path.filter(k=>roadClass(s.tiles[k])!==kind);
+ const selected=new Set(p.changes),shadow={...s,tiles:s.tiles.slice()},cloned=new Set(),seen=new Set(),affected=new Set();
+ function edit(k){if(!cloned.has(k)){shadow.tiles[k]={...s.tiles[k]};cloned.add(k);}return shadow.tiles[k];}
+ for(const k of p.changes){
+  const t=s.tiles[k];if(k===id(center,center)&&kind==="highway")return fail("Keep the city entrance as a street");
+  const current=roadClass(t);
+  p.cost+=kind==="highway"?Math.max(0,roadTypes[kind].cost-roadTypes[current].cost):5;
+  edit(k).roadType=kind;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const x=k%N+dx,y=Math.floor(k/N)+dy;if(validCell({x,y}))affected.add(id(x,y));}
+  for(const j of roadNeighbors(s,k,N)){
+   const key=Math.min(k,j)+":"+Math.max(k,j);if(seen.has(key))continue;seen.add(key);
+   const dx=j%N-k%N,dy=Math.floor(j/N)-Math.floor(k/N);
+   p.gradeEdges.push({a:k,b:j,dx,dy});
+   edit(k);edit(j);addGradeEdge(shadow.tiles,k,j,dx,dy);
+   if((selected.has(k)?kind==="highway":isHighway(t))!==(selected.has(j)?kind==="highway":isHighway(s.tiles[j])))p.ramps++;
+  }
+ }
+ for(const k of affected){
+  const t=shadow.tiles[k];
+  if(t.kind!=="road"&&(t.kind||urbanRoot(shadow,k)!==null||t.terrain==="water")&&roadMicroMask(shadow,k)&~roadMicroMask(s,k))return fail("Wider road would overlap occupied land");
+ }
+ // Do not silently create a new junction by converting nearby highways
+ // to streets. Existing explicit ramp connections are retained.
+ for(const k of p.changes){
+  const old=new Set(roadNeighbors(s,k,N));
+  if(roadNeighbors(shadow,k,N).some(j=>!old.has(j)))return fail("Conversion would join an unrelated road");
+ }
+ if(p.changes.length){
+  const before=reachable(s),after=reachable(shadow),roots=new Set();
+  for(const k of affected){const t=s.tiles[k];if(t.kind&&t.kind!=="road"&&t.kind!=="footpath"||t.urbanOwner!==undefined)roots.add(urbanRoot(s,k)??k);}
+  for(const k of roots)if(accessRoads(s,k,before).length&&!accessRoads(shadow,k,after).length)p.frontageLost++;
+ }
+ if(p.cost>s.money)return fail("Not enough funds for conversion");
+ return p;
+}
 function plan(s,from,to,kind,mode="grid",level=0,options=null){
+ if(isRoadTool(kind)&&options?.convert===true)return roadConversionPlan(s,from,to,kind);
  if(kind==="bulldoze")return removalPlan(s,from,to,options);
  if(kind==="footpath")return pedestrianPlan(s,from,to,mode);
  if(zones[kind]&&options)return zoningPlan(s,from,to,kind,options);
@@ -815,6 +864,7 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
 }
 function buildArea(s,from,to,kind,mode="grid",level=0,options=null){
  const p=plan(s,from,to,kind,mode,level,options);if(p.error)return p;
+ if(p.conversion){for(const k of p.changes)s.tiles[k].roadType=kind;for(const {a,b,dx,dy} of p.gradeEdges)addGradeEdge(s.tiles,a,b,dx,dy);s.money-=p.cost;capitalSpend(s,"roads",p.cost);if(p.changes.length)syncCitizens(s);return p;}
  if(p.removal){
   const removed=[],failed=[];
   for(const k of p.changes){

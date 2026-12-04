@@ -1815,3 +1815,20 @@ console.log('Modular parks, pedestrian access, ownership, costs and save checks 
  assert.equal(e.buildArea(s,{x:12,y:11},{x:13,y:11},'bulldoze','grid',0,{filter:'buildings'}).changes.length,2);assert.equal(s.tiles[park].kind,null);
 }
 console.log('Filtered removal, zone clearing, protected entrance and module ordering passed');
+
+{
+ const e=createEngine(24),s=e.fresh('road-convert');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ const root=e.id(12,12);s.tiles[root].kind='road';s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:17,y:12},'citystreet').error,null);
+ const a={x:14,y:12},b={x:16,y:12},opt={convert:true},before=JSON.stringify(s);
+ s.tiles[e.id(15,13)].kind='home';s.tiles[e.id(15,13)].zone='residential';
+ const snapshot=JSON.stringify(s),p=e.plan(s,a,b,'highway','grid',0,opt);
+ assert.equal(p.error,null);assert.equal(p.cost,135);assert.equal(p.changes.length,3);assert.equal(p.ramps,2);assert.equal(p.frontageLost,1);assert.equal(JSON.stringify(s),snapshot);
+ const money=s.money;assert.equal(e.buildArea(s,a,b,'highway','grid',0,opt).error,null);assert.equal(s.money,money-135);
+ assert.ok(e.reachable(s).has(e.id(17,12)));assert.equal(s.tiles[e.id(15,13)].kind,'home');assert.equal(e.accessRoads(s,e.id(15,13)).length,0);
+ assert.equal(e.buildArea(s,a,b,'citystreet','grid',0,opt).cost,15);assert.ok(e.accessRoads(s,e.id(15,13)).length);
+ assert.ok(e.plan(s,{x:12,y:12},b,'highway','grid',0,opt).error);
+ assert.ok(e.plan(s,a,{x:16,y:15},'highway','grid',0,opt).error);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(e.reachable(saved).has(e.id(17,12)));
+}
+console.log('Road conversion preserves graph, costs, buildings and warns on lost frontage');
