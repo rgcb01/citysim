@@ -1,5 +1,5 @@
-import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.15';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.15';
+import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.16';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.16';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;

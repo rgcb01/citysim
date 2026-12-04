@@ -1,8 +1,8 @@
-import {LAB_ID,LAB_CASES,makeRoadLab} from './visual-lab.mjs?v=0.13.15';
-import {roadHalfWidth,section,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry} from './road-geometry.mjs?v=0.13.15';
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge} from './simulation.mjs?v=0.13.15';
-import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts} from './traffic.mjs?v=0.13.15';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.15';
+import {LAB_ID,LAB_CASES,makeRoadLab} from './visual-lab.mjs?v=0.13.16';
+import {roadHalfWidth,section,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry} from './road-geometry.mjs?v=0.13.16';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge} from './simulation.mjs?v=0.13.16';
+import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts} from './traffic.mjs?v=0.13.16';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.16';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -993,13 +993,39 @@ function labCapture(){
   ({w,h,zoom,pan,hover,selected,brush,tool,overlay,roadLevel}=saved);resize();
  }
 }
-function labFilename(){return 'citysim-'+LAB_ID+'-'+labCase+($('lab-tunnels').checked?'-underground':'')+'-0.13.15.png';}
+function labFilename(){return 'citysim-'+LAB_ID+'-'+labCase+($('lab-tunnels').checked?'-underground':'')+'-0.13.16.png';}
 $('lab-case').replaceChildren(...LAB_CASES.map(v=>new Option(v.name,v.id)));
 $('lab-open').onclick=enterLab;$('lab-exit').onclick=leaveLab;$('lab-reset').onclick=resetLab;
 $('lab-case').onchange=e=>{labCase=e.target.value;labClear();labCamera();render();};
 $('lab-camera').onclick=()=>{labClear();labCamera();render();};
 $('lab-tunnels').onchange=e=>{roadLevel=e.target.checked?-1:0;render();};
-$('lab-capture').onclick=()=>{const png=labCapture();if(!png)return;const link=document.createElement('a');link.href=png;link.download=labFilename();link.click();};
+// Prepare a real PNG file before the user presses Share, so the native
+// share sheet is invoked within that second, direct user gesture.
+let captureFile=null,captureUrl=null;
+function clearCapture(){
+ if(captureUrl)URL.revokeObjectURL(captureUrl);
+ captureUrl=null;captureFile=null;$('lab-preview').removeAttribute('src');$('lab-download').removeAttribute('href');$('lab-share').disabled=true;
+}
+$('lab-capture').onclick=()=>{
+ const png=labCapture();if(!png)return;
+ clearCapture();
+ const bytes=Uint8Array.from(atob(png.split(',')[1]),c=>c.charCodeAt(0));
+ captureFile=new File([bytes],labFilename(),{type:'image/png'});
+ captureUrl=URL.createObjectURL(captureFile);
+ $('lab-preview').src=captureUrl;$('lab-download').href=captureUrl;$('lab-download').download=captureFile.name;
+ $('lab-capture-name').textContent=captureFile.name;
+ let supported=false;try{supported=!!navigator.share&&!!navigator.canShare?.({files:[captureFile]});}catch{}
+ $('lab-share').hidden=!supported;$('lab-share').disabled=!supported;
+ $('lab-capture-status').textContent=supported?'Share the PNG or press and hold the image to save it.':'Download the PNG, or press and hold the image to save or share it. If downloads are blocked, open CitySim in Safari.';
+ $('lab-export').showModal();
+};
+$('lab-share').onclick=async()=>{
+ if(!captureFile)return;
+ try{await navigator.share({files:[captureFile]});$('lab-capture-status').textContent='Share sheet completed.';}
+ catch(e){if(e.name!=='AbortError')$('lab-capture-status').textContent='Sharing unavailable. Press and hold the image, or open CitySim in Safari to save it.';}
+};
+$('lab-export-close').onclick=()=>$('lab-export').close();
+$('lab-export').addEventListener('close',clearCapture);
 $('lab-compare').onclick=()=>{const png=labCapture();if(!png)return;$('lab-current').src=png;$('lab-current-label').textContent=labFilename();$('lab-comparison').showModal();};
 $('lab-close').onclick=()=>$('lab-comparison').close();
 $('lab-reference-file').onchange=e=>{const file=e.target.files?.[0];if(!file||!file.type.startsWith('image/'))return;if(labReferenceUrl)URL.revokeObjectURL(labReferenceUrl);labReferenceUrl=URL.createObjectURL(file);$('lab-reference').src=labReferenceUrl;$('lab-reference-label').textContent=file.name;$('lab-reference').hidden=false;};
