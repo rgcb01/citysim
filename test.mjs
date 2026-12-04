@@ -1903,3 +1903,19 @@ console.log('Retaining edge ownership, shoreline, budget, earthworks protection 
  assert.equal(e.buildArea(saved,gap,gap,'network','grid',0,opt).error,null);assert.equal(e.utilityNetwork(saved).cells.get(house).power.ratio,1);
 }
 console.log('Shared road utility layers, coverage, source capacity, disconnection and migration passed');
+
+{
+ const e=createEngine(24),s=e.fresh('transmission');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ e.buildArea(s,{x:12,y:12},{x:22,y:12},'citystreet');assert.equal(e.place(s,12,11,'power'),null);
+ const home=e.id(21,13);s.tiles[home].kind='home';s.tiles[home].zone='residential';
+ const a={x:12,y:12},b={x:19,y:12},opt={networkType:'transmission'};
+ assert.equal(e.buildArea(s,a,b,'network','grid',0,opt).cost,128);
+ let u=e.utilityNetwork(s);assert.equal(u.cells.get(home).power.ratio,0);assert.ok(u.power.energizedTrunk.has(e.id(19,12)));
+ assert.equal(e.place(s,19,11,'substation'),null);u=e.utilityNetwork(s);assert.ok(u.power.poweredStations.has(e.id(19,11)));assert.equal(u.cells.get(home).power.ratio,0);
+ assert.equal(e.buildArea(s,{x:19,y:12},{x:22,y:12},'network','grid',0,{networkType:'power'}).error,null);
+ u=e.utilityNetwork(s);assert.equal(u.cells.get(home).power.ratio,1);
+ const cap=u.power.capacity;assert.equal(cap,e.catalog.power.power);assert.equal(e.buildArea(s,{x:16,y:12},{x:16,y:12},'network','grid',0,{networkType:'transmission',erase:true}).error,null);
+ u=e.utilityNetwork(s);assert.equal(u.cells.get(home).power.ratio,0);assert.equal(u.power.poweredStations.size,0);assert.equal(u.power.capacity,cap);
+}
+console.log('High voltage, substation coverage, source capacity and trunk disconnection passed');
