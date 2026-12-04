@@ -1882,3 +1882,19 @@ console.log('Hydraulic earthworks, protected parcels, cost, reclamation and pers
  assert.ok(e.buildArea(saved,{x:10,y:10},{x:10,y:10},'flatten','grid',0,{terrainMode:'reclaimLand',radius:0}).error);
 }
 console.log('Retaining edge ownership, shoreline, budget, earthworks protection and migration passed');
+
+import {roadHalfWidth,section,ribbonHalf,junctionSurface} from './road-geometry.mjs';
+{
+ const a={x:0,y:0},b={x:1,y:0},c={x:.4,y:.35};
+ for(const curve of [null,c]){
+  const p=section(a,b,curve,.5,.22,.36,1,10),q=section(b,a,curve,.5,.36,.22,10,1);
+  for(let i=0;i<3;i++){assert.ok(Math.abs(p.left[i]-q.right[i])<1e-8);assert.ok(Math.abs(p.right[i]-q.left[i])<1e-8);}
+  const poly=ribbonHalf(a,b,curve,.22,.36,1,10);assert.ok(poly.length>=4&&poly.flat().every(Number.isFinite));
+  const area=poly.reduce((v,p,i)=>v+p[0]*poly[(i+1)%poly.length][1]-p[1]*poly[(i+1)%poly.length][0],0);assert.ok(area>0);
+ }
+ assert.ok(roadHalfWidth.highway>roadHalfWidth.citystreet);
+ const hub=junctionSurface(a,[{b,c:null,width:.22,z:1},{b:{x:0,y:1},c:null,width:.22,z:1}],.22,1);
+ assert.equal(hub.length,4);
+ assert.equal(junctionSurface(a,[{b,c:null,width:.22,z:1}],.22,1).length,4);
+}
+console.log('World-space road ribbon seam, ramp widths and junction geometry passed');

@@ -73,3 +73,5 @@ button[data-tool=flatten]{border-bottom:3px solid #c9a260}
 #road-layout-label,#road-snap-label,#road-level-label{background:#283b32ed;color:#dce8db;border-radius:5px;pointer-events:auto}
 header strong,#metrics,.actions{box-shadow:none}
 @media(max-width:850px){#tool-categories button{padding:5px 8px;font-size:11px}#tools button{min-width:55px;padding:5px 6px;font-size:11px}#reset{display:none}#city-details:not([hidden]){top:145px;max-height:calc(100dvh - 275px)}}
+
+#road-options{display:grid;gap:3px;margin-top:5px;pointer-events:auto}#road-options label{padding:3px 0;background:transparent;color:#dce8db;font-size:11px}#road-options select{max-width:132px;background:#f8faf3;color:#273b32;border:1px solid #9eaa99;border-radius:4px;padding:3px}#road-level-label{font-size:10px!important}#road-build-hud{width:248px} @media(max-width:850px){#road-build-hud{width:205px}#road-options select{max-width:111px}}

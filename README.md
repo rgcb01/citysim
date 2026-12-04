@@ -167,3 +167,6 @@ Terrain gains Retaining walls and Remove walls area modes. Eligible parcel bound
 
 ### Presentation stabilization (0.13.11)
 Road half-segments use flush caps at shared midpoints rather than overlapping rounded capsules; intersection/terminal hubs fill the center and edge markings avoid junctions. This is a first rendering pass, not a full road mesh replacement. Construction tools are grouped into Roads, Zones, Services, Resources, Industry and Terrain, with Inspect always accessible. The city statistics panel is closed by default and opens via City. Road-specific controls are hidden outside road construction. Browser tests select construction categories before tools. Manual visual review still required before further simulation expansion.
+
+### World-space road surfaces (0.13.12)
+Replace screen-space strokes with projected polygon ribbons, using consistent shared midpoint cross-sections and interpolated width between road types. Junction polygons fill the center, curb and asphalt are separate material passes, and lane markings follow world coordinates. Curved ramp edges and bridge height are preserved. Road options now live inside the contextual road HUD; category switching avoids hidden active construction tools. Update browser coverage for the now opt-in City overview and add pure geometry tests. Manual visual review remains required.
