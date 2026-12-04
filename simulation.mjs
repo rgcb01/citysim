@@ -1,5 +1,5 @@
-import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.9';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.9';
+import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.10';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.10';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;
@@ -185,7 +185,7 @@ function expandLegacyMap(s){
 }
 function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles))return null;
  if(N===128&&s.tiles.length===576){s=expandLegacyMap(s);if(!s)return null;}
- if(s.tiles.length!==N*N)return null;s.size=N;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeRawStocks(s);normalizeGeology(s);normalizeModules(s);normalizeUrbanLots(s);normalizeDistricts(s);s.taxRates=taxRates(s);normalizeBudget(s);initializeInventories(s);syncCitizens(s);return s;}const next={...s,version:4,size:N,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeRawStocks(next);normalizeGeology(next);normalizeModules(next);normalizeUrbanLots(next);normalizeDistricts(next);next.taxRates=taxRates(next);normalizeBudget(next);initializeInventories(next);syncCitizens(next);return next;}
+ if(s.tiles.length!==N*N)return null;s.size=N;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeRawStocks(s);normalizeGeology(s);normalizeModules(s);normalizeUrbanLots(s);normalizeDistricts(s);normalizeWalls(s);s.taxRates=taxRates(s);normalizeBudget(s);initializeInventories(s);syncCitizens(s);return s;}const next={...s,version:4,size:N,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeRawStocks(next);normalizeGeology(next);normalizeModules(next);normalizeUrbanLots(next);normalizeDistricts(next);normalizeWalls(next);next.taxRates=taxRates(next);normalizeBudget(next);initializeInventories(next);syncCitizens(next);return next;}
 function reachable(s){const root=id(center,center),found=new Set([root]),queue=[root];for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of roadNeighbors(s,k,N))if(!found.has(j)){found.add(j);queue.push(j);}}return found;}
 function compatibleParent(kind,parent){return !!parent&&(kind===parent||catalog[kind]?.family===parent);}
 function moduleOwner(s,k){
@@ -547,6 +547,43 @@ function footprint(from,to,kind,mode="grid"){
 }
 const EARTHWORK_COST=4;
 function terrainElevation(t){return Math.max(0,Math.min(MAX_ELEVATION,Math.round(Number(t?.elevation)||0)));}
+// Edge infrastructure belongs to the parcel on the west/north side, so
+// adjacent selections cannot duplicate a wall. Offsets survive map migration.
+function retainingEdge(s,k,j){
+ const a=s.tiles[k],b=s.tiles[j];if(!a||!b)return null;
+ const dx=j%N-k%N,dy=Math.floor(j/N)-Math.floor(k/N);
+ if(Math.abs(dx)+Math.abs(dy)!==1)return null;
+ const owner=dx+dy>0?k:j,field=dx?"wallEast":"wallSouth";
+ const delta=Math.abs(terrainElevation(a)-terrainElevation(b)),shore=(a.terrain==="water")!==(b.terrain==="water");
+ if(!shore&&!delta||a.terrain==="water"&&b.terrain==="water")return null;
+ return {owner,field,a:k,b:j,height:Math.max(1,delta),shore,built:s.tiles[owner][field]===true};
+}
+function retainingWalls(s,k){
+ if(!s.tiles[k])return [];
+ return neighbors(k%N,Math.floor(k/N)).map(j=>retainingEdge(s,k,j)).filter(e=>e?.built);
+}
+function normalizeWalls(s){
+ for(let k=0;k<s.tiles.length;k++)for(const [field,dx,dy] of [["wallEast",1,0],["wallSouth",0,1]]){
+  const t=s.tiles[k],x=k%N+dx,y=Math.floor(k/N)+dy;
+  if(t[field]!==true||!validCell({x,y})||!retainingEdge(s,k,id(x,y)))delete t[field];
+ }
+}
+function retainingPlan(s,from,to,options){
+ const remove=options?.terrainMode==="removeWall",cells=footprint(from,to,"flatten"),edges=[],seen=new Set(),changes=new Set(),skipped=[];let cost=0;
+ for(const p of cells){
+  const k=id(p.x,p.y);let found=false;
+  for(const j of neighbors(p.x,p.y)){
+   const e=retainingEdge(s,k,j);if(!e||remove!==e.built)continue;
+   const key=e.owner+":"+e.field;if(seen.has(key)){found=true;continue;}
+   // Never install a wall across an existing ramp or connected footpath.
+   if(!remove&&(roadNeighbors(s,k,N).includes(j)||walkingNeighbors(s,k).includes(j)))continue;
+   seen.add(key);found=true;edges.push(e);changes.add(e.owner);
+   if(!remove)cost+=10+e.height*6;
+  }
+  if(!found)skipped.push(p);
+ }
+ return {cells,edges,changes:[...changes],skipped,cost,wallEdit:true,remove,terrainMode:options.terrainMode,error:!cells.length?"Invalid wall selection":!edges.length?"No eligible edges in selection":cost>s.money?"Not enough funds for retaining walls":null};
+}
 function flattenPlan(s,from,to){
  const cells=footprint(from,to,"flatten"),changes=[];
  if(!cells.length)return {cells,changes,cost:0,target:null,volume:0,error:"Invalid terrain selection"};
@@ -557,7 +594,7 @@ function flattenPlan(s,from,to){
   const k=id(p.x,p.y),t=s.tiles[k],delta=target-terrainElevation(t);
   if(t.terrain==="water"){error||="Cannot terraform water";continue;}
   if(!delta)continue;
-  if(t.kind||urbanRoot(s,k)!==null||hasOverpass(s,k)||roadMicroMask(s,k)){error||="Remove buildings or roads before changing their elevation";continue;}
+  if(t.kind||urbanRoot(s,k)!==null||hasOverpass(s,k)||roadMicroMask(s,k)||retainingWalls(s,k).length){error||="Remove buildings, roads or retaining walls before changing their elevation";continue;}
   changes.push(k);volume+=Math.abs(delta);if(delta>0)fill+=delta;else cut-=delta;
  }
  cost=volume*EARTHWORK_COST;
@@ -599,7 +636,7 @@ function terrainBrushPlan(s,from,to,options){
  const hydraulic=mode==="excavateWater"||mode==="reclaimLand";
  for(const k of [...selected].sort((a,b)=>a-b)){
   const x=k%N,y=Math.floor(k/N),t=s.tiles[k],p={x,y},old=terrainElevation(t);
-  if(t.kind||urbanRoot(s,k)!==null||hasOverpass(s,k)||roadMicroMask(s,k)||hydraulic&&t.zone||!hydraulic&&t.terrain==="water"){skipped.push(p);continue;}
+  if(t.kind||urbanRoot(s,k)!==null||hasOverpass(s,k)||roadMicroMask(s,k)||retainingWalls(s,k).length||hydraulic&&t.zone||!hydraulic&&t.terrain==="water"){skipped.push(p);continue;}
   if(hydraulic){
    if(mode==="excavateWater"&&t.terrain==="water"||mode==="reclaimLand"&&t.terrain!=="water")continue;
    cells.push(p);changes.push(k);
@@ -852,7 +889,7 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
  if(kind==="footpath")return pedestrianPlan(s,from,to,mode);
  if(zones[kind]&&options)return zoningPlan(s,from,to,kind,options);
  if(isRoadTool(kind)&&validCell(from)&&validCell(to)&&(level!==0||separatedRoad(s.tiles[id(from.x,from.y)])))return elevatedPlan(s,from,to,kind,mode,level);
- if(kind==="flatten")return options?.terrainMode?terrainBrushPlan(s,from,to,options):flattenPlan(s,from,to);
+ if(kind==="flatten")return ["retainWall","removeWall"].includes(options?.terrainMode)?retainingPlan(s,from,to,options):options?.terrainMode?terrainBrushPlan(s,from,to,options):flattenPlan(s,from,to);
  const fine=isRoadTool(kind)&&validCell(from)&&validCell(to)&&isFinePoint(from)&&isFinePoint(to);
  const cells=fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);if(!cells.length||(!zones[kind]&&!isRoadTool(kind)))return {cells,cost:0,changes:[],error:"Invalid construction"};
 
@@ -913,6 +950,7 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
 }
 function buildArea(s,from,to,kind,mode="grid",level=0,options=null){
  const p=plan(s,from,to,kind,mode,level,options);if(p.error)return p;
+ if(p.wallEdit){for(const e of p.edges){if(p.remove)delete s.tiles[e.owner][e.field];else s.tiles[e.owner][e.field]=true;}s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;}
  if(p.districtEdit){for(const k of p.changes){if(p.target===null)delete s.tiles[k].district;else s.tiles[k].district=p.target;}return p;}
  if(p.conversion){for(const k of p.changes)s.tiles[k].roadType=kind;for(const {a,b,dx,dy} of p.gradeEdges)addGradeEdge(s.tiles,a,b,dx,dy);s.money-=p.cost;capitalSpend(s,"roads",p.cost);if(p.changes.length)syncCitizens(s);return p;}
  if(p.removal){
@@ -1800,6 +1838,7 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
  const connected=t.kind==="road"?roads.has(k):t.kind?active(s,k,roads):accessRoads(s,k,roads).length>0;
  const title=t.kind==="road"&&roadClass(t)!=="road"?roadTypes[roadClass(t)].name:b?.name||(z?z.name+" lot":({grass:"Grassland",sand:"Beach",forest:"Forest",water:"Water"}[t.terrain]||"Terrain"));
  const rows=[["Location",x+", "+y],["Terrain",t.terrain],["Elevation",String(t.elevation||0)]];
+ const walls=retainingWalls(s,k);if(walls.length)rows.push(["Retaining walls",walls.length+" edge(s) · "+walls.filter(e=>e.shore).length+" waterfront"]);
  const district=districtAt(s,k);if(district)rows.push(["District",district.name],["District density limit",["","Low","Medium","High"][district.density]],["Redevelopment policy",district.preserve?"Preserve existing buildings":"Allowed"]);
  const layers=spanLayers(s,k);if(layers.length)rows.push(["Independent road layers",layers.map(v=>(v.deck>terrainElevation(t)?"+":"")+(v.deck-terrainElevation(t))+" · "+roadTypes[v.type].name).join(" / ")]);
  if(t.kind==="park"||b?.parent==="park")rows.push(["Park access",active(s,k,roads)?"Open · connected":"Needs a street or pedestrian connection"],["Amenity",t.kind==="park"?"Park entrance":b.name]);
@@ -2209,6 +2248,6 @@ function advanceTime(s,minutes){
  }
  return {changed,days};
 }
-return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind,defaultTaxRates,taxRates,setTaxRate,taxPressure,businessTaxReport,budgetCategories,capitalCategories,budgetCategory,normalizeBudget,capitalSpend,budgetExpenses,wageForCitizen,budgetForecast,closeBudgetDay,EARTHWORK_COST,terrainElevation,flattenPlan,roadModes,roadFootprint,fineRoadFootprint,roadMicroMask,roadMicroCells,walkingNeighbors,walkingAccess,walkingRoute,districtAt,districtCreate,districtUpdate,districtDelete,effectiveZoneLimit};
+return {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind,defaultTaxRates,taxRates,setTaxRate,taxPressure,businessTaxReport,budgetCategories,capitalCategories,budgetCategory,normalizeBudget,capitalSpend,budgetExpenses,wageForCitizen,budgetForecast,closeBudgetDay,EARTHWORK_COST,terrainElevation,flattenPlan,roadModes,roadFootprint,fineRoadFootprint,roadMicroMask,roadMicroCells,walkingNeighbors,walkingAccess,walkingRoute,districtAt,districtCreate,districtUpdate,districtDelete,effectiveZoneLimit,retainingEdge,retainingWalls};
 };
-export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind,defaultTaxRates,taxRates,setTaxRate,taxPressure,businessTaxReport,budgetCategories,capitalCategories,budgetCategory,normalizeBudget,capitalSpend,budgetExpenses,wageForCitizen,budgetForecast,closeBudgetDay,EARTHWORK_COST,terrainElevation,flattenPlan,roadModes,roadFootprint,fineRoadFootprint,roadMicroMask,roadMicroCells,walkingNeighbors,walkingAccess,walkingRoute,districtAt,districtCreate,districtUpdate,districtDelete,effectiveZoneLimit}=createEngine();
+export const {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,footprint,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,accessRoads,roadRoute,syncCitizens,citizenSummary,growCity,advanceTime,moduleOwner,ownedModules,modulePlan,moduleOptions,industrialFlow,facilityLayout,operatingProfile,operationReport,utilityNetwork,utilityRanges,utilityDemand,wasteNetwork,wasteGeneration,settleWaste,WASTE_RANGE,wasteHousingFactor,pollutionReport,settlePollution,emergencyNetwork,emergencyRanges,neighborhoodReport,resources,richness,extractionRate,siteExtraction,recipes,recipePlan,runRecipe,stockCapacity,recipeDescription,itemNames,localConsumption,consumptionPrices,marketBalance,industryDiagnostics,inventoryCapacity,inventoryReport,initializeInventories,transferInventory,inventorySettlement,urbanTier,densityCeiling,qualityTarget,urbanUpgrade,urbanRoot,urbanLots,urbanBounds,urbanLotPlan,claimUrbanLots,normalizeUrbanLots,urbanCondition,closedBuilding,urbanStress,canReopen,settleUrbanLifecycle,urbanAppearance,citizenEconomyRules,normalizeCitizenEconomy,citizenClass,jobWage,citizenEconomySummary,settleCitizenEconomy,householdGroups,normalizeHouseholds,housingRent,housingUnits,householdAffordable,householdSummary,laborRoles,normalizeQualification,jobRoles,roleWage,laborMarket,householdClass,householdShopping,migrationReport,migrationLedger,householdMigrationStress,settleMigration,demandByTier,preferredUrbanKind,defaultTaxRates,taxRates,setTaxRate,taxPressure,businessTaxReport,budgetCategories,capitalCategories,budgetCategory,normalizeBudget,capitalSpend,budgetExpenses,wageForCitizen,budgetForecast,closeBudgetDay,EARTHWORK_COST,terrainElevation,flattenPlan,roadModes,roadFootprint,fineRoadFootprint,roadMicroMask,roadMicroCells,walkingNeighbors,walkingAccess,walkingRoute,districtAt,districtCreate,districtUpdate,districtDelete,effectiveZoneLimit,retainingEdge,retainingWalls}=createEngine();

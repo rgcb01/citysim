@@ -1864,3 +1864,21 @@ console.log('District assignment, policy, persistence and nondestructive removal
  s.money=0;const snapshot=JSON.stringify(s);assert.ok(e.buildArea(s,a,a,'flatten','grid',0,opt).error);assert.equal(JSON.stringify(s),snapshot);
 }
 console.log('Hydraulic earthworks, protected parcels, cost, reclamation and persistence passed');
+
+{
+ const e=createEngine(24),s=e.fresh('retaining-walls');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=10000;
+ const p={x:8,y:8},k=e.id(8,8);s.tiles[k].elevation=2;
+ const opt={terrainMode:'retainWall'},before=JSON.stringify(s),preview=e.plan(s,p,p,'flatten','grid',0,opt);
+ assert.equal(JSON.stringify(s),before);assert.equal(preview.error,null);assert.equal(preview.edges.length,4);assert.equal(preview.cost,88);
+ const money=s.money;assert.equal(e.buildArea(s,p,p,'flatten','grid',0,opt).error,null);assert.equal(s.money,money-88);assert.equal(e.retainingWalls(s,k).length,4);
+ assert.equal(e.retainingWalls(s,e.id(9,8)).length,1);
+ assert.ok(e.plan(s,p,p,'flatten','grid',0,opt).error);
+ assert.ok(e.buildArea(s,p,p,'flatten','grid',0,{terrainMode:'raise',radius:0}).error);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(e.retainingWalls(saved,k).length,4);
+ assert.equal(e.buildArea(saved,p,p,'flatten','grid',0,{terrainMode:'removeWall'}).edges.length,4);assert.equal(e.retainingWalls(saved,k).length,0);
+ const water=e.id(10,10),land=e.id(11,10);saved.tiles[water].terrain='water';
+ assert.equal(e.buildArea(saved,{x:11,y:10},{x:11,y:10},'flatten','grid',0,opt).cost,16);assert.equal(e.retainingWalls(saved,land)[0].shore,true);
+ assert.ok(e.buildArea(saved,{x:10,y:10},{x:10,y:10},'flatten','grid',0,{terrainMode:'reclaimLand',radius:0}).error);
+}
+console.log('Retaining edge ownership, shoreline, budget, earthworks protection and migration passed');
