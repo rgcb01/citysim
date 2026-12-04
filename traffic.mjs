@@ -137,22 +137,36 @@ export function curvePoint(a,b,c,t){
  return {x:q*q*a.x+2*q*t*c.x+t*t*b.x,y:q*q*a.y+2*q*t*c.y+t*t*b.y,dx:2*(q*(c.x-a.x)+t*(b.x-c.x)),dy:2*(q*(c.y-a.y)+t*(b.y-c.y))};
 }
 const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k,i)=>n+roadEdgeMinutes(state,path[i],k),0)));
-// Two highway lanes per direction. Access uses the outer lane.
+// Lane 0 is the outside lane, lane 1 the inside lane. Avenues now
+// use real directional lanes too; retain the public highwaySegments API.
+export const directionalLaneProfiles={
+ road:{offsets:[.085],capacity:1.5},
+ street:{offsets:[.13],capacity:3},
+ citystreet:{offsets:[.12],capacity:3},
+ avenue:{offsets:[.245,.12],capacity:3},
+ highway:{offsets:[.25,.09],capacity:5}
+};
 export function highwaySegments(state,path,citizenId){
- if(!state?.tiles||!path.some(k=>isHighway(state.tiles[k])))return null;
+ if(!state?.tiles||!path.some(k=>isHighway(state.tiles[k])||roadClass(state.tiles[k])==='avenue'))return null;
  const edges=path.slice(1).map((k,i)=>{
   const a=path[i],from=state.tiles[a],to=state.tiles[k],transition=roadTransition(from,to);
-  return {a,b:k,transition,highway:isHighway(from)&&isHighway(to),minutes:roadEdgeMinutes(state,a,k)};
+  const fromClass=roadClass(from),toClass=roadClass(to),highway=isHighway(from)&&isHighway(to),avenue=fromClass==='avenue'&&toClass==='avenue';
+  return {a,b:k,transition,highway,avenue,fromClass,toClass,minutes:roadEdgeMinutes(state,a,k)};
  });
  for(const [i,e] of edges.entries()){
-  e.lane=e.highway&&edges[i-1]?.transition!=="entry"&&edges[i+1]?.transition!=="exit"&&citizenId%2===0?1:0;
-  e.offset=e.highway?(e.lane===1?.09:.25):.15;
+  const wide=e.highway||e.avenue;
+  const approach=edges[i-1],departure=edges[i+1];
+  const compatible=v=>!v||v.fromClass===e.fromClass&&v.toClass===e.toClass;
+  e.lane=wide&&compatible(approach)&&compatible(departure)&&citizenId%2===0?1:0;
+  e.offset=wide?directionalLaneProfiles[e.fromClass].offsets[e.lane]:directionalLaneProfiles[e.toClass].offsets[0];
   if(e.transition!=="through")e.capacity=2;
-  else if(e.highway)e.capacity=5;
+  else if(wide)e.capacity=directionalLaneProfiles[e.fromClass].capacity;
  }
  for(const [i,e] of edges.entries()){
-  e.startOffset=e.transition==="exit"?.25:e.transition==="entry"?.15:edges[i-1]?.transition==="entry"?.25:edges[i-1]?.highway&&e.highway?edges[i-1].offset:e.offset;
+  // Use the preceding edge's terminal offset at a shared node, so lane
+  // changes and road-width transitions do not teleport the car sideways.
   e.endOffset=e.transition==="entry"?.25:e.transition==="exit"?.15:e.offset;
+  e.startOffset=e.transition==="exit"?.25:e.transition==="entry"?.15:edges[i-1]?.endOffset??directionalLaneProfiles[e.fromClass].offsets[e.lane]??directionalLaneProfiles[e.fromClass].offsets[0];
  }
  return edges;
 }
@@ -455,7 +469,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const p=curvePoint({x:ax,y:ay},{x:bx,y:by},trip.curves?.[i],alpha);
  const laneOffset=e?e.startOffset+(e.endOffset-e.startOffset)*alpha:.15;
  const length=Math.hypot(p.dx,p.dy)||1,ux=p.dx/length,uy=p.dy/length;
- return {id:c.id,from:a,to:b,alpha,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,highway:!!e?.highway,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
+ return {id:c.id,from:a,to:b,alpha,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,highway:!!e?.highway,avenue:!!e?.avenue,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }
 // Render a finite queue per directed segment and lane without stacking cars.
  // Overflow remains in trafficStatus and the forecast, but is not drawn.

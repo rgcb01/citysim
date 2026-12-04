@@ -2050,3 +2050,25 @@ import {simpleRibbon} from './road-geometry.mjs';
  assert.ok(forecast.spillback.size>0);
 }
 console.log('Roundabout offset safety, directional merge isolation and exit discharge queues passed');
+
+import {directionalLaneProfiles} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('avenue-lanes');for(const tile of s.tiles){tile.terrain='grass';tile.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:19,y:12},'avenue').error,null);
+ const path=[13,14,15,16,17,18].map(x=>e.id(x,12));
+ const inside=highwaySegments(s,path,2),outside=highwaySegments(s,path,1);
+ assert.ok(inside.every(v=>v.avenue&&v.lane===1&&v.capacity===3&&v.offset===.12));
+ assert.ok(outside.every(v=>v.avenue&&v.lane===0&&v.capacity===3&&v.offset===.245));
+ const trips=[inside,outside].map(segments=>({path,start:400,end:450,segments}));
+ const forecast=laneForecast(s,trips.map((trip,id)=>({citizen:{id},trips:[trip]})));
+ assert.ok([...forecast.laneLoad.keys()].some(k=>k.includes(':'+1+':')));
+ assert.ok([...forecast.laneLoad.keys()].some(k=>k.includes(':'+0+':')));
+ const reverse=highwaySegments(s,[...path].reverse(),2);assert.equal(reverse[0].offset,inside[0].offset);
+ assert.equal(directionalLaneProfiles.avenue.capacity*4,12);
+ // A narrow road connection uses the outer lane; its endpoint offset is
+ // inherited by the subsequent edge instead of jumping at the node.
+ const narrow=e.id(19,12);s.tiles[narrow].roadType='citystreet';
+ const mixed=highwaySegments(s,[...path,narrow],2);
+ assert.equal(mixed.at(-2).lane,0);assert.equal(mixed.at(-1).startOffset,mixed.at(-2).endOffset);
+}
+console.log('Four-lane avenue directional capacity and continuous lane transitions passed');
