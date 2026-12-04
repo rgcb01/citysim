@@ -1927,3 +1927,18 @@ import {detectRoundabouts as labRoundabouts,roadNeighbors as labNeighbors,roadTr
  assert.ok(labBuried(s.tiles[k(12,13)]));assert.ok(labNeighbors(s,k(12,13)).includes(k(14,13)));
 }
 console.log('Deterministic road lab, junctions, roundabouts, access, bridge and tunnel fixtures passed');
+
+import {circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,angleDelta} from './road-geometry.mjs';
+{
+ const c={x:0,y:0},r=1,half=.22,z=1;
+ const a=circleSection(c,r,Math.PI/4,half,z),b=circleSection(c,r,Math.PI/2+angleDelta(Math.PI/2,0)*.5,half,z);
+ assert.deepEqual(a.left,b.left);assert.ok(Math.abs(Math.hypot(a.x,a.y)-1)<1e-9);
+ const approach=roundaboutApproach(c,1,{x:1,y:0},{x:2,y:0},half,z,z);
+ assert.ok(Math.abs(Math.hypot(approach(0).x,approach(0).y)-1)<1e-9);assert.equal(approach(1).x,2);
+ assert.ok(sampledRibbon(approach).flat().every(Number.isFinite));
+ const ramp=highwayAccessGeometry({x:0,y:0},{x:0,y:1},{x:1,y:0},1,1);
+ const start=ramp(0),end=ramp(1);assert.ok(Math.abs(start.nx)<1e-9);assert.ok(start.w<end.w);assert.equal(end.y,1);
+ const left=sampledRibbon(ramp,0,.5),right=sampledRibbon(ramp,.5,1);
+ assert.deepEqual(left[24],right[0]);assert.deepEqual(left[25],right.at(-1));
+}
+console.log('Roundabout arc seams, deflected access and tangent highway ramp geometry passed');

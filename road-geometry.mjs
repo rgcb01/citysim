@@ -56,3 +56,41 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const left=[],right=[];for(let i=0;i<=16;i++){const s=cornerSection(c,i/16,extra);left.push(s.left);right.push(s.right);}
   return [...right,...left.reverse()];
  }
+
+ // Smooth special-case road geometry, without modifying the saved graph.
+ export const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+ export function circleSection(center,radius,angle,width,z,extra=0){
+  const nx=Math.cos(angle),ny=Math.sin(angle),x=center.x+radius*nx,y=center.y+radius*ny,w=width+extra;
+  return {x,y,z,nx,ny,w,left:[x+nx*w,y+ny*w,z],right:[x-nx*w,y-ny*w,z]};
+ }
+ export function sampledRibbon(sample,from=0,to=1,extra=0,steps=24){
+  const left=[],right=[];for(let i=0;i<=steps;i++){const s=sample(from+(to-from)*i/steps,extra);left.push(s.left);right.push(s.right);}
+  return [...right,...left.reverse()];
+ }
+ const unit=(x,y)=>{const d=Math.hypot(x,y)||1;return {x:x/d,y:y/d};};
+ export function cubicSection(a,b,c,d,t,w0,w1,z0,z1,extra=0){
+  const q=1-t,x=q*q*q*a.x+3*q*q*t*b.x+3*q*t*t*c.x+t*t*t*d.x,y=q*q*q*a.y+3*q*q*t*b.y+3*q*t*t*c.y+t*t*t*d.y;
+  const u=unit(3*(q*q*(b.x-a.x)+2*q*t*(c.x-b.x)+t*t*(d.x-c.x)),3*(q*q*(b.y-a.y)+2*q*t*(c.y-b.y)+t*t*(d.y-c.y)));
+  const nx=-u.y,ny=u.x,z=z0+(z1-z0)*t,w=w0+(w1-w0)*t+extra;
+  return {x,y,z,nx,ny,w,left:[x+nx*w,y+ny*w,z],right:[x-nx*w,y-ny*w,z]};
+ }
+ export function roundaboutApproach(center,radius,node,outer,width,z,zOuter){
+  const radial=unit(node.x-center.x,node.y-center.y),angle=Math.atan2(radial.y,radial.x);
+  const d=Math.hypot(outer.x-node.x,outer.y-node.y);
+  // Approach follows its original edge at the outer end and opens into
+  // the ring with a modest tangential deflection, not a separate lane.
+  const bend=angle+.09,inner={x:center.x+radius*Math.cos(bend),y:center.y+radius*Math.sin(bend)};
+  const out=unit(outer.x-node.x,outer.y-node.y),inward=unit(node.x-outer.x,node.y-outer.y);
+  const control1={x:inner.x+radial.x*.16-radial.y*.20,y:inner.y+radial.y*.16+radial.x*.20};
+  const control2={x:outer.x+inward.x*Math.min(.35,d*.35),y:outer.y+inward.y*Math.min(.35,d*.35)};
+  return (t,extra=0)=>cubicSection(inner,control1,control2,outer,t,width*1.12,width,z,zOuter,extra);
+ }
+ export function highwayAccessGeometry(h,s,direction,zh,zs){
+  const dir=unit(direction.x,direction.y),out=unit(s.x-h.x,s.y-h.y);
+  const side=(dir.x*out.y-dir.y*out.x)>=0?1:-1,normal={x:-dir.y*side,y:dir.x*side};
+  const length=Math.hypot(s.x-h.x,s.y-h.y),lead=Math.min(.46,length*.40);
+  const start={x:h.x-dir.x*lead+normal.x*.21,y:h.y-dir.y*lead+normal.y*.21};
+  const c1={x:start.x+dir.x*Math.min(.62,length*.65),y:start.y+dir.y*Math.min(.62,length*.65)};
+  const c2={x:s.x-out.x*Math.min(.32,length*.3),y:s.y-out.y*Math.min(.32,length*.3)};
+  return (t,extra=0)=>cubicSection(start,c1,c2,s,t,.15,.22,zh,zs,extra);
+ }
