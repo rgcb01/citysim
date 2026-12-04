@@ -1913,3 +1913,17 @@ import {roadCorner,cornerSection,cornerRibbon} from './road-geometry.mjs';
  assert.equal(roadCorner(a,[arms[0],{...arms[1],width:.36}],.22,1),null);
 }
 console.log('Road corner tangent, slope and cross-section continuity passed');
+
+import {makeRoadLab,LAB_ID,LAB_CASES} from './visual-lab.mjs';
+import {detectRoundabouts as labRoundabouts,roadNeighbors as labNeighbors,roadTransition as labTransition,raisedRoad as labRaised,buriedRoad as labBuried} from './traffic.mjs';
+{
+ const e=createEngine(128),s=makeRoadLab(e.fresh),t=makeRoadLab(e.fresh),k=(x,y)=>e.id(64+x,64+y);
+ assert.equal(s.seed,LAB_ID);assert.equal(JSON.stringify(s),JSON.stringify(t));assert.equal(LAB_CASES.length,10);
+ const rings=labRoundabouts(s);assert.equal(rings.size,16);
+ assert.equal(labNeighbors(s,k(0,0)).length,4);assert.equal(labNeighbors(s,k(-2,-13)).length,3);
+ assert.equal(labTransition(s.tiles[k(-16,-12)],s.tiles[k(-16,-13)]),'entry');
+ assert.ok(labNeighbors(s,k(-14,13)).includes(k(-12,13)));assert.ok(!labNeighbors(s,k(-13,13)).includes(k(-14,13)));
+ assert.ok(labRaised(s.tiles[k(0,13)]));assert.equal(s.tiles[k(0,13)].terrain,'water');
+ assert.ok(labBuried(s.tiles[k(12,13)]));assert.ok(labNeighbors(s,k(12,13)).includes(k(14,13)));
+}
+console.log('Deterministic road lab, junctions, roundabouts, access, bridge and tunnel fixtures passed');

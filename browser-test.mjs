@@ -298,4 +298,17 @@ try{
  assert.deepEqual(roadErrors,[]);
  await roadPage.close();
  console.log('Road layout, fine-grid construction and elevation keyboard drag/save passed');
+ const labPage=await browser.newPage({viewport:{width:1600,height:1000}}),labErrors=[];
+ labPage.on('pageerror',e=>labErrors.push(e.message));await labPage.goto('http://127.0.0.1:8765/');
+ await labPage.locator('#pause').click();await labPage.locator('#save').click();
+ const normalSave=await labPage.evaluate(()=>localStorage.getItem('citysim-v1'));
+ await labPage.locator('#lab-open').click();assert.equal(await labPage.locator('#road-lab').isVisible(),true);assert.equal(await labPage.locator('#save').isDisabled(),true);
+ await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+ const size=await labPage.locator('#lab-current').evaluate(img=>[img.naturalWidth,img.naturalHeight]);assert.deepEqual(size,[1600,1000]);
+ const first=await labPage.locator('#lab-current').getAttribute('src');await labPage.locator('#lab-close').click();
+ await labPage.locator('#lab-reset').click();await labPage.locator('#lab-compare').click();assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);
+ const {mkdir,writeFile}=await import('node:fs/promises');await mkdir('visual-artifacts',{recursive:true});await writeFile('visual-artifacts/roads-v1-overview.png',Buffer.from(first.split(',')[1],'base64'));
+ await labPage.locator('#lab-close').click();await labPage.locator('#lab-case').selectOption('tunnel');await labPage.locator('#lab-tunnels').check();await labPage.locator('#lab-compare').click();const tunnel=await labPage.locator('#lab-current').getAttribute('src');await writeFile('visual-artifacts/roads-v1-tunnel.png',Buffer.from(tunnel.split(',')[1],'base64'));
+ await labPage.locator('#lab-close').click();await labPage.locator('#lab-exit').click();assert.equal(await labPage.locator('#road-lab').isVisible(),false);assert.equal(await labPage.evaluate(()=>localStorage.getItem('citysim-v1')),normalSave);assert.deepEqual(labErrors,[]);await labPage.close();
+ console.log('Road lab fixed-size deterministic capture and normal-save isolation passed');
 }finally{await browser?.close();server.kill();}
