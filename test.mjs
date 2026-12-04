@@ -1942,3 +1942,24 @@ import {circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,ang
  assert.deepEqual(left[24],right[0]);assert.deepEqual(left[25],right.at(-1));
 }
 console.log('Roundabout arc seams, deflected access and tangent highway ramp geometry passed');
+
+{
+ const a={x:0,y:0},w=.22;
+ const arms=[[1,0],[0,1],[-1,0],[0,-1]].map(([x,y])=>({b:{x,y},c:null,width:w,z:1}));
+ for(const layout of [arms,arms.slice(0,3),[arms[2],arms[0],arms[3],arms[1]]]){
+  const poly=junctionSurface(a,layout,w,1);
+  assert.ok(poly.length>4&&poly.flat().every(Number.isFinite));
+  const area=poly.reduce((sum,p,i)=>sum+p[0]*poly[(i+1)%poly.length][1]-p[1]*poly[(i+1)%poly.length][0],0);
+  assert.ok(area>0);
+  assert.ok(poly.some(p=>p[0]>w&&p[1]>w),'filled rounded corner');
+  assert.ok(poly.every(p=>Math.abs(p[0])<=.48&&Math.abs(p[1])<=.48),'bounded fillet');
+ }
+ assert.deepEqual(junctionSurface(a,arms,w,1),junctionSurface(a,[...arms].reverse(),w,1));
+ const tight=[arms[0],{...arms[1],b:{x:1,y:.5}}];
+ assert.equal(roadCorner(a,tight,w,1),null);
+ const approach=roundaboutApproach(a,1,{x:1,y:0},{x:2,y:0},w,1,1);
+ const start=approach(0),end=approach(1);
+ assert.ok(Math.abs(start.x*start.ny-start.y*start.nx)<1e-9,'ring tangent');
+ assert.ok(Math.abs(end.nx)<1e-9,'outgoing arm tangent');
+}
+console.log('Bounded rounded junctions, narrow-bend guard and tangent roundabout joins passed');

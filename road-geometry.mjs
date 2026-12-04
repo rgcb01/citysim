@@ -11,7 +11,7 @@ export function section(a,b,c,t,w0,w1,z0,z1,extra=0){
  return {x,y,z,nx,ny,w,left:[x+nx*w,y+ny*w,z],right:[x-nx*w,y-ny*w,z]};
 }
 export function ribbonHalf(a,b,c,w0,w1,z0,z1,extra=0,from=0,to=.5){
- const n=c?8:1,left=[],right=[];
+ const n=c?16:1,left=[],right=[];
  for(let i=0;i<=n;i++){
   const s=section(a,b,c,from+(to-from)*i/n,w0,w1,z0,z1,extra);left.push(s.left);right.push(s.right);
  }
@@ -33,7 +33,32 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const cap=Math.min(.18,w*.8);
   pts.push([s.left[0]-s.ny*cap,s.left[1]+s.nx*cap,z],[s.right[0]-s.ny*cap,s.right[1]+s.nx*cap,z]);
  }
- return hull(pts);
+ // Fill the inner corners between adjacent arms with bounded tangent
+ // fillets. Keep dead ends and two-arm bends on their original path.
+ if(arms.length<3||arms.some(v=>v.c||Math.abs(v.z-z)>1e-8))return hull(pts);
+ const dirs=arms.map(v=>{
+  const dx=v.b.x-a.x,dy=v.b.y-a.y,len=Math.hypot(dx,dy);
+  return {x:dx/(len||1),y:dy/(len||1),len,angle:Math.atan2(dy,dx)};
+ }).sort((u,v)=>u.angle-v.angle);
+ if(dirs.some(v=>v.len<.25))return hull(pts);
+ const rim=[];
+ for(let i=0;i<dirs.length;i++){
+  const u=dirs[i],v=dirs[(i+1)%dirs.length],det=u.x*v.y-u.y*v.x;
+  const p=[a.x-u.y*w,a.y+u.x*w,z],q=[a.x+v.y*w,a.y-v.x*w,z];
+  if(det<=1e-6){rim.push(p,q);continue;}
+  const dx=q[0]-p[0],dy=q[1]-p[1];
+  const s=(dx*v.y-dy*v.x)/det,t=(dx*u.y-dy*u.x)/det;
+  const cap=Math.min(.12,.48*u.len-s,.48*v.len-t);
+  // Tight or short approaches cannot fit a fillet without invading
+  // the adjacent tile; retain their original bevel instead.
+  if(s<0||t<0||cap<=.005){rim.push(p,q);continue;}
+  const c=[p[0]+s*u.x,p[1]+s*u.y,z];
+  for(let j=0;j<=8;j++){
+   const f=j/8,b=1-f;
+   rim.push([c[0]+cap*(b*b*u.x+f*f*v.x),c[1]+cap*(b*b*u.y+f*f*v.y),z]);
+  }
+ }
+ return rim;
 }
 
  // Trim the two arms near their common node and insert a tangent-continuous
@@ -43,7 +68,11 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const [u,v]=arms,dx=u.b.x-anchor.x,dy=u.b.y-anchor.y,ex=v.b.x-anchor.x,ey=v.b.y-anchor.y;
   const du=Math.hypot(dx,dy),dv=Math.hypot(ex,ey);if(du<.3||dv<.3)return null;
   const dot=(dx*ex+dy*ey)/(du*dv);if(dot<-.985||dot>.92)return null;
-  const radius=Math.min(.43,du*.44,dv*.44),from=[radius/du,radius/dv];
+  const radius=Math.min(.47,du*.47,dv*.47),from=[radius/du,radius/dv];
+  // Offset ribbons fold over themselves when the inside radius is
+  // smaller than their half-width (including the curb).
+  const minRadius=radius*(1-dot)/Math.sqrt(2*(1+dot));
+  if(minRadius<width+.06)return null;
   const p=section(anchor,u.b,null,from[0],width,width,z,u.z),q=section(anchor,v.b,null,from[1],width,width,z,v.z);
   return {a:{x:p.x,y:p.y},b:{x:q.x,y:q.y},c:anchor,z0:p.z,z1:q.z,zc:z,width,from};
  }
@@ -80,8 +109,9 @@ export function junctionSurface(a,arms,width,z,extra=0){
   // Approach follows its original edge at the outer end and opens into
   // the ring with a modest tangential deflection, not a separate lane.
   const bend=angle+.09,inner={x:center.x+radius*Math.cos(bend),y:center.y+radius*Math.sin(bend)};
-  const out=unit(outer.x-node.x,outer.y-node.y),inward=unit(node.x-outer.x,node.y-outer.y);
-  const control1={x:inner.x+radial.x*.16-radial.y*.20,y:inner.y+radial.y*.16+radial.x*.20};
+  const inward=unit(node.x-outer.x,node.y-outer.y),lead=Math.min(.28,d*.34);
+  // Exact tangent to the ring at the shared centerline point.
+  const control1={x:inner.x+Math.sin(bend)*lead,y:inner.y-Math.cos(bend)*lead};
   const control2={x:outer.x+inward.x*Math.min(.35,d*.35),y:outer.y+inward.y*Math.min(.35,d*.35)};
   return (t,extra=0)=>cubicSection(inner,control1,control2,outer,t,width*1.12,width,z,zOuter,extra);
  }

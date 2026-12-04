@@ -1,8 +1,8 @@
-import {LAB_ID,LAB_CASES,makeRoadLab} from './visual-lab.mjs?v=0.13.16';
-import {roadHalfWidth,section,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry} from './road-geometry.mjs?v=0.13.16';
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge} from './simulation.mjs?v=0.13.16';
-import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts} from './traffic.mjs?v=0.13.16';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.16';
+import {LAB_ID,LAB_CASES,makeRoadLab} from './visual-lab.mjs?v=0.13.17';
+import {roadHalfWidth,section,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry} from './road-geometry.mjs?v=0.13.17';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge} from './simulation.mjs?v=0.13.17';
+import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts} from './traffic.mjs?v=0.13.17';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.17';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -160,7 +160,7 @@ function drawRoundabout(k,road,overlayColor,pass){
   for(const {sample} of approaches)paintRibbon(sample,0,.52,extra,fill);
  }
  if(marks&&!overlayColor){
-  for(const sample of arcs){paintStripe(sample,0,.5,-.185,'#d6dcd0',.65);paintStripe(sample,0,.5,.185,'#d6dcd0',.65);}
+  for(const sample of arcs){paintStripe(sample,0,.5,-.185,'#d6dcd0',.65);const p=sample(0),q=sample(.5),arc=radius*Math.abs(angleDelta(Math.atan2(p.y-center.y,p.x-center.x),Math.atan2(q.y-center.y,q.x-center.x)));const start=approaches.length?Math.min(.5,.5*.30/Math.max(.001,arc)):0;if(start<.5)paintStripe(sample,start,.5,.185,'#d6dcd0',.65);}
   const sample=arcs[0],p=sample(.30),q=sample(.10),u=sample(.18);
   line(project(q.x,q.y,q.z+.3),project(p.x,p.y,p.z+.3),'#f2ebd7',1.15*zoom);
   for(const sign of [-1,1])line(project(p.x,p.y,p.z+.3),project(u.x+u.nx*.075*sign,u.y+u.ny*.075*sign,u.z+.3),'#f2ebd7',1.15*zoom);
@@ -198,7 +198,7 @@ function drawRoad(x,y,k,road,overlayColor,pass='all'){
  // Half-edge patterns are mirrored across the midpoint; intersections are clear.
  function stripe(v,offset,from,to,paint,weight){
   if(to<=from)return;
-  ctx.beginPath();const n=v.c?6:1;
+  ctx.beginPath();const n=v.c?12:1;
   for(let i=0;i<=n;i++){
    const s=section(anchor,v.b,v.c,from+(to-from)*i/n,half,v.width,deck,v.z);
    const p=project(s.x+s.nx*offset,s.y+s.ny*offset,s.z+.16);
@@ -213,7 +213,7 @@ function drawRoad(x,y,k,road,overlayColor,pass='all'){
   const junction=!mainline&&(arms.length!==2||arms.some(e=>e.c));
   // Measure the clear region in world units so long bridge spans still get markings.
   const dist=Math.hypot(v.b.x-anchor.x,v.b.y-anchor.y)||1;
-  const begin=corner?.from[index]??(junction?Math.min(.44,(half+.08)/dist):0);
+  const begin=corner?.from[index]??(junction?Math.min(.47,(half+(arms.length>=3?.13:.08))/dist):0);
   if(mixed){stripe(v,0,Math.max(begin,.17),.5,'#d6bd82',.8);continue;}
   if(highway){
    stripe(v,0,begin,.5,'#d9c18c',.85);
@@ -993,7 +993,7 @@ function labCapture(){
   ({w,h,zoom,pan,hover,selected,brush,tool,overlay,roadLevel}=saved);resize();
  }
 }
-function labFilename(){return 'citysim-'+LAB_ID+'-'+labCase+($('lab-tunnels').checked?'-underground':'')+'-0.13.16.png';}
+function labFilename(){return 'citysim-'+LAB_ID+'-'+labCase+($('lab-tunnels').checked?'-underground':'')+'-0.13.17.png';}
 $('lab-case').replaceChildren(...LAB_CASES.map(v=>new Option(v.name,v.id)));
 $('lab-open').onclick=enterLab;$('lab-exit').onclick=leaveLab;$('lab-reset').onclick=resetLab;
 $('lab-case').onchange=e=>{labCase=e.target.value;labClear();labCamera();render();};
