@@ -1,6 +1,6 @@
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,networkSpecs} from './simulation.mjs?v=0.14.1';
-import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase} from './traffic.mjs?v=0.14.1';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.14.1';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,networkSpecs} from './simulation.mjs?v=0.14.2';
+import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,roadTransition,accessCurve,curvePoint,signalPhase} from './traffic.mjs?v=0.14.2';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.14.2';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -11,7 +11,7 @@ let terrainMode='level',terrainRadius=2,terrainStrength=1;
 const terrainOptions=()=>({terrainMode,radius:terrainRadius,strength:terrainStrength});
 const wallMode=()=>terrainMode==='retainWall'||terrainMode==='removeWall';
 let networkType='power',networkErase=false;
-function networkNotice(p){return p.error||p.changes.length+' '+(p.type==='power'?'electric line':p.type==='transmission'?'high-voltage line':'water pipe')+' parcels '+(p.remove?'to remove':'to build')+' · $'+p.cost;}
+function networkNotice(p){return p.error||p.changes.length+' '+(p.type==='power'?'electric line':p.type==='transmission'?'high-voltage line':p.type==='sewer'?'sewer pipe':'water pipe')+' parcels '+(p.remove?'to remove':'to build')+' · $'+p.cost;}
 let roadConvert=false,removalFilter='all',selectedDistrict=null,districtErase=false;
 function districtNotice(p){return p.error||p.changes.length+' district parcels '+(p.target===null?'to clear':'to assign');}
 function districtOptions(){return {district:selectedDistrict,erase:districtErase};}
@@ -423,7 +423,7 @@ function updateRoadHUD(p=null){
  }
 }
 function render(){
- $('network-controls').hidden=tool!=='network'&&tool!=='substation';$('network-hint').textContent=tool==='substation'?'Place a substation beside an energized high-voltage line':networkType==='transmission'?'Transmission only · connect a substation':(networkType==='power'?'3':'2')+'-parcel coverage · '+(state.explicitUtilities?.[networkType]?'Physical network active':'First line enables physical distribution');
+ $('network-controls').hidden=tool!=='network'&&tool!=='substation'&&tool!=='sewageplant';$('network-hint').textContent=tool==='sewageplant'?'Place treatment plant beside sewer main':tool==='substation'?'Place a substation beside an energized high-voltage line':networkType==='transmission'?'Transmission only · connect a substation':(networkType==='power'?'3':'2')+'-parcel coverage · '+(state.explicitUtilities?.[networkType]?'Physical network active':'First line enables physical distribution');
  $('district-controls').hidden=tool!=='district';
  $('road-convert-label').hidden=!isRoadTool(tool);
  $('zoning-controls').hidden=!zones[tool];$('terrain-controls').hidden=tool!=='flatten';$('removal-controls').hidden=tool!=='bulldoze';$('terrain-radius').disabled=terrainMode==='level'||wallMode();$('terrain-strength').disabled=terrainMode==='level'||terrainMode==='excavateWater'||wallMode();
@@ -444,7 +444,7 @@ function render(){
   const base=t.terrain==='water'?'#84acb5':t.terrain==='sand'?'#d6c6a0':t.terrain==='forest'?(level>=8?'#899a75':'#98b182'):terrainColors[Math.min(12,level)];
   const land=tintTerrain(base,variation),heat=(overlay==='air'||overlay==='soil'||overlay.startsWith('resource'))?overlayCells.get(k)?.level.color:null;
   landscapeTile(x,y,k,t,z,land,heat);
-  if((overlay==='power'||overlay==='water')&&cityStats.utilities[overlay].explicit&&overlayCells.has(k)&&!t.kind&&!t.zone&&t.terrain!=='water')tile(x,y,overlayCells.get(k).level.color+'55');
+  if((overlay==='power'||overlay==='water'||overlay==='sewer')&&cityStats.utilities[overlay].explicit&&overlayCells.has(k)&&!t.kind&&!t.zone&&t.terrain!=='water')tile(x,y,overlayCells.get(k).level.color+'55');
   // Stone revetments follow parcel boundaries without taking building space.
   for(const [dx,dy] of [[-1,0],[0,-1],[1,0],[0,1]]){
    const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N)continue;
@@ -478,7 +478,8 @@ function render(){
    ctx.restore();for(const p of walkersByCell.get(k)||[])drawPedestrian(p);
   }else if(t.kind){
    const v=t.kind;if(facilityView.cells.has(k))drawFacilityPad(x,y,k);else tile(x,y,t.zone?zoneColors[t.zone]:'#a6b59e');
-   if(v==='substation'){block(x+.12,y+.13,.76,.74,4,'#b3b9b1');for(const u of [.25,.59]){block(x+u,y+.24,.18,.46,12,'#838e91');for(const v of [.33,.57])line(localProject(x+u+.09,y+v,12),localProject(x+u+.09,y+v,18),'#727e80',2*zoom);}}
+   if(v==='sewageplant'){block(x+.08,y+.1,.84,.8,5,'#a9b9ac');for(const u of [.15,.55]){block(x+u,y+.20,.29,.49,9,'#8e9c90');polygon([localProject(x+u+.03,y+.24,9.5),localProject(x+u+.26,y+.24,9.5),localProject(x+u+.26,y+.65,9.5),localProject(x+u+.03,y+.65,9.5)],'#789b88','#c4cec0');}block(x+.37,y+.72,.26,.13,16,'#a8aea6');}
+   else if(v==='substation'){block(x+.12,y+.13,.76,.74,4,'#b3b9b1');for(const u of [.25,.59]){block(x+u,y+.24,.18,.46,12,'#838e91');for(const v of [.33,.57])line(localProject(x+u+.09,y+v,12),localProject(x+u+.09,y+v,18),'#727e80',2*zoom);}}
    else if(v==='park'){drawPark(x,y,k);}
    else if(catalog[v]?.parent==='park'){drawParkModule(x,y,k,v);}
    else if(catalog[v]?.urban){
@@ -619,7 +620,12 @@ function render(){
    for(const [dx,dy] of [[-1,0],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||!state.tiles[id(nx,ny)]?.powerLine)continue;const other=project(nx+.21,ny+.21,heightAt(nx,ny)+21);line(top,[(top[0]+other[0])/2,(top[1]+other[1])/2+2*zoom],wire,zoom);line([(top[0]+other[0])/2,(top[1]+other[1])/2+2*zoom],other,wire,zoom);}
    pickCell=old;
   }
-  if(t.waterPipe&&(overlay==='water'||tool==='network')){
+  if(t.sewerPipe&&(overlay==='sewer'||tool==='network'&&networkType==='sewer')){
+   const center=project(x+.5,y+.5,z+4),color=cityStats.utilities.sewer.energized?.has(k)?'#8c9a5c':'#9d8c80';
+   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N||!state.tiles[id(nx,ny)].sewerPipe)continue;line(center,project(x+.5+dx*.5,y+.5+dy*.5,(z+heightAt(nx,ny))/2+4),color,4*zoom);}
+   ctx.fillStyle=color;ctx.beginPath();ctx.arc(center[0],center[1],3*zoom,0,Math.PI*2);ctx.fill();
+  }
+  if(t.waterPipe&&(overlay==='water'||tool==='network'&&networkType==='water')){
    const center=project(x+.5,y+.5,z+3),color=cityStats.utilities.water.energized?.has(k)?'#55a6ce':'#89949a';
    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N||!state.tiles[id(nx,ny)].waterPipe)continue;line(center,project(x+.5+dx*.5,y+.5+dy*.5,(z+heightAt(nx,ny))/2+3),color,4*zoom);}
    ctx.fillStyle=color;ctx.beginPath();ctx.arc(center[0],center[1],2.5*zoom,0,Math.PI*2);ctx.fill();
@@ -667,7 +673,7 @@ function render(){
   if(p.wallEdit)for(const e of p.edges){const x=e.a%N,y=Math.floor(e.a/N),dx=e.b%N-x,dy=Math.floor(e.b/N)-y,z=Math.max(heightAt(x,y),heightAt(e.b%N,Math.floor(e.b/N)))+3;const [a,b]=sidePoints(x,y,dx,dy,z);line(a,b,p.error||p.remove?'#d45f52':'#e8d49a',4*zoom);}
   for(const c of p.cells){
    if(p.wallEdit||p.fine&&!p.error)continue;
-   const color=p.error?'#d35e5477':brush.kind==='network'?(brush.options.networkType!=='water'?'#d9bc6688':'#6fb5d088'):brush.kind==='district'?'#d9bb7588':brush.kind==='bulldoze'?'#d35e5477':brush.kind==='flatten'?(p.terrainMode==='excavateWater'?'#68b7d299':p.terrainMode==='reclaimLand'?'#c7b38199':'#f0d07b55'):brush.kind==='footpath'?'#d9c9a788':isRoadTool(brush.kind)?roadTypes[brush.kind].color+'a0':zoneColors[brush.kind]+'a0';
+   const color=p.error?'#d35e5477':brush.kind==='network'?(brush.options.networkType==='sewer'?'#a6b46c88':brush.options.networkType!=='water'?'#d9bc6688':'#6fb5d088'):brush.kind==='district'?'#d9bb7588':brush.kind==='bulldoze'?'#d35e5477':brush.kind==='flatten'?(p.terrainMode==='excavateWater'?'#68b7d299':p.terrainMode==='reclaimLand'?'#c7b38199':'#f0d07b55'):brush.kind==='footpath'?'#d9c9a788':isRoadTool(brush.kind)?roadTypes[brush.kind].color+'a0':zoneColors[brush.kind]+'a0';
    tile(c.x,c.y,color,p.error?'#b5483c':'#fff');
    const target=p.targets?.[id(c.x,c.y)]??p.target;
    if(brush.kind==='flatten'&&!p.error&&Number.isFinite(target)&&heightAt(c.x,c.y)!==target*9){
@@ -889,6 +895,7 @@ $('district-preserve').onchange=e=>{districtUpdate(state,selectedDistrict,{prese
 $('district-erase').onchange=e=>{districtErase=e.target.checked;brush=null;render();};
 $('district-delete').onclick=()=>{if(selectedDistrict!==null&&confirm('Delete district boundaries and policies? Buildings will remain.')){districtDelete(state,selectedDistrict);refreshDistrictControls();refresh();}};
 $('network-type').onchange=e=>{networkType=e.target.value;tool='network';brush=null;setOverlay(networkType==='transmission'?'power':networkType);render();};
+$('sewage-tool').onclick=()=>{tool=tool==='sewageplant'?'network':'sewageplant';networkType='sewer';$('network-type').value='sewer';brush=null;setOverlay('sewer');say(tool==='sewageplant'?'Place treatment plant beside sewer main · $420':'Drag to build sewer pipes');render();};
 $('substation-tool').onclick=()=>{tool=tool==='substation'?'network':'substation';brush=null;setOverlay('power');say(tool==='substation'?'Place substation beside high-voltage line · $150':'Drag to build utilities');render();};
 $('network-erase').onchange=e=>{networkErase=e.target.checked;brush=null;render();};
 $('road-action').onchange=e=>{roadConvert=e.target.value==='convert';brush=null;say(roadConvert?'Choose road type and drag between existing road endpoints':'Build new road');render();};

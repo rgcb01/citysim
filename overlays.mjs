@@ -180,7 +180,7 @@ export const overlayRegistry={
   for(let k=0;k<state.tiles.length;k++)if(state.tiles[k].kind==='road')cells.set(k,trafficCell(state,k,traffic,pool,minute,mode));
   return cells;
  }},
- power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water'),waste:{name:'Waste',legend:wasteLevels,modes:[],sample({state,waste}){return wasteOverlay(state,waste);}},
+ power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water'),sewer:utilityLayer('sewer','Sewage'),waste:{name:'Waste',legend:wasteLevels,modes:[],sample({state,waste}){return wasteOverlay(state,waste);}},
  air:pollutionLayer('air','Air pollution'),soil:pollutionLayer('soil','Soil pollution'),
  fire:emergencyLayer('fire','Fire protection'),health:emergencyLayer('health','Healthcare'),security:emergencyLayer('security','Police'),
  wellbeing:neighborhoodLayer('wellbeing','Wellbeing'),landValue:neighborhoodLayer('landValue','Land value'),

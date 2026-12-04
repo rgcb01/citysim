@@ -1919,3 +1919,21 @@ console.log('Shared road utility layers, coverage, source capacity, disconnectio
  u=e.utilityNetwork(s);assert.equal(u.cells.get(home).power.ratio,0);assert.equal(u.power.poweredStations.size,0);assert.equal(u.power.capacity,cap);
 }
 console.log('High voltage, substation coverage, source capacity and trunk disconnection passed');
+
+{
+ const e=createEngine(24),s=e.fresh('sewer-networks');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ e.buildArea(s,{x:12,y:12},{x:21,y:12},'citystreet');
+ assert.equal(e.place(s,12,11,'water'),null);assert.equal(e.place(s,13,11,'sewageplant'),null);
+ const home=e.id(20,13);s.tiles[home].kind='home';s.tiles[home].zone='residential';
+ const a={x:12,y:12},b={x:20,y:12};assert.equal(e.utilityNetwork(s).sewer.explicit,false);
+ assert.equal(e.buildArea(s,a,b,'network','grid',0,{networkType:'water'}).error,null);
+ assert.equal(e.buildArea(s,a,b,'network','grid',0,{networkType:'sewer'}).cost,63);
+ let u=e.utilityNetwork(s);assert.equal(u.sewer.capacity,120);assert.equal(u.cells.get(home).sewer.ratio,1);assert.equal(u.cells.get(home).water.ratio,1);assert.ok(u.sewer.energized.has(e.id(20,12)));
+ const gap={x:17,y:12};assert.equal(e.buildArea(s,gap,gap,'network','grid',0,{networkType:'sewer',erase:true}).error,null);
+ u=e.utilityNetwork(s);assert.equal(u.cells.get(home).sewer.ratio,0);assert.equal(u.cells.get(home).water.ratio,1);
+ assert.ok(s.tiles[e.id(17,12)].waterPipe);assert.equal(s.tiles[e.id(17,12)].kind,'road');
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(saved.explicitUtilities.sewer,true);assert.ok(saved.tiles[e.id(20,12)].sewerPipe);
+ assert.equal(e.buildArea(saved,gap,gap,'network','grid',0,{networkType:'sewer'}).error,null);assert.equal(e.utilityNetwork(saved).cells.get(home).sewer.ratio,1);
+}
+console.log('Independent sewer corridors, treatment capacity, outages, water independence and persistence passed');
