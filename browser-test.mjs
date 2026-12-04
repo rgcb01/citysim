@@ -309,6 +309,12 @@ try{
  await labPage.locator('#lab-reset').click();await labPage.locator('#lab-compare').click();assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);
  const {mkdir,writeFile}=await import('node:fs/promises');await mkdir('visual-artifacts',{recursive:true});await writeFile('visual-artifacts/roads-v1-overview.png',Buffer.from(first.split(',')[1],'base64'));
  await labPage.locator('#lab-close').click();await labPage.locator('#lab-case').selectOption('tunnel');await labPage.locator('#lab-tunnels').check();await labPage.locator('#lab-compare').click();const tunnel=await labPage.locator('#lab-current').getAttribute('src');await writeFile('visual-artifacts/roads-v1-tunnel.png',Buffer.from(tunnel.split(',')[1],'base64'));
- await labPage.locator('#lab-close').click();await labPage.locator('#lab-exit').click();assert.equal(await labPage.locator('#road-lab').isVisible(),false);assert.equal(await labPage.evaluate(()=>localStorage.getItem('citysim-v1')),normalSave);assert.deepEqual(labErrors,[]);await labPage.close();
+ await labPage.locator('#lab-close').click();await labPage.locator('#lab-tunnels').uncheck();
+ for(const name of ['diamond','octagon','access']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.notEqual(png,first);await writeFile('visual-artifacts/roads-v1-'+name+'.png',Buffer.from(png.split(',')[1],'base64'));
+  await labPage.locator('#lab-close').click();
+ }
+ await labPage.locator('#lab-exit').click();assert.equal(await labPage.locator('#road-lab').isVisible(),false);assert.equal(await labPage.evaluate(()=>localStorage.getItem('citysim-v1')),normalSave);assert.deepEqual(labErrors,[]);await labPage.close();
  console.log('Road lab fixed-size deterministic capture and normal-save isolation passed');
 }finally{await browser?.close();server.kill();}
