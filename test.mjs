@@ -1898,3 +1898,18 @@ import {roadHalfWidth,section,ribbonHalf,junctionSurface} from './road-geometry.
  assert.equal(junctionSurface(a,[{b,c:null,width:.22,z:1}],.22,1).length,4);
 }
 console.log('World-space road ribbon seam, ramp widths and junction geometry passed');
+
+import {roadCorner,cornerSection,cornerRibbon} from './road-geometry.mjs';
+{
+ const a={x:0,y:0},arms=[{b:{x:1,y:0},c:null,width:.22,z:1},{b:{x:0,y:1},c:null,width:.22,z:10}];
+ const c=roadCorner(a,arms,.22,1);assert.ok(c);
+ for(const [i,t] of [[0,0],[1,1]]){
+  const v=arms[i],arm=section(a,v.b,null,c.from[i],.22,.22,1,v.z),bend=cornerSection(c,t);
+  assert.ok(Math.hypot(arm.x-bend.x,arm.y-bend.y)<1e-9);assert.ok(Math.abs(arm.z-bend.z)<1e-9);
+  const other=i===0?bend.right:bend.left;assert.ok(Math.hypot(arm.left[0]-other[0],arm.left[1]-other[1])<1e-9);
+ }
+ assert.ok(cornerRibbon(c).flat().every(Number.isFinite));
+ assert.equal(roadCorner(a,[arms[0],{...arms[0],b:{x:-1,y:0}}],.22,1),null);
+ assert.equal(roadCorner(a,[arms[0],{...arms[1],width:.36}],.22,1),null);
+}
+console.log('Road corner tangent, slope and cross-section continuity passed');
