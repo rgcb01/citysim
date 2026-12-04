@@ -49,3 +49,7 @@ button[data-tool=flatten]{border-bottom:3px solid #c9a260}
 #terrain-controls{display:flex;gap:12px;align-items:center;background:#f8faf3ed;border:1px solid #b6c6b6;border-radius:8px;padding:6px 10px;font-size:12px}#terrain-controls[hidden]{display:none}#terrain-controls label{display:flex;align-items:center;gap:5px}#terrain-controls select{font:inherit;color:#315b46;background:#f8faf3;border:1px solid #b6c6b6;border-radius:4px;padding:4px}#terrain-controls select:disabled{opacity:.45}
 
 #removal-controls{display:flex;align-items:center;gap:10px;padding:6px 10px;background:#f8faf3ed;border:1px solid #b6c6b6;border-radius:8px;font-size:12px}#removal-controls[hidden]{display:none}#removal-controls select{font:inherit;color:#315b46;background:#f8faf3;border:1px solid #b6c6b6;border-radius:4px;padding:4px}#removal-controls small{color:#6b7469}
+
+#road-convert-label{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:11px;color:#526657}#road-convert-label[hidden]{display:none}#road-action{font:inherit}
+
+#road-convert-label{pointer-events:auto;color:#d5dfd0;padding:4px 0}#road-action{background:#f8faf3;color:#28382f;border-radius:4px;padding:3px}#district-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 10px;background:#f8faf3ed;border:1px solid #b6c6b6;border-radius:8px;font-size:12px}#district-controls[hidden]{display:none}#district-controls input:not([type=checkbox]){width:125px}#district-controls select,#district-controls input{font:inherit}#district-controls label{display:flex;align-items:center;gap:3px}
