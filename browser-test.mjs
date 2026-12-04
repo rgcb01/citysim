@@ -324,6 +324,15 @@ try{
   const png=await labPage.locator('#lab-current').getAttribute('src');assert.notEqual(png,first);await writeFile('visual-artifacts/roads-v1-'+name+'.png',Buffer.from(png.split(',')[1],'base64'));
   await labPage.locator('#lab-close').click();
  }
+ for(const name of ['v2-overview','v2-oblique','v2-y','v2-widths','v2-diamond','v2-slopes','v2-switchbacks','v2-river','v2-tunnel','v2-blocks']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.notEqual(png,first);
+  assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v2/);
+  await writeFile('visual-artifacts/roads-v2-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));
+  await labPage.locator('#lab-close').click();
+ }
+ await labPage.locator('#lab-case').selectOption('overview');await labPage.locator('#lab-compare').click();
+ assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);await labPage.locator('#lab-close').click();
  await labPage.locator('#lab-exit').click();assert.equal(await labPage.locator('#road-lab').isVisible(),false);assert.equal(await labPage.evaluate(()=>localStorage.getItem('citysim-v1')),normalSave);assert.deepEqual(labErrors,[]);await labPage.close();
  console.log('Road lab fixed-size deterministic capture and normal-save isolation passed');
 }finally{await browser?.close();server.kill();}

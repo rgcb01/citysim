@@ -1982,3 +1982,21 @@ import {accessTaper,zebraCrossing} from './road-geometry.mjs';
  assert.deepEqual(zebraCrossing(sample,.5),[]);
 }
 console.log('Highway auxiliary taper bounds and asphalt-clipped zebra crossings passed');
+
+import {ADVANCED_LAB_ID,ADVANCED_LAB_CASES} from './visual-lab.mjs';
+{
+ const e=createEngine(128),s=makeRoadLab(e.fresh,ADVANCED_LAB_ID),k=(x,y)=>e.id(64+x,64+y);
+ assert.equal(s.seed,ADVANCED_LAB_ID);assert.equal(ADVANCED_LAB_CASES.length,10);
+ assert.equal(JSON.stringify(s),JSON.stringify(makeRoadLab(e.fresh,ADVANCED_LAB_ID)));
+ assert.equal(labNeighbors(s,k(-13,-13)).length,4);
+ assert.equal(labNeighbors(s,k(0,-13)).length,3);
+ assert.ok(labNeighbors(s,k(-14,-3)).includes(k(-13,-3)));
+ assert.ok(labNeighbors(s,k(-17,0)).includes(k(-16,1)));
+ assert.ok(!labNeighbors(s,k(-13,0)).includes(k(-14,0)));
+ assert.ok(labNeighbors(s,k(-14,0)).includes(k(-12,0)));
+ assert.ok(labRaised(s.tiles[k(-13,11)]));assert.equal(s.tiles[k(-13,11)].terrain,'water');
+ assert.ok(labBuried(s.tiles[k(0,11)]));
+ assert.equal(labNeighbors(s,k(13,13)).length,4);
+ assert.throws(()=>makeRoadLab(e.fresh,'unknown'));
+}
+console.log('Advanced road lab determinism, oblique/Y junctions, interchange, bridge and tunnel fixtures passed');

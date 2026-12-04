@@ -13,8 +13,22 @@ export const LAB_CASES=[
  {id:'bridge',name:'08 · River bridge / ramps',x:0,y:13,zoom:1.8},
  {id:'tunnel',name:'09 · Tunnel and portals',x:13,y:13,zoom:1.8}
 ];
-export function makeRoadLab(fresh){
- const s=fresh(LAB_ID),N=s.size,c=Math.floor(N/2);
+export const ADVANCED_LAB_ID='roads-v2';
+export const ADVANCED_LAB_CASES=[
+ {id:'v2-overview',name:'All advanced cases',x:0,y:0,zoom:.70},
+ {id:'v2-oblique',name:'10 · Oblique X crossing',x:-13,y:-13,zoom:1.8},
+ {id:'v2-y',name:'11 · Y junction and tight bends',x:0,y:-13,zoom:1.8},
+ {id:'v2-widths',name:'12 · Mixed road widths',x:13,y:-13,zoom:1.8},
+ {id:'v2-diamond',name:'13 · Diamond interchange',x:-13,y:0,zoom:1.8},
+ {id:'v2-slopes',name:'14 · Terrain-following roads',x:0,y:0,zoom:1.8},
+ {id:'v2-switchbacks',name:'15 · Switchback ascent',x:13,y:0,zoom:1.8},
+ {id:'v2-river',name:'16 · Parallel river crossings',x:-13,y:13,zoom:1.8},
+ {id:'v2-tunnel',name:'17 · Twin tunnel mouths',x:0,y:13,zoom:1.8},
+ {id:'v2-blocks',name:'18 · Urban blocks',x:13,y:13,zoom:1.8}
+];
+export function makeRoadLab(fresh,fixture=LAB_ID){
+ if(fixture!==LAB_ID&&fixture!==ADVANCED_LAB_ID)throw Error('Unknown road lab fixture');
+ const s=fresh(fixture),N=s.size,c=Math.floor(N/2);
  if(N<44)throw Error('Road lab requires a map at least 44 parcels wide');
  const at=(x,y)=>s.tiles[(c+y)*N+c+x];
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
@@ -40,6 +54,43 @@ export function makeRoadLab(fresh){
  const seq=(lo,hi,fn)=>Array.from({length:hi-lo+1},(_,i)=>fn(lo+i));
  const H=(cx,cy,y,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,x=>[x,y]),type);
  const V=(cx,cy,x,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,y=>[x,y]),type);
+ if(fixture===ADVANCED_LAB_ID){
+  // 10: a diagonal crosses an orthogonal road at a shared node.
+  H(-13,-13,0,-5,5);path(-13,-13,seq(-4,4,i=>[i,i]));
+  // 11: two diagonal branches and a third straight approach.
+  path(0,-13,[[0,5],[0,4],[0,3],[0,2],[0,1],[0,0],[-1,-1],[-2,-2],[-3,-3],[-4,-4]]);
+  path(0,-13,[[0,0],[1,-1],[2,-2],[3,-2],[4,-1],[5,-1]]);
+  // 12: seamless changes in road class and width.
+  H(13,-13,0,-5,-2,'road');H(13,-13,0,-1,1,'citystreet');H(13,-13,0,2,5,'avenue');
+  link(11,-13,12,-13);link(14,-13,15,-13);
+  V(13,-13,0,-4,-1,'street');V(13,-13,0,1,4,'avenue');
+  link(13,-14,13,-13);link(13,-12,13,-13);
+  // 13: elevated highway crosses the surface arterial without joining it.
+  // Four diagonal ramps connect the arterial to the highway.
+  path(-13,0,seq(-5,5,x=>[x,0,3]).filter(p=>p[0]!==0),'highway');
+  V(-13,0,0,-5,5,'avenue');
+  for(const side of [-1,1])for(const end of [-1,1]){
+   path(-13,0,[[side*3,end,2],[side*2,end*2,1],[side,end*3,0]]);
+   link(-13+side*4,0,-13+side*3,end);
+   link(-13+side,end*3,-13,end*3);
+  }
+  // 14: a stepped natural slope with two ground-level roads following it.
+  for(let y=-5;y<=5;y++)for(let x=-5;x<=5;x++)at(x,y).elevation=Math.max(0,Math.floor((x+5)/3));
+  H(0,0,-2,-5,5);H(0,0,2,-5,5,'avenue');
+  // 15: switchback alignment on a terraced hillside.
+  for(let y=-5;y<=5;y++)for(let x=8;x<=18;x++)at(x,y).elevation=Math.floor((y+5)/2);
+  path(13,0,[[-5,-4],[-4,-4],[-3,-4],[-2,-4],[-1,-4],[0,-3],[0,-2],[-1,-1],[-2,-1],[-3,-1],[-4,0],[-4,1],[-3,2],[-2,2],[-1,2],[0,2],[1,3],[2,4],[3,4],[4,4]]);
+  // 16: parallel decks over the same river.
+  for(let y=8;y<=18;y++)for(let x=-15;x<=-11;x++)at(x,y).terrain='water';
+  for(const y of [-2,2])path(-13,13,seq(-5,5,x=>[x,y,Math.min(3,5-Math.abs(x))]),y===-2?'highway':'citystreet');
+  // 17: parallel underground corridors through a low ridge.
+  for(let y=8;y<=18;y++)for(let x=-2;x<=2;x++)at(x,y).elevation=3;
+  for(const y of [-2,2])path(0,13,seq(-5,5,x=>[x,y,Math.abs(x)>=4?0:Math.abs(x)===3?-1:-2]));
+  // 18: compact urban network with multiple connected intersections.
+  for(const y of [-4,0,4])H(13,13,y,-5,5,'citystreet');
+  for(const x of [-4,0,4])V(13,13,x,-5,5,'citystreet');
+  return s;
+ }
  // 01: two opposite-side highway connections, with diagonal access.
  H(-13,-13,0,-5,5,'highway');
  path(-13,-13,[[-5,4],[-4,3],[-3,2],[-3,1]]);link(-16,-12,-16,-13);
