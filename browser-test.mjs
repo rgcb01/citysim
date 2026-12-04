@@ -303,6 +303,15 @@ try{
  await labPage.locator('#pause').click();await labPage.locator('#save').click();
  const normalSave=await labPage.evaluate(()=>localStorage.getItem('citysim-v1'));
  await labPage.locator('#lab-open').click();assert.equal(await labPage.locator('#road-lab').isVisible(),true);assert.equal(await labPage.locator('#save').isDisabled(),true);
+ // Test actual Blob download and the native file-sharing path with a stub.
+ await labPage.evaluate(()=>{Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files?.length===1&&files[0].type==='image/png'});Object.defineProperty(navigator,'share',{configurable:true,value:async({files})=>{window.__sharedPng={name:files[0].name,type:files[0].type,size:files[0].size};}});});
+ await labPage.locator('#lab-capture').click();assert.equal(await labPage.locator('#lab-export').isVisible(),true);await labPage.locator('#lab-preview').evaluate(img=>img.decode());
+ assert.deepEqual(await labPage.locator('#lab-preview').evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1600,1000]);
+ await labPage.locator('#lab-share').click();const shared=await labPage.evaluate(()=>window.__sharedPng);assert.match(shared.name,/roads-v1-overview.*\.png$/);assert.equal(shared.type,'image/png');assert.ok(shared.size>1000);
+ const [download]=await Promise.all([labPage.waitForEvent('download'),labPage.locator('#lab-download').click()]);assert.equal(download.suggestedFilename(),shared.name);assert.equal(await download.failure(),null);
+ await labPage.locator('#lab-export-close').click();assert.equal(await labPage.locator('#lab-export').isVisible(),false);
+ await labPage.evaluate(()=>{Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false});});
+ await labPage.locator('#lab-capture').click();assert.equal(await labPage.locator('#lab-share').isVisible(),false);assert.match(await labPage.locator('#lab-capture-status').textContent(),/press and hold/);await labPage.locator('#lab-export-close').click();
  await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
  const size=await labPage.locator('#lab-current').evaluate(img=>[img.naturalWidth,img.naturalHeight]);assert.deepEqual(size,[1600,1000]);
  const first=await labPage.locator('#lab-current').getAttribute('src');await labPage.locator('#lab-close').click();
