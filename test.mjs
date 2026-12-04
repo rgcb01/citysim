@@ -1882,3 +1882,24 @@ console.log('Hydraulic earthworks, protected parcels, cost, reclamation and pers
  assert.ok(e.buildArea(saved,{x:10,y:10},{x:10,y:10},'flatten','grid',0,{terrainMode:'reclaimLand',radius:0}).error);
 }
 console.log('Retaining edge ownership, shoreline, budget, earthworks protection and migration passed');
+
+{
+ const e=createEngine(24),s=e.fresh('utility-corridors');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:20,y:12},'citystreet').error,null);
+ assert.equal(e.place(s,12,11,'power'),null);assert.equal(e.place(s,13,11,'water'),null);
+ const house=e.id(20,13);s.tiles[house].kind='home';s.tiles[house].zone='residential';
+ const a={x:12,y:12},b={x:20,y:12},opt={networkType:'power'},before=JSON.stringify(s);
+ assert.equal(e.plan(s,a,b,'network','grid',0,opt).cost,72);assert.equal(JSON.stringify(s),before);
+ assert.equal(e.buildArea(s,a,b,'network','grid',0,opt).error,null);
+ assert.equal(e.buildArea(s,a,b,'network','grid',0,{networkType:'water'}).cost,54);
+ assert.equal(s.tiles[e.id(16,12)].kind,'road');assert.ok(s.tiles[e.id(16,12)].powerLine&&s.tiles[e.id(16,12)].waterPipe);
+ let u=e.utilityNetwork(s);assert.equal(u.cells.get(house).power.ratio,1);assert.equal(u.cells.get(house).water.ratio,1);
+ assert.ok(u.power.energized.has(e.id(20,12)));assert.ok(u.water.energized.has(e.id(20,12)));
+ const gap={x:16,y:12};e.buildArea(s,gap,gap,'network','grid',0,{networkType:'power',erase:true});
+ u=e.utilityNetwork(s);assert.equal(u.cells.get(house).power.ratio,0);assert.equal(u.cells.get(house).water.ratio,1);
+ assert.ok(!u.power.energized.has(e.id(20,12)));
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(saved.explicitUtilities.power,true);assert.ok(saved.tiles[e.id(20,12)].waterPipe);
+ assert.equal(e.buildArea(saved,gap,gap,'network','grid',0,opt).error,null);assert.equal(e.utilityNetwork(saved).cells.get(house).power.ratio,1);
+}
+console.log('Shared road utility layers, coverage, source capacity, disconnection and migration passed');

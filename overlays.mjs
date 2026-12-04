@@ -33,7 +33,8 @@ export function utilityOverlay(state,network,type,demandForLot){
    const level=supply.distance===null?'range':supply.ratio>=1?'full':supply.ratio>0?'partial':'none';
    cells.set(k,{level:utilityLevel[level],ratio:supply.ratio,kind:'consumer'});continue;
   }
-  if(t.kind!=='road'&&(t.kind||!t.zone))continue;
+  if(!service.explicit&&t.kind!=='road'&&(t.kind||!t.zone))continue;
+  if(service.explicit&&t.terrain==='water')continue;
   if(!coverage)continue;
   const required=t.kind==='road'?1:Math.max(1,demandForLot(t.zone,type));
   const level=coverage.distance===null?'range':coverage.remaining>=required?'available':'none';
