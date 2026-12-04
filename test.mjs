@@ -1591,10 +1591,13 @@ import {spaceTraffic} from './traffic.mjs';
  // Demand from outer-lane mainline traffic raises merge headway.
  const through={id:3,home:main[0],job:main.at(-1),route:main},base=dailyRoutine(through,s)[0];
  // Construct synthetic approach-aligned mainline demand for the target tile.
- const entryNode=path[1],incoming={a:path[2],b:entryNode,lane:0,highway:true,transition:'through',capacity:5,minutes:10};
- const mainTrip={path:[path[2],entryNode],start:trip.start,end:trip.segmentEnds[0]+1,segments:[incoming],segmentEnds:[trip.segmentEnds[0]+1]};
+ const entryNode=path[1],incoming={a:entryNode,b:path[2],lane:0,highway:true,transition:'through',capacity:5,minutes:10};
+ const mainTrip={path:[entryNode,path[2]],start:trip.start,end:trip.segmentEnds[0]+1,segments:[incoming],segmentEnds:[trip.segmentEnds[0]+1]};
  const busy=laneForecast(s,[first,second,...Array.from({length:30},(_,i)=>({citizen:{id:i+100},trips:[mainTrip]}))]);
  assert.ok(busy.mergeWait.get(trip).get(0)>0);
+ const opposite={...mainTrip,path:[path[2],entryNode],segments:[{...incoming,a:path[2],b:entryNode}]};
+ const opposing=laneForecast(s,[first,...Array.from({length:30},(_,i)=>({citizen:{id:i+100},trips:[opposite]}))]);
+ assert.equal(opposing.mergeWait.get(trip).get(0),0);
  const car=carPosition(c,trip.start+(trip.segmentEnds[0]-trip.start)*.9,24,[trip]);assert.ok(car);
  const spaced=spaceTraffic([car,{...car,id:2},{...car,id:3},{...car,id:4}]);assert.ok(spaced.length<4);assert.ok(spaced.every((v,i)=>!i||spaced[i-1].alpha-v.alpha>=.39));
 }
@@ -2028,3 +2031,22 @@ import {roadGrain,slopeSkirts,containsRoadPoint} from './road-geometry.mjs';
  assert.ok(!containsRoadPoint([[0,0],[1,0],[2,0]],1,0));
 }
 console.log('World-space material grain, low-side slope support and concave road picking passed');
+
+import {simpleRibbon} from './road-geometry.mjs';
+{
+ for(const [radius,outer] of [[1,2],[2.08,3]])for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+  const center={x:0,y:0},node={x:radius*Math.cos(angle),y:radius*Math.sin(angle)},end={x:outer*Math.cos(angle),y:outer*Math.sin(angle)};
+  const sample=roundaboutApproach(center,radius,node,end,.22,1,1);
+  for(const extra of [0,.065])for(const [from,to] of [[0,.52],[.49,1]])assert.ok(simpleRibbon(sampledRibbon(sample,from,to,extra)),'unfolded roundabout approach');
+ }
+ const e=createEngine(24),s=e.fresh('exit-queue');for(const tile of s.tiles){tile.terrain='grass';tile.elevation=0;}s.money=100000;
+ e.buildArea(s,{x:12,y:12},{x:16,y:12},'highway');e.buildArea(s,{x:16,y:12},{x:19,y:12},'citystreet');
+ const path=[14,15,16,17,18].map(x=>e.id(x,12)),segments=highwaySegments(s,path,1);
+ const i=segments.findIndex(v=>v.transition==='exit');assert.ok(i>=0);
+ const trips=Array.from({length:6},()=>({path,start:400,end:450,segments}));
+ const forecast=laneForecast(s,trips.map((trip,id)=>({citizen:{id},trips:[trip]})));
+ assert.equal(forecast.exitWait.get(trips[0]).get(i),0);
+ assert.equal(forecast.exitWait.get(trips[5]).get(i),10);
+ assert.ok(forecast.spillback.size>0);
+}
+console.log('Roundabout offset safety, directional merge isolation and exit discharge queues passed');

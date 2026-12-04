@@ -108,12 +108,17 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const d=Math.hypot(outer.x-node.x,outer.y-node.y);
   // Approach follows its original edge at the outer end and opens into
   // the ring with a modest tangential deflection, not a separate lane.
-  const bend=angle+.09,inner={x:center.x+radius*Math.cos(bend),y:center.y+radius*Math.sin(bend)};
-  const inward=unit(node.x-outer.x,node.y-outer.y),lead=Math.min(.28,d*.34);
+  const bend=angle+Math.min(.4,.35/radius),inner={x:center.x+radius*Math.cos(bend),y:center.y+radius*Math.sin(bend)};
+  const inward=unit(node.x-outer.x,node.y-outer.y),lead=Math.min(.72,d*.58);
   // Exact tangent to the ring at the shared centerline point.
   const control1={x:inner.x+Math.sin(bend)*lead,y:inner.y-Math.cos(bend)*lead};
-  const control2={x:outer.x+inward.x*Math.min(.35,d*.35),y:outer.y+inward.y*Math.min(.35,d*.35)};
-  return (t,extra=0)=>cubicSection(inner,control1,control2,outer,t,width*1.12,width,z,zOuter,extra);
+  const control2={x:outer.x+inward.x*Math.min(.40,d*.27),y:outer.y+inward.y*Math.min(.40,d*.27)};
+  const tangent=(t,extra=0)=>cubicSection(inner,control1,control2,outer,t,width*1.12,width,z,zOuter,extra);
+  // The nominal radial fixture can sustain a tangent join. Odd or short
+  // approaches may not: use a conservative deflected radial ribbon then.
+  if(simpleRibbon(sampledRibbon(tangent,0,.52,.065))&&simpleRibbon(sampledRibbon(tangent,.49,1,.065)))return tangent;
+  const p={x:center.x+radius*radial.x,y:center.y+radius*radial.y};
+  return (t,extra=0)=>section(p,outer,null,t,width*1.12,width,z,zOuter,extra);
  }
  export function highwayAccessGeometry(h,s,direction,zh,zs){
   const dir=unit(direction.x,direction.y),out=unit(s.x-h.x,s.y-h.y);
@@ -198,4 +203,14 @@ export function junctionSurface(a,arms,width,z,extra=0){
    if((ay>y)!==(by>y)&&x<ax+(y-ay)*dx/dy)inside=!inside;
   }
   return Math.abs(area)>.01&&(boundary||inside);
+ }
+
+ export function simpleRibbon(poly){
+  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  for(let i=0;i<poly.length;i++)for(let j=i+2;j<poly.length;j++){
+   if(i===0&&j===poly.length-1)continue;
+   const a=poly[i],b=poly[(i+1)%poly.length],c=poly[j],d=poly[(j+1)%poly.length];
+   if(cross(a,b,c)*cross(a,b,d)<-1e-14&&cross(c,d,a)*cross(c,d,b)<-1e-14)return false;
+  }
+  return true;
  }

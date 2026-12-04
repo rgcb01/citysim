@@ -272,7 +272,7 @@ export function signalWait(control,axis,minute){
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
 const laneKey=(e,bin)=>e.a+">"+e.b+":"+e.lane+":"+bin;
 export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?.length||576),roundabouts=detectRoundabouts(state,N)){
- const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),mergeWait=new Map(),spillback=new Map(),approachLoad=new Map(),controls=new Map(),peaks=new Map(),ringLoad=new Map();
+ const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),exits=new Map(),mergeWait=new Map(),exitWait=new Map(),spillback=new Map(),approachLoad=new Map(),controls=new Map(),peaks=new Map(),ringLoad=new Map();
  for(let k=0;k<(state.tiles?.length||0);k++)if(state.tiles[k].kind==='road')capacity.set(k,roadCapacity(state,k,N));
  for(const r of routines)for(const trip of r.trips){
   if(trip.mode==='walk')continue;
@@ -281,7 +281,14 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
    const k=trip.path[i+1],begin=i===0?trip.start:trip.segmentEnds?.[i-1]??trip.start+i*dt,end=trip.segmentEnds?.[i]??begin+dt,e=trip.segments?.[i];
    if(!capacity.has(k))capacity.set(k,roadCapacity(state,k,N));
    if(e?.transition==="entry"){
-    const list=arrivals.get(k)||[];list.push({trip,index:i,time:end,id:r.citizen?.id??0});arrivals.set(k,list);
+    // Reserve the receiving directional outer lane, not the whole junction.
+    const next=trip.segments?.[i+1],target=next?.highway?{...next,lane:0}:null;
+    const key=target?k+">"+target.b:String(k),list=arrivals.get(key)||[];
+    list.push({trip,index:i,time:end,id:r.citizen?.id??0,k,target});arrivals.set(key,list);
+   }
+   if(e?.transition==="exit"){
+    const key=e.a+">"+e.b,list=exits.get(key)||[];
+    list.push({trip,index:i,time:begin,id:r.citizen?.id??0});exits.set(key,list);
    }
    for(let bin=Math.floor(begin/TRAFFIC_BUCKET);bin<Math.ceil(end/TRAFFIC_BUCKET);bin++){
     const overlap=Math.max(0,Math.min(end,(bin+1)*TRAFFIC_BUCKET)-Math.max(begin,bin*TRAFFIC_BUCKET));
@@ -297,11 +304,11 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
  // Reserve merge slots in arrival order across all approaches to a highway node.
  // Mainline traffic has priority; a saturated outer lane slows ramp discharge.
  // This is a bounded forecast, not a frame-dependent microscopic simulation.
- for(const [k,list] of arrivals){
+ for(const list of arrivals.values()){
   list.sort((a,b)=>a.time-b.time||a.id-b.id||a.index-b.index);
   let next=0;
   for(const item of list){
-   const occupancy=(mainline.get(bucketKey(k,item.time))||0)/5;
+   const occupancy=(item.target?(laneLoad.get(laneKey(item.target,Math.floor(item.time/TRAFFIC_BUCKET)))||0):(mainline.get(bucketKey(item.k,item.time))||0))/5;
    const headway=1.5+Math.min(6,Math.max(0,occupancy)*3);
    const release=Math.max(item.time,next)+(occupancy>=1?Math.min(6,occupancy*2):0);
    next=release+headway;
@@ -316,10 +323,24 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
    }
   }
  }
+ // Each directional exit ramp has its own discharge queue. Congestion
+ // backs up onto the approaching highway without stopping the other direction.
+ for(const list of exits.values()){
+  list.sort((a,b)=>a.time-b.time||a.id-b.id||a.index-b.index);
+  let next=0;
+  for(const item of list){
+   const release=Math.max(item.time,next),delay=release-item.time;next=release+2;
+   const waits=exitWait.get(item.trip)||new Map();waits.set(item.index,delay);exitWait.set(item.trip,waits);
+   for(let back=0;back<Math.min(4,Math.floor(delay/6));back++){
+    const upstream=item.trip.path[item.index-back];if(upstream===undefined)break;
+    const key=bucketKey(upstream,item.time);spillback.set(key,Math.max(spillback.get(key)||0,Math.min(2,delay/(12*(back+1)))));
+   }
+  }
+ }
  for(const k of capacity.keys()){
   const ring=roundabouts.get(k),c=ring?{kind:'roundabout',...ring}:intersectionControl(state,k,peaks.get(k)||0,N);if(c)controls.set(k,c);
  }
- return {load,capacity,laneLoad,mainline,mergeWait,spillback,controls,approachLoad,N,roundabouts,ringLoad};
+ return {load,capacity,laneLoad,mainline,mergeWait,exitWait,spillback,controls,approachLoad,N,roundabouts,ringLoad};
 }
 function retimeTrip(trip,start,forecast){
  const steps=trip.path.length-1,free=trip.end-trip.start;
@@ -332,7 +353,7 @@ function retimeTrip(trip,start,forecast){
   const spill=forecast.spillback.get(bucketKey(k,minute))||0;
   const factor=1+Math.min(1.5,Math.max(0,Math.max(ratio,laneRatio)-1)*.65+spill*.35);
   const motion=(e?.minutes??dt)*factor,control=forecast.controls.get(k);
-  let wait=forecast.mergeWait.get(trip)?.get(i)||0;
+  let wait=(forecast.mergeWait.get(trip)?.get(i)||0)+(forecast.exitWait.get(trip)?.get(i)||0);
   if(control&&i<steps-1){
    const axis=approachAxis(trip.path[i],k,forecast.N),arrival=minute+motion*.8;
    if(control.kind==="roundabout"){
