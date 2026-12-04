@@ -1832,3 +1832,18 @@ console.log('Filtered removal, zone clearing, protected entrance and module orde
  const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(e.reachable(saved).has(e.id(17,12)));
 }
 console.log('Road conversion preserves graph, costs, buildings and warns on lost frontage');
+
+{
+ const e=createEngine(24),s=e.fresh('districts');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=10000;
+ e.buildArea(s,{x:12,y:12},{x:15,y:12},'citystreet');
+ const d=e.districtCreate(s,'Historic quarter');assert.ok(e.districtUpdate(s,d.id,{density:1,preserve:true}));
+ const k=e.id(13,13),p={x:13,y:13},q={x:15,y:13};
+ const money=s.money;assert.equal(e.buildArea(s,p,q,'district','grid',0,{district:d.id}).changes.length,3);assert.equal(s.money,money);
+ assert.equal(e.districtAt(s,k).name,'Historic quarter');s.tiles[k].zone='residential';assert.equal(e.densityCeiling(s,k),1);
+ s.tiles[k].kind='home';assert.equal(e.urbanUpgrade(s,k),null);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(e.districtAt(saved,k).preserve,true);
+ assert.equal(e.buildArea(saved,p,p,'district','grid',0,{erase:true}).changes.length,1);assert.equal(e.districtAt(saved,k),null);assert.equal(saved.tiles[k].kind,'home');
+ assert.ok(e.districtDelete(saved,d.id));assert.equal(e.districtAt(saved,e.id(14,13)),null);assert.equal(saved.tiles[k].kind,'home');
+}
+console.log('District assignment, policy, persistence and nondestructive removal passed');
