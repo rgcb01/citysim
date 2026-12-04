@@ -2012,3 +2012,19 @@ import {straightThrough,medianHalf} from './road-geometry.mjs';
  assert.equal(Math.abs(flat[8][1]),.055);
 }
 console.log('Straight-through furniture eligibility and bounded median tapers passed');
+
+import {roadGrain,slopeSkirts,containsRoadPoint} from './road-geometry.mjs';
+{
+ const a={x:0,y:0},b={x:1,y:0},sample=t=>section(a,b,null,t,.22,.22,1,10);
+ const grain=roadGrain(sample,0,.5,13);
+ assert.deepEqual(grain,roadGrain(sample,0,.5,13));assert.notDeepEqual(grain,roadGrain(sample,0,.5,14));
+ assert.ok(grain.every(p=>p.x>0&&p.x<.5&&Math.abs(p.y)<=.185001&&Math.abs(p.z-(1+9*p.x+.12))<1e-8));
+ const skirts=slopeSkirts(sample,0);assert.equal(skirts.length,2);
+ assert.ok(skirts.every(p=>p[0][2]===0&&p[1][2]===0&&p[2][2]===5.5));
+ assert.deepEqual(slopeSkirts(t=>section(a,b,null,t,.22,.22,10,1),9),[]);
+ const concave=[[0,0],[4,0],[4,1],[1,1],[1,4],[0,4]];
+ assert.ok(containsRoadPoint(concave,.5,3));assert.ok(containsRoadPoint(concave,3,.5));
+ assert.ok(!containsRoadPoint(concave,2,2));assert.ok(containsRoadPoint(concave,1,2));
+ assert.ok(!containsRoadPoint([[0,0],[1,0],[2,0]],1,0));
+}
+console.log('World-space material grain, low-side slope support and concave road picking passed');

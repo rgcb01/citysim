@@ -163,3 +163,39 @@ export function junctionSurface(a,arms,width,z,extra=0){
   }
   return [...right,...left.reverse()];
  }
+
+ // World-space material details. The seed belongs to the road parcel,
+ // rather than the camera or animation clock.
+ export function roadGrain(sample,from,to,seed,count=14){
+  const rand=i=>(Math.imul((seed+1)^Math.imul(i+1,0x9e3779b1),0x85ebca6b)>>>0)/4294967296;
+  return Array.from({length:count},(_,i)=>{
+   const t=from+(to-from)*(.06+.88*rand(i*3)),s=sample(t),d=(rand(i*3+1)*2-1)*Math.max(0,s.w-.035);
+   return {x:s.x+s.nx*d,y:s.y+s.ny*d,z:s.z+.12,light:rand(i*3+2)>.52};
+  });
+ }
+ // The low side of a ground-level ramp needs a shoulder supporting the
+ // inclined road until the adjacent terrain step. Avoid duplicate walls.
+ export function slopeSkirts(sample,ground,from=0,to=.5,extra=.085){
+  const out=[];
+  for(const sign of [-1,1]){
+   const p=sample(from),q=sample(to);
+   if(q.z<=p.z+1e-8||q.z-ground<1)return out;
+   const at=(s,z)=>[s.x+s.nx*(s.w+extra)*sign,s.y+s.ny*(s.w+extra)*sign,z];
+   out.push([at(p,ground),at(q,ground),at(q,q.z),at(p,p.z)]);
+  }
+  return out;
+ }
+ // Ray casting works for concave road ribbons and rounded junctions.
+ // Include the boundary, but reject collapsed (zero-area) faces.
+ export function containsRoadPoint(points,x,y){
+  if(points.length<3)return false;
+  let area=0,inside=false,boundary=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+   const [ax,ay]=points[j],[bx,by]=points[i],dx=bx-ax,dy=by-ay;
+   area+=ax*by-bx*ay;
+   const cross=dx*(y-ay)-dy*(x-ax);
+   if(Math.abs(cross)<.001&&x>=Math.min(ax,bx)-.001&&x<=Math.max(ax,bx)+.001&&y>=Math.min(ay,by)-.001&&y<=Math.max(ay,by)+.001)boundary=true;
+   if((ay>y)!==(by>y)&&x<ax+(y-ay)*dx/dy)inside=!inside;
+  }
+  return Math.abs(area)>.01&&(boundary||inside);
+ }
