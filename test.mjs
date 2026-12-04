@@ -1847,3 +1847,20 @@ console.log('Road conversion preserves graph, costs, buildings and warns on lost
  assert.ok(e.districtDelete(saved,d.id));assert.equal(e.districtAt(saved,e.id(14,13)),null);assert.equal(saved.tiles[k].kind,'home');
 }
 console.log('District assignment, policy, persistence and nondestructive removal passed');
+
+{
+ const e=createEngine(24),s=e.fresh('hydraulic-earthworks');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.tiles[e.id(12,12)].kind='road';s.money=10000;
+ const a={x:8,y:8},b={x:8,y:11},opt={terrainMode:'excavateWater',radius:0};
+ s.tiles[e.id(8,8)].elevation=3;s.tiles[e.id(8,9)].zone='residential';s.tiles[e.id(8,10)].kind='park';
+ const initial=JSON.stringify(s),p=e.plan(s,a,b,'flatten','grid',0,opt);
+ assert.equal(JSON.stringify(s),initial);assert.equal(p.error,null);assert.equal(p.changes.length,2);assert.equal(p.skipped.length,2);assert.equal(p.cost,36);
+ const funds=s.money;assert.equal(e.buildArea(s,a,b,'flatten','grid',0,opt).error,null);assert.equal(s.money,funds-36);
+ assert.equal(s.tiles[e.id(8,8)].terrain,'water');assert.equal(s.tiles[e.id(8,8)].elevation,0);assert.equal(s.tiles[e.id(8,9)].zone,'residential');assert.equal(s.tiles[e.id(8,10)].kind,'park');
+ assert.ok(e.buildArea(s,a,a,'citystreet').error);
+ const fill={terrainMode:'reclaimLand',radius:0,strength:3};assert.equal(e.buildArea(s,a,a,'flatten','grid',0,fill).cost,24);
+ assert.equal(s.tiles[e.id(8,8)].terrain,'grass');assert.equal(s.tiles[e.id(8,8)].elevation,2);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(saved.tiles[e.id(8,11)].terrain,'water');assert.equal(saved.tiles[e.id(8,8)].elevation,2);
+ s.money=0;const snapshot=JSON.stringify(s);assert.ok(e.buildArea(s,a,a,'flatten','grid',0,opt).error);assert.equal(JSON.stringify(s),snapshot);
+}
+console.log('Hydraulic earthworks, protected parcels, cost, reclamation and persistence passed');

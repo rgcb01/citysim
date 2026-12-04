@@ -1,5 +1,5 @@
-import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.8';
-import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.8';
+import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.9';
+import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.9';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
 const center=N/2,id=(x,y)=>y*N+x;
@@ -585,7 +585,7 @@ function hasOverpass(s,k){return spanLayers(s,k).length>0;}
 // of traversal order. A drag sweeps the chosen radius across its path.
 function terrainBrushPlan(s,from,to,options){
  const mode=options?.terrainMode;
- if(!["raise","lower","smooth"].includes(mode))return flattenPlan(s,from,to);
+ if(!["raise","lower","smooth","excavateWater","reclaimLand"].includes(mode))return flattenPlan(s,from,to);
  const radius=Math.max(0,Math.min(4,Math.floor(Number(options?.radius)||0))),strength=Math.max(1,Math.min(3,Math.floor(Number(options?.strength)||1)));
  const points=Array.isArray(options?.stroke)&&options.stroke.length?options.stroke:[from,to],centers=[];
  if(!validCell(from)||!validCell(to)||points.some(p=>!validCell(p)))return {cells:[],changes:[],cost:0,volume:0,error:"Invalid terrain selection"};
@@ -595,10 +595,18 @@ function terrainBrushPlan(s,from,to,options){
  }
  const selected=new Set();
  for(const p of centers)for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)if(dx*dx+dy*dy<=radius*radius&&validCell({x:p.x+dx,y:p.y+dy}))selected.add(id(p.x+dx,p.y+dy));
- const cells=[],changes=[],targets={},skipped=[];let cut=0,fill=0;
+ const cells=[],changes=[],targets={},surfaceTargets={},skipped=[];let cut=0,fill=0,shoreCost=0;
+ const hydraulic=mode==="excavateWater"||mode==="reclaimLand";
  for(const k of [...selected].sort((a,b)=>a-b)){
   const x=k%N,y=Math.floor(k/N),t=s.tiles[k],p={x,y},old=terrainElevation(t);
-  if(t.terrain==="water"||t.kind||urbanRoot(s,k)!==null||hasOverpass(s,k)||roadMicroMask(s,k)){skipped.push(p);continue;}
+  if(t.kind||urbanRoot(s,k)!==null||hasOverpass(s,k)||roadMicroMask(s,k)||hydraulic&&t.zone||!hydraulic&&t.terrain==="water"){skipped.push(p);continue;}
+  if(hydraulic){
+   if(mode==="excavateWater"&&t.terrain==="water"||mode==="reclaimLand"&&t.terrain!=="water")continue;
+   cells.push(p);changes.push(k);
+   if(mode==="excavateWater"){targets[k]=0;surfaceTargets[k]="water";cut+=old+1;shoreCost+=8;}
+   else {targets[k]=strength-1;surfaceTargets[k]="grass";fill+=strength;shoreCost+=12;}
+   continue;
+  }
   let target=old;
   if(mode==="raise")target=Math.min(MAX_ELEVATION,old+strength);
   else if(mode==="lower")target=Math.max(0,old-strength);
@@ -614,8 +622,8 @@ function terrainBrushPlan(s,from,to,options){
   cells.push(p);if(target===old)continue;
   changes.push(k);targets[k]=target;if(target>old)fill+=target-old;else cut+=old-target;
  }
- const volume=cut+fill,cost=volume*EARTHWORK_COST;
- return {cells,changes,targets,skipped,cost,volume,cut,fill,terrainMode:mode,error:!cells.length?"No editable land in brush":cost>s.money?"Not enough funds for earthworks":null};
+ const volume=cut+fill,cost=volume*EARTHWORK_COST+shoreCost;
+ return {cells,changes,targets,surfaceTargets,skipped,cost,volume,cut,fill,shoreCost,terrainMode:mode,error:!cells.length?"No eligible "+(hydraulic?(mode==="excavateWater"?"land":"water"):"land")+" in brush":cost>s.money?"Not enough funds for earthworks":null};
 }
 // Keep existing road classes for save compatibility. A connection between
 // a highway and a street preserves both existing endpoint types.
@@ -929,7 +937,13 @@ function buildArea(s,from,to,kind,mode="grid",level=0,options=null){
   s.money-=p.cost;capitalSpend(s,"roads",p.cost);syncCitizens(s);return p;
  }
  if(kind==="flatten"){
-  for(const k of p.changes){const t=s.tiles[k];t.elevation=p.targets?.[k]??p.target;if(t.terrain==="forest")t.terrain="grass";}
+  for(const k of p.changes){const t=s.tiles[k];t.elevation=p.targets?.[k]??p.target;
+   if(p.surfaceTargets?.[k]){
+    t.terrain=p.surfaceTargets[k];
+    if(t.terrain==="water"){delete t.district;delete t.zoneDensity;delete t.zoneFrontage;t.zone=null;}
+    // Geological deposits stay with the parcel, regardless of surface cover.
+   }else if(t.terrain==="forest")t.terrain="grass";
+  }
   s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;
  }
  for(const k of p.changes){const t=s.tiles[k];if(isRoadTool(kind)){t.kind="road";t.roadType=kind;t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;}else{t.zone=kind;delete t.zoneDensity;delete t.zoneFrontage;}}
