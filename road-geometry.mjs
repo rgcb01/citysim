@@ -145,3 +145,21 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const point=(s,d)=>[s.x+s.nx*d,s.y+s.ny*d,s.z+.22];
   return Array.from({length:n},(_,i)=>{const l=-w+i*step,r=l+step*.56;return [point(p,l),point(p,r),point(q,r),point(q,l)];});
  }
+
+ // Street furniture and raised medians are restricted to straight through
+ // nodes, keeping junctions, tight bends and merge areas unobstructed.
+ export function straightThrough(anchor,arms){
+  if(arms.length!==2||arms.some(v=>v.c||v.access||v.ring))return false;
+  const [p,q]=arms.map(v=>({x:v.b.x-anchor.x,y:v.b.y-anchor.y}));
+  const d=Math.hypot(p.x,p.y)*Math.hypot(q.x,q.y);
+  return d>.5&&(p.x*q.x+p.y*q.y)/d<-.985;
+ }
+ export function medianHalf(sample,width,taper=false){
+  const left=[],right=[];
+  for(let i=0;i<=8;i++){
+   const t=i/16,s=sample(t),w=width*(taper?Math.min(1,(.5-t)/.22):1);
+   left.push([s.x+s.nx*w,s.y+s.ny*w,s.z+.25]);
+   right.push([s.x-s.nx*w,s.y-s.ny*w,s.z+.25]);
+  }
+  return [...right,...left.reverse()];
+ }

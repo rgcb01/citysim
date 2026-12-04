@@ -2000,3 +2000,15 @@ import {ADVANCED_LAB_ID,ADVANCED_LAB_CASES} from './visual-lab.mjs';
  assert.throws(()=>makeRoadLab(e.fresh,'unknown'));
 }
 console.log('Advanced road lab determinism, oblique/Y junctions, interchange, bridge and tunnel fixtures passed');
+
+import {straightThrough,medianHalf} from './road-geometry.mjs';
+{
+ const a={x:0,y:0},u={b:{x:1,y:0}},v={b:{x:-1,y:0}};
+ assert.ok(straightThrough(a,[u,v]));assert.ok(!straightThrough(a,[u,v,{b:{x:0,y:1}}]));
+ assert.ok(!straightThrough(a,[u,{b:{x:0,y:1}}]));assert.ok(!straightThrough(a,[u,{...v,access:true}]));
+ const sample=t=>section(a,u.b,null,t,.31,.31,1,1),flat=medianHalf(sample,.055),taper=medianHalf(sample,.055,true);
+ assert.ok(flat.flat().every(Number.isFinite));assert.ok(flat.every(p=>Math.abs(p[1])<=.055001));
+ assert.deepEqual(taper[8],taper[9]);assert.equal(taper[8][0],.5);
+ assert.equal(Math.abs(flat[8][1]),.055);
+}
+console.log('Straight-through furniture eligibility and bounded median tapers passed');
