@@ -33,7 +33,8 @@ export function utilityOverlay(state,network,type,demandForLot){
    const level=supply.distance===null?'range':supply.ratio>=1?'full':supply.ratio>0?'partial':'none';
    cells.set(k,{level:utilityLevel[level],ratio:supply.ratio,kind:'consumer'});continue;
   }
-  if(t.kind!=='road'&&(t.kind||!t.zone))continue;
+  if(!service.explicit&&t.kind!=='road'&&(t.kind||!t.zone))continue;
+  if(service.explicit&&t.terrain==='water')continue;
   if(!coverage)continue;
   const required=t.kind==='road'?1:Math.max(1,demandForLot(t.zone,type));
   const level=coverage.distance===null?'range':coverage.remaining>=required?'available':'none';
@@ -179,7 +180,7 @@ export const overlayRegistry={
   for(let k=0;k<state.tiles.length;k++)if(state.tiles[k].kind==='road')cells.set(k,trafficCell(state,k,traffic,pool,minute,mode));
   return cells;
  }},
- power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water'),waste:{name:'Waste',legend:wasteLevels,modes:[],sample({state,waste}){return wasteOverlay(state,waste);}},
+ power:utilityLayer('power','Electricity'),water:utilityLayer('water','Water'),sewer:utilityLayer('sewer','Sewage'),waste:{name:'Waste',legend:wasteLevels,modes:[],sample({state,waste}){return wasteOverlay(state,waste);}},
  air:pollutionLayer('air','Air pollution'),soil:pollutionLayer('soil','Soil pollution'),
  fire:emergencyLayer('fire','Fire protection'),health:emergencyLayer('health','Healthcare'),security:emergencyLayer('security','Police'),
  wellbeing:neighborhoodLayer('wellbeing','Wellbeing'),landValue:neighborhoodLayer('landValue','Land value'),
