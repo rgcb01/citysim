@@ -1,3 +1,6 @@
+
+const toolCategory={"citystreet":"roads","highway":"roads","footpath":"roads","residential":"zones","commercial":"zones","industrial":"zones","district":"zones","power":"services","water":"services","recycle":"services","park":"services","firestation":"services","clinic":"services","police":"services","mine":"resources","coalmine":"resources","ironmine":"resources","oilwell":"resources","farm":"resources","forestry":"resources","depot":"resources","steelmill":"industry","refinery":"industry","sawmill":"industry","foodplant":"industry","cementplant":"industry","toolworks":"industry","machineworks":"industry","furnitureworks":"industry","precastworks":"industry","flatten":"terrain","bulldoze":"terrain"};
+async function selectBuildTool(page,kind){if(toolCategory[kind])await page.locator('[data-group='+toolCategory[kind]+']').click();await page.locator('[data-tool='+kind+']').click();}
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -47,9 +50,9 @@ try{
 
   assert.equal(await page.locator('[data-tool=street],[data-tool=avenue],[data-tool=road]').count(),0);
   assert.equal(await page.locator('[data-tool=highway]').count(),1);
-  await page.locator('[data-tool=citystreet]').click();await page.mouse.click(cx,cy+12);await inspect.click();await page.mouse.click(cx,cy+12);assert.equal(await title.textContent(),'Street');assert.match(await page.locator('#inspect-rows').innerText(),/High/);
+  await selectBuildTool(page,'citystreet');await page.mouse.click(cx,cy+12);await inspect.click();await page.mouse.click(cx,cy+12);assert.equal(await title.textContent(),'Street');assert.match(await page.locator('#inspect-rows').innerText(),/High/);
   await page.locator('#close-inspector').click();
-  await page.locator('[data-tool=power]').click();
+  await selectBuildTool(page,'power');
   await page.mouse.click(cx+24,cy);
   await inspect.click();
   assert.equal(await panel.isVisible(),true);assert.equal(await title.textContent(),'Power station');
@@ -65,7 +68,7 @@ try{
   assert.match(await page.locator('#inspect-rows').innerText(),/Turbine hall/);
   assert.match(await page.locator('#inspect-rows').innerText(),/160/);
   await page.locator('#close-inspector').click();
-  await page.locator('[data-tool=recycle]').click();await page.mouse.click(cx-24,cy+24);
+  await selectBuildTool(page,'recycle');await page.mouse.click(cx-24,cy+24);
   await inspect.click();assert.equal(await title.textContent(),'Recycling center');
   const modulePanel=page.locator('#module-panel');assert.equal(await modulePanel.isVisible(),true);
   await page.locator('[data-module=incinerator]').click();assert.equal(await page.locator('#module-cancel').isVisible(),true);
@@ -74,7 +77,7 @@ try{
   assert.equal(await title.textContent(),'Recycling center');
   assert.match(await page.locator('#inspect-rows').innerText(),/Incinerator/);
   await page.locator('#close-inspector').click();
-  await page.locator('[data-tool=water]').click();await page.mouse.click(cx-24,cy);
+  await selectBuildTool(page,'water');await page.mouse.click(cx-24,cy);
   assert.match(await page.locator('#notice').textContent(),/Water placed/);
   await inspect.click();assert.equal(await title.textContent(),'Water tower');
   assert.equal(await page.locator('#module-panel').isVisible(),true);
@@ -93,16 +96,16 @@ try{
   assert.equal(moduleSave.tiles[largeId(10,12)].kind,'pump');assert.equal(moduleSave.tiles[largeId(10,12)].owner,largeId(11,12));
   const frozen=await page.locator('#city-clock').textContent();await page.waitForTimeout(350);assert.equal(await page.locator('#city-clock').textContent(),frozen);
   assert.deepEqual(errors,[]);
-  await page.locator('[data-tool=mine]').click();assert.equal(await toggle.inputValue(),'resourceStone');assert.match(await legend.innerText(),/STONE RICHNESS/);
-  await page.locator('[data-tool=coalmine]').click();assert.equal(await toggle.inputValue(),'resourceCoal');
-  await page.locator('[data-tool=ironmine]').click();assert.equal(await toggle.inputValue(),'resourceIron');
-  await page.locator('[data-tool=oilwell]').click();assert.equal(await toggle.inputValue(),'resourceOil');
-  await page.locator('[data-tool=farm]').click();assert.equal(await toggle.inputValue(),'resourceCrops');assert.match(await legend.innerText(),/SOIL FERTILITY/);
-  await page.locator('[data-tool=forestry]').click();assert.equal(await toggle.inputValue(),'resourceTimber');assert.match(await legend.innerText(),/FOREST PRODUCTIVITY/);
+  await selectBuildTool(page,'mine');assert.equal(await toggle.inputValue(),'resourceStone');assert.match(await legend.innerText(),/STONE RICHNESS/);
+  await selectBuildTool(page,'coalmine');assert.equal(await toggle.inputValue(),'resourceCoal');
+  await selectBuildTool(page,'ironmine');assert.equal(await toggle.inputValue(),'resourceIron');
+  await selectBuildTool(page,'oilwell');assert.equal(await toggle.inputValue(),'resourceOil');
+  await selectBuildTool(page,'farm');assert.equal(await toggle.inputValue(),'resourceCrops');assert.match(await legend.innerText(),/SOIL FERTILITY/);
+  await selectBuildTool(page,'forestry');assert.equal(await toggle.inputValue(),'resourceTimber');assert.match(await legend.innerText(),/FOREST PRODUCTIVITY/);
   assert.match(await page.locator('#resource-summary').textContent(),/Crops/);
-  await page.locator('[data-tool=depot]').click();assert.equal(await page.locator('[data-tool=depot]').getAttribute('aria-pressed'),'true');
-  for(const kind of ['steelmill','refinery','sawmill','foodplant','cementplant']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
-  for(const kind of ['toolworks','machineworks','furnitureworks','precastworks']){const tool=page.locator('[data-tool='+kind+']');await tool.click();assert.equal(await tool.getAttribute('aria-pressed'),'true');}
+  await selectBuildTool(page,'depot');assert.equal(await page.locator('[data-tool=depot]').getAttribute('aria-pressed'),'true');
+  for(const kind of ['steelmill','refinery','sawmill','foodplant','cementplant']){const tool=page.locator('[data-tool='+kind+']');await selectBuildTool(page,kind);assert.equal(await tool.getAttribute('aria-pressed'),'true');}
+  for(const kind of ['toolworks','machineworks','furnitureworks','precastworks']){const tool=page.locator('[data-tool='+kind+']');await selectBuildTool(page,kind);assert.equal(await tool.getAttribute('aria-pressed'),'true');}
   assert.match(await page.locator('#product-summary').textContent(),/machinery/);
   await page.locator('#market-open').click();assert.equal(await page.locator('#market-panel').isVisible(),true);assert.equal(await page.locator('#market-rows tr').count(),16);assert.match(await page.locator('#market-summary').textContent(),/shortages/);assert.match(await page.locator('#household-market').textContent(),/Household forecast/);assert.match(await page.locator('#inventory-summary').textContent(),/local inventories/);await page.locator('#market-tab-chains').click();assert.equal(await page.locator('#market-chains-view').isVisible(),true);assert.equal(await page.locator('#chain-rows tr').count(),10);await page.locator('#market-tab-balance').click();assert.equal(await page.locator('#market-balance-view').isVisible(),true);await page.locator('#market-close').click();assert.equal(await page.locator('#market-panel').isVisible(),false);
   console.log('Inspector passed in Chromium '+viewport.width+'x'+viewport.height);
@@ -206,7 +209,7 @@ try{
  await earthPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},earth);
  await earthPage.goto('http://127.0.0.1:8765/');
  await earthPage.locator('#pause').click();
- await earthPage.locator('[data-tool=flatten]').click();
+ await selectBuildTool(earthPage,'flatten');
  const em=await earthPage.locator('#map').boundingBox(),ex=em.x+em.width/2,ey=em.y+em.height*.45;
  await earthPage.mouse.move(ex,ey+36);await earthPage.mouse.down();
  await earthPage.mouse.move(ex+24,ey+30,{steps:5});
@@ -230,7 +233,7 @@ try{
  await roadPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
  await roadPage.goto('http://127.0.0.1:8765/');
  await roadPage.locator('#pause').click();
- await roadPage.locator('[data-tool=citystreet]').click();
+ await selectBuildTool(roadPage,'citystreet');
  await roadPage.locator('#road-mode').selectOption('diagonal');
  const rm=await roadPage.locator('#map').boundingBox(),rx=rm.x+rm.width/2,ry=rm.y+rm.height*.45;
  await roadPage.mouse.move(rx,ry+12);await roadPage.mouse.down();await roadPage.mouse.move(rx,ry+60,{steps:8});await roadPage.mouse.up();
@@ -252,7 +255,7 @@ try{
  // Raise the selected road while dragging and save the resulting deck.
  await roadPage.locator('#road-mode').selectOption('grid');
  await roadPage.locator('#road-snap').selectOption('parcel');
- await roadPage.locator('[data-tool=citystreet]').click();
+ await selectBuildTool(roadPage,'citystreet');
  await roadPage.mouse.move(rx,ry+12);await roadPage.mouse.down();
  await roadPage.mouse.move(rx+96,ry-36,{steps:8});
  await roadPage.keyboard.press('PageUp');
@@ -280,7 +283,7 @@ try{
 
  // Highway built from the existing fine street, then a street access to its endpoint.
  await roadPage.keyboard.press('PageDown');
- await roadPage.locator('[data-tool=highway]').click();
+ await selectBuildTool(roadPage,'highway');
  // Use parcel centers instead of points exactly on shared tile boundaries.
  await roadPage.mouse.move(rx+120,ry+72);await roadPage.mouse.down();
  await roadPage.mouse.move(rx+216,ry+120,{steps:8});
