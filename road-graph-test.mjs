@@ -220,11 +220,11 @@ import {cubicCrossings,connectGraphCrossings,inspectAlignmentCrossings} from './
  const bend=[point(0,0),point(0,6),point(10,6),point(10,0)];
  const hits=cubicCrossings(bend,a);assert.equal(hits.length,2);for(const hit of hits)assert.ok(Math.abs(hit.point.y-2)<1e-7);
  const g=createRoadGraph(),add=(points,opts={})=>g.addEdge(g.addNode(points[0]),g.addNode(points[3]),{controls:points.slice(1,3),...opts});
- const curved=add(bend,{kind:'avenue',width:.7,backward:false}),crossing=add(a),over=add(b.map(p=>({...p,z:1})));
+ const curved=add(bend,{kind:'avenue',width:.7,backward:false}),crossing=add(a),over=add(straight(point(5,0,1),point(5,6,1)));
  const before=g.serialize(),r=connectGraphCrossings(g,curved);assert.deepEqual(g.serialize(),before);assert.equal(r.junctions.length,2);assert.equal(r.graph.serialize().edges.length,7);
  for(const j of r.junctions){assert.equal(r.graph.serialize().edges.filter(e=>e.from===j||e.to===j).length,4);assert.equal(r.graph.neighbors(j).length,3);}
  assert.ok(r.graph.serialize().edges.some(e=>e.id===over));assert.ok(r.graph.serialize().edges.filter(e=>e.kind==='avenue').every(e=>e.width===.7&&!e.backward));
- const low=add(b.map(p=>({...p,z:.3})));const snapshot=g.serialize();assert.throws(()=>connectGraphCrossings(g,curved),/clearance/);assert.deepEqual(g.serialize(),snapshot);
+ const low=add(straight(point(5,0,.3),point(5,6,.3)));const snapshot=g.serialize();assert.throws(()=>connectGraphCrossings(g,curved),/clearance/);assert.deepEqual(g.serialize(),snapshot);
 }
 {
  const e=createEngine(24),s=e.fresh('crossing-compat');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
