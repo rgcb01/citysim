@@ -208,7 +208,7 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
  const size=state.size||Math.sqrt(state.tiles.length),old=state.roadTopology;
  const prior=old?.version===1&&old.size===size&&Number.isSafeInteger(old.nextId)&&old.nextId>0&&old.nextId<Number.MAX_SAFE_INTEGER-1000000?old:null;
  let nextId=prior?.nextId??1;
- const graph=createRoadGraph(),anchors={},links={},used=new Set(),data=legacy.serialize();
+ const graph=createRoadGraph(),anchors={},links={},splits={},parents=new Map(),segments=new Map(),used=new Set(),data=legacy.serialize();
  const valid=(value,prefix)=>typeof value==='string'&&new RegExp('^'+prefix+':[1-9][0-9]*$').test(value)&&Number.isSafeInteger(Number(value.slice(3)))&&Number(value.slice(3))<nextId;
  const priorNodes=new Set(Array.isArray(prior?.graph?.nodes)?prior.graph.nodes.map(n=>n?.id):[]);
  const priorEdges=new Map(Array.isArray(prior?.graph?.edges)?prior.graph.edges.filter(e=>e&&typeof e.id==='string').map(e=>[e.id,e]):[]);
@@ -223,12 +223,27 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
  }
  for(const e of data.edges){
   const a=Number(e.from.slice(5)),b=Number(e.to.slice(5)),key=geometryKey(a,b),from=nodeBinding.get(e.from),to=nodeBinding.get(e.to);
-  const candidate=prior?.links?.[key],previous=priorEdges.get(candidate);
+  const candidate=prior?.links?.[key],previous=prior?.splits?.[candidate]??priorEdges.get(candidate);
   const id=allocate('re',previous&&previous.from===from&&previous.to===to?candidate:null);
-  links[key]=id;graph.addEdge(from,to,{...e,id});
+  links[key]=id;
+  const points=legacy.edgePoints(e.id),cuts=[],chain=[from],chainEdges=[];
+  const saved=previous&&id===candidate&&Array.isArray(previous.cuts)?previous.cuts.slice(0,32).filter(c=>c&&Number.isFinite(c.t)&&c.t>.001&&c.t<.999).sort((a,b)=>a.t-b.t):[];
+  let start=0,node=from,segment=id;
+  for(const c of saved){
+   if(c.t-start<.001)continue;
+   const p=cubicRoadPoint(points,c.t),nextNode=allocate('rn',priorNodes.has(c.node)?c.node:null),nextEdge=allocate('re',priorEdges.has(c.edge)?c.edge:null);
+   graph.addNode(p,nextNode);
+   graph.addEdge(node,nextNode,{...e,id:segment,controls:subcurve(points,start,c.t).slice(1,3)});
+   segments.set(segment,{parent:id,lo:start,hi:c.t});chain.push(nextNode);chainEdges.push(segment);
+   cuts.push({t:c.t,node:nextNode,edge:nextEdge});start=c.t;node=nextNode;segment=nextEdge;
+  }
+  graph.addEdge(node,to,{...e,id:segment,controls:subcurve(points,start,1).slice(1,3)});
+  segments.set(segment,{parent:id,lo:start,hi:1});chain.push(to);chainEdges.push(segment);
+  if(cuts.length)splits[id]={from,to,cuts};
+  parents.set(id,{a,b,from,to,points,chain,chainEdges});
  }
- state.roadTopology={version:1,size,nextId,anchors,links,graph:graph.serialize()};
- return {graph,tileBinding,anchors,links};
+ state.roadTopology={version:1,size,nextId,anchors,links,graph:graph.serialize(),...(Object.keys(splits).length?{splits}:{})};
+ return {graph,tileBinding,anchors,links,parents,segments};
 }
 // Node-ID route primitive also supports multiple independent nodes within
 // one parcel; callers need no knowledge of tile indexes.
@@ -252,18 +267,37 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
   return null;
  }
  if(!rebuild&&roadRuntime(state))return roadRuntime(state).graph;
- const {graph:g,tileBinding,anchors,links}=reconcileRoadTopology(state),N=state.size||Math.sqrt(state.tiles.length),directed=new Map();
- for(const n of g.serialize().nodes){
-  const k=tileBinding.get(n.id),allowed=new Set(g.neighbors(n.id).map(v=>tileBinding.get(v.node)));
-  directed.set(k,roadNeighbors(state,k,N).filter(j=>allowed.has(j)));
- }
+ const {graph:g,tileBinding,anchors,links,parents,segments}=reconcileRoadTopology(state),N=state.size||Math.sqrt(state.tiles.length),directed=new Map();
+ const allowed=new Map(Object.keys(anchors).map(k=>[Number(k),new Set()]));
  const curves=new Map(),rings=detectRoundabouts(state,N);
- for(const e of g.serialize().edges){
-  const a=tileBinding.get(e.from),b=tileBinding.get(e.to);
-  if(rings.has(a)||rings.has(b))continue;
-  const native=storedRoadGeometry(state,a,b,N);if(!native)continue;
-  const points=g.edgePoints(e.id);if(e.forward)curves.set(a+':'+b,makeMotionCurve(points));if(e.backward)curves.set(b+':'+a,makeMotionCurve(points.slice().reverse()));
+ // A compatibility trip traverses the complete directed chain, even when
+ // there are extra graph nodes inside a parcel. No new turn is invented.
+ for(const p of parents.values()){
+  const {a,b,chain,chainEdges,points}=p;
+  const traverses=(reverse=false)=>chainEdges.every((id,i)=>g.neighbors(chain[reverse?i+1:i]).some(v=>v.edge===id&&v.node===chain[reverse?i:i+1]));
+  const forward=traverses(),backward=traverses(true);
+  if(forward)allowed.get(a).add(b);if(backward)allowed.get(b).add(a);
+  if(rings.has(a)||rings.has(b)||!storedRoadGeometry(state,a,b,N))continue;
+  if(forward)curves.set(a+':'+b,makeMotionCurve(points));if(backward)curves.set(b+':'+a,makeMotionCurve(points.slice().reverse()));
  }
- setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links});return g;
+ for(const [k,neighbors] of allowed)directed.set(k,roadNeighbors(state,k,N).filter(j=>neighbors.has(j)));
+ setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments});return g;
 }
 export function beginRoadMutation(state){if(graphRoutingEnabled(state))invalidateGraphRouting(state);}
+
+// A real city edit, shared by normal play and lab. Splitting does not alter
+// the physical alignment, cost, road type, or permitted travel directions.
+export function splitCityRoad(state,edgeId,t){
+ if(!Number.isFinite(t)||t<=.02||t>=.98)return {error:'Choose a point inside the road segment'};
+ syncCityRoadGraph(state,{enable:true});
+ const runtime=roadRuntime(state),segment=runtime.segments.get(edgeId),parent=segment&&runtime.parents.get(segment.parent);
+ if(!parent)return {error:'Road segment no longer exists'};
+ const {a,b,from,to}=parent,N=state.size||Math.sqrt(state.tiles.length),rings=detectRoundabouts(state,N);
+ if(rings.has(a)||rings.has(b)||roadClass(state.tiles[a])==='highway'||roadClass(state.tiles[b])==='highway'||Math.abs(parent.points[0].z-parent.points[3].z)>1e-8)return {error:'Split currently supports level ordinary road segments'};
+ const at=segment.lo+(segment.hi-segment.lo)*t,old=state.roadTopology.splits?.[segment.parent],cuts=old?.cuts??[];
+ if(cuts.length>=32||[0,1,...cuts.map(c=>c.t)].some(v=>Math.abs(v-at)<.001))return {error:'Node spacing or split limit reached'};
+ state.roadTopology={...state.roadTopology,splits:{...state.roadTopology.splits,[segment.parent]:{from,to,cuts:[...cuts,{t:at}]}}};
+ syncCityRoadGraph(state,{rebuild:true});
+ const result=state.roadTopology.splits[segment.parent].cuts.find(c=>Math.abs(c.t-at)<1e-9);
+ return {error:null,node:result.node,point:cubicRoadPoint(parent.points,at)};
+}
