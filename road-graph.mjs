@@ -1,3 +1,4 @@
+import {makeMotionCurve} from './road-motion.mjs';
 import {enableGraphRouting,graphRoutingEnabled,roadRuntime,setRoadRuntime,invalidateGraphRouting} from './road-runtime.mjs';
 // F3 experimental continuous 3D road topology. The legacy engine is not
 // mutated by this module: geometry and connectivity are independent of tiles.
@@ -214,6 +215,15 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
   // transitions not present in the new graph.
   directed.set(k,roadNeighbors(state,k,N).filter(j=>allowed.has(j)));
  }
- setRoadRuntime(state,{graph:g,directed});return g;
+ // Only native curved edges need arc-length tables; legacy straight,
+ // roundabout and access geometry retain their existing handling.
+ const curves=new Map(),rings=detectRoundabouts(state,N);
+ for(const e of g.serialize().edges){
+  const a=Number(e.from.slice(5)),b=Number(e.to.slice(5));
+  if(rings.has(a)||rings.has(b))continue;
+  const native=storedRoadGeometry(state,a,b,N);if(!native)continue;
+  const points=g.edgePoints(e.id);if(e.forward)curves.set(a+':'+b,makeMotionCurve(points));if(e.backward)curves.set(b+':'+a,makeMotionCurve(points.slice().reverse()));
+ }
+ setRoadRuntime(state,{graph:g,directed,curves});return g;
 }
 export function beginRoadMutation(state){if(graphRoutingEnabled(state))invalidateGraphRouting(state);}
