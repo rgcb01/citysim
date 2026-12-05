@@ -129,6 +129,58 @@ export function createRoadGraph(snapshot=null){
  }
  return {addNode,addEdge,removeEdge,splitEdge,neighbors,edgePoints,nearbyEdges,nearest,serialize};
 }
+// Graph-first alignment for a free curve. Its continuous geometry is created
+// before parcel reservations. Parcel groups are a compatibility projection.
+export function planFreeAlignment(a,b,control,size){
+ const points=[copy(a),mix(a,control,2/3),mix(b,control,2/3),copy(b)];
+ if(![a,b,control].every(finitePoint)||!Number.isInteger(size)||size<1)throw Error('Invalid alignment');
+ const graph=createRoadGraph(),from=graph.addNode(a),to=graph.addNode(b),edge=graph.addEdge(from,to,{controls:points.slice(1,3)});
+ const curve=graph.edgePoints(edge),steps=Math.max(1,Math.ceil(12*(distance(a,control)+distance(control,b)))),groups=[];
+ for(let i=0;i<=steps;i++){
+  const t=i/steps,p=cubicRoadPoint(curve,t),x=Math.max(0,Math.min(size-1,Math.floor(p.x))),y=Math.max(0,Math.min(size-1,Math.floor(p.y))),g=groups.at(-1);
+  if(g&&g.x===x&&g.y===y)g.last=t;else groups.push({x,y,first:t,last:t});
+ }
+ const samples=groups.map((g,i)=>{
+  const t=i===0?g.first:i===groups.length-1?g.last:(g.first+g.last)/2,p=cubicRoadPoint(curve,t);
+  return {x:g.x,y:g.y,t,anchor:[Math.max(-.5,Math.min(3.5,(p.x-g.x)*4-.5)),Math.max(-.5,Math.min(3.5,(p.y-g.y)*4-.5))]};
+ });
+ const pieces=samples.slice(1).map((v,i)=>{
+  const a=samples[i],k=a.y*size+a.x,j=v.y*size+v.x,p=subcurve(curve,a.t,v.t);
+  return {a:k,b:j,points:p};
+ });
+ return {cells:samples.map(({x,y,anchor})=>({x,y,anchor})),pieces};
+}
+const geometryKey=(a,b)=>Math.min(a,b)+':'+Math.max(a,b);
+const equalPoint=(a,b)=>finitePoint(a)&&finitePoint(b)&&distance(a,b)<1e-6;
+// A persisted curve is usable only if the live compatibility endpoints
+// and physical topology still match it. Imported malformed data is ignored.
+export function storedRoadGeometry(state,a,b,N=state.size||Math.sqrt(state.tiles.length)){
+ const record=state.roadGeometry?.[geometryKey(a,b)];
+ if(!Array.isArray(record)||record.length!==4||!record.every(finitePoint)||a===b||state.tiles[a]?.kind!=='road'||state.tiles[b]?.kind!=='road'||roadClass(state.tiles[a])==='highway'||roadClass(state.tiles[b])==='highway')return null;
+ const points=a<b?record:record.slice().reverse();
+ const p={...roadPoint(state,a,N),z:roadDeck(state.tiles[a])/3},q={...roadPoint(state,b,N),z:roadDeck(state.tiles[b])/3};
+ if(!equalPoint(p,points[0])||!equalPoint(q,points[3])||Math.abs(p.z-q.z)>1e-6||points.some(v=>Math.abs(v.z-p.z)>1e-6||distance(v,p)>3||distance(v,q)>3)||!roadNeighbors(state,a,N).includes(b))return null;
+ return points.map(copy);
+}
+export function commitRoadGeometry(state,pieces){
+ if(!pieces?.length)return;
+ const data=state.roadGeometry&&typeof state.roadGeometry==='object'&&!Array.isArray(state.roadGeometry)?state.roadGeometry:{};
+ state.roadGeometry=data;
+ for(const {a,b,points} of pieces){
+  const key=geometryKey(a,b);data[key]=(a<b?points:points.slice().reverse()).map(copy);
+  if(!storedRoadGeometry(state,a,b))delete data[key];
+ }
+ pruneRoadGeometry(state);
+}
+export function pruneRoadGeometry(state){
+ if(state.roadGeometry===undefined)return;
+ if(!state.roadGeometry||typeof state.roadGeometry!=='object'||Array.isArray(state.roadGeometry)){delete state.roadGeometry;return;}
+ for(const key of Object.keys(state.roadGeometry)){
+  const [a,b]=key.split(':').map(Number);
+  if(!Number.isInteger(a)||!Number.isInteger(b)||key!==geometryKey(a,b)||!storedRoadGeometry(state,a,b))delete state.roadGeometry[key];
+ }
+ if(!Object.keys(state.roadGeometry).length)delete state.roadGeometry;
+}
 // Read-only migration study: one graph node per existing road parcel and one
 // edge per connected pair. Deck elevation is scaled so +3 legacy units = 1
 // graph vertical unit. Missing crossing geometry and lane-level controls are
@@ -142,7 +194,8 @@ export function graphFromLegacy(state,N=state.size||Math.sqrt(state.tiles.length
  for(const [k,allowed] of directed)for(const j of roadNeighbors(state,k,N))if(j>k&&directed.has(j)){
   const forward=allowed.has(j),backward=directed.get(j).has(k);if(!forward&&!backward)continue;
   const kind=roadClass(state.tiles[k]),other=roadClass(state.tiles[j]),width=2*Math.max(roadHalfWidth[kind]??.27,roadHalfWidth[other]??.27);
-  graph.addEdge('tile:'+k,'tile:'+j,{id:'legacy:'+k+'-'+j,kind,width,forward,backward});
+  const geometry=storedRoadGeometry(state,k,j,N);
+  graph.addEdge('tile:'+k,'tile:'+j,{id:'legacy:'+k+'-'+j,kind,width,forward,backward,...(geometry?{controls:geometry.slice(1,3)}:{})});
  }
  return graph;
 }
@@ -150,6 +203,7 @@ export function graphFromLegacy(state,N=state.size||Math.sqrt(state.tiles.length
 // Runtime graph is the source of permitted vehicle transitions for enabled
 // cities. Geometry is still imported from the parcel construction engine.
 export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
+ if(rebuild||!roadRuntime(state))pruneRoadGeometry(state);
  if(enable)enableGraphRouting(state);
  if(!graphRoutingEnabled(state))return null;
  if(!rebuild&&roadRuntime(state))return roadRuntime(state).graph;
