@@ -28,7 +28,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: |
           mkdir site
-          cp index.html style.css app.mjs simulation.mjs terrain.mjs traffic.mjs overlays.mjs road-geometry.mjs visual-lab.mjs road-graph.mjs road-runtime.mjs road-clearance.mjs graph-lab-model.mjs graph-lab.html graph-lab.mjs site/
+          cp index.html style.css app.mjs simulation.mjs terrain.mjs traffic.mjs overlays.mjs road-geometry.mjs visual-lab.mjs road-graph.mjs road-runtime.mjs road-motion.mjs road-clearance.mjs graph-lab-model.mjs graph-lab.html graph-lab.mjs site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
