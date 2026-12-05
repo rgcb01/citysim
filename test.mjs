@@ -2392,3 +2392,27 @@ import {spatialProfileGeometry} from './traffic.mjs';
  assert.ok(planSpatialRoad(empty,a,b,false,false,'bad').error);
 }
 console.log('Spatial road profiles, asymmetric lanes, medians, width-aware clearance and split preservation passed');
+
+import {planSpatialTransition,spatialSection,spatialMarkTracks,spatialEdgeHalfWidth,spatialTransitionMinLength,spatialEdgePoints} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]),a={x:-2.9375,y:.0625},b={x:2.0625,y:.0625};
+ const result=planSpatialTransition(empty,a,b,'highway-6','street-2');
+ assert.equal(result.error,null);
+ const edge=result.graph.segments.get(result.edge.id);
+ assert.equal(edge.endProfile,'street-2');
+ assert.equal(spatialSection(edge,0).halfWidth,edge.geometry.halfWidth);
+ assert.equal(spatialSection(edge,1).halfWidth,edge.endGeometry.halfWidth);
+ assert.ok(spatialSection(edge,.25).halfWidth>spatialSection(edge,.75).halfWidth);
+ assert.equal(spatialEdgeHalfWidth(edge),edge.geometry.halfWidth);
+ assert.equal(spatialMarkTracks(edge).length,4);
+ assert.ok(spatialEdgePoints(edge).length>2);
+ assert.equal(spatialRoadRoute(result.graph,edge.a,edge.b).minutes,50);
+ assert.equal(planSpatialTransition(empty,a,{x:a.x+.5,y:a.y},'highway-6','street-2').graph,empty);
+ assert.ok(planSpatialRoad(result.graph,{x:0,y:-1.4375},{x:0,y:1.4375},false,true).error);
+ const restored=createSpatialRoadGraph([...result.graph.nodes.values()],[...result.graph.segments.values()]);
+ assert.deepEqual(spatialSection(restored.segments.get(edge.id),.5),spatialSection(edge,.5));
+ const one=planSpatialTransition(empty,a,b,'street-2','avenue-3',true);
+ assert.equal(one.error,null);assert.equal(spatialRoadRoute(one.graph,one.edge.b,one.edge.a),null);
+ assert.ok(spatialTransitionMinLength(edge.geometry,edge.endGeometry)>1);
+}
+console.log('Variable cross sections, lane taper tracks, minimum length, routing and collision checks passed');

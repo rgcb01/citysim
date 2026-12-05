@@ -151,7 +151,7 @@ export function spatialArcGeometry(a,b,radius,bend=1){
  points[0]={x:a.x,y:a.y};points[steps]={x:b.x,y:b.y};
  return {center,radius,bend,angle,sweep,length,points};
 }
-export function spatialEdgePoints(edge){return edge.arcGeometry?.points??[edge.start,edge.end];}
+export function spatialEdgePoints(edge){if(edge.arcGeometry)return edge.arcGeometry.points;if(edge.endGeometry){const n=Math.max(8,Math.ceil(edge.length/.12));return Array.from({length:n+1},(_,i)=>({x:edge.start.x+(edge.end.x-edge.start.x)*i/n,y:edge.start.y+(edge.end.y-edge.start.y)*i/n}));}return [edge.start,edge.end];}
 export function spatialEdgeDistance(p,edge){const points=spatialEdgePoints(edge);let best=Infinity;for(let i=1;i<points.length;i++)best=Math.min(best,spatialPointDistance(p,points[i-1],points[i]));return best;}
 // Profiles for the independent graph. Widths are in world parcels.
 export const spatialRoadProfiles=Object.freeze({
@@ -176,6 +176,29 @@ export function spatialProfileGeometry(key,forward=true,backward=true){
  for(let i=1;i<lanesForward;i++)markings.push(divider+medianWidth+i*p.laneWidth);
  return {...p,key,lanesForward,lanesBackward,median,medianWidth,asphaltHalfWidth,halfWidth,divider,markings};
 }
+// Cross sections of a taper use smoothstep along the original segment.
+// Route edges remain indivisible; tapered roads cannot be split yet.
+export function spatialTransitionMinLength(a,b){
+ return Math.max(.75,4*Math.abs(a.halfWidth-b.halfWidth),.35*Math.abs(a.lanesForward+a.lanesBackward-b.lanesForward-b.lanesBackward));
+}
+export function spatialSection(edge,t){
+ const a=edge.geometry,b=edge.endGeometry??a,u=Math.max(0,Math.min(1,t)),v=u*u*(3-2*u),mix=(x,y)=>x+(y-x)*v;
+ return {halfWidth:mix(a.halfWidth,b.halfWidth),asphaltHalfWidth:mix(a.asphaltHalfWidth,b.asphaltHalfWidth),divider:mix(a.divider,b.divider),medianWidth:mix(a.medianWidth,b.medianWidth),median:u<.5?a.median:b.median};
+}
+function spatialMarkOffsets(p,side){
+ const count=side===1?p.lanesForward:p.lanesBackward,origin=side===1?p.divider+p.medianWidth:p.divider;
+ return Array.from({length:Math.max(0,count-1)},(_,i)=>origin+side*(i+1)*p.laneWidth);
+}
+export function spatialMarkTracks(edge){
+ const a=edge.geometry,b=edge.endGeometry??a,tracks=[];
+ for(const side of [-1,1]){
+  const x=spatialMarkOffsets(a,side),y=spatialMarkOffsets(b,side);
+  for(let i=0;i<Math.max(x.length,y.length);i++)tracks.push({start:x[i]??side*a.asphaltHalfWidth,end:y[i]??side*b.asphaltHalfWidth});
+ }
+ if(a.lanesForward&&a.lanesBackward&&!a.medianWidth&&b.lanesForward&&b.lanesBackward&&!b.medianWidth)tracks.push({start:a.divider,end:b.divider});
+ return tracks;
+}
+export function spatialEdgeHalfWidth(edge){return Math.max(edge.geometry.halfWidth,edge.endGeometry?.halfWidth??0);}
 // Experimental geometry-first graph. IDs are explicit, not parcel IDs.
 // Geometric contact never creates a link; only declared edges do.
 export function createSpatialRoadGraph(nodes,edges){
@@ -196,8 +219,10 @@ export function createSpatialRoadGraph(nodes,edges){
   if(edge.arc&&(!arcGeometry||arcGeometry.radius<=profile.halfWidth))throw Error('Invalid circular road arc');
   const length=arcGeometry?.length??Math.hypot(end.x-start.x,end.y-start.y);
   if(length<1e-9)throw Error('Zero-length spatial road segment');
-  const minutes=length*roadTypes[type].minutes;
-  const segment={id,a,b,start,end,deckStart:start.deck,deckEnd:end.deck,type,forward,backward,length,minutes,profile:profileKey,geometry:profile,...(arcGeometry?{arc:{radius:arcGeometry.radius,bend:arcGeometry.bend},arcGeometry}:{})};
+  const endGeometry=edge.endProfile?spatialProfileGeometry(edge.endProfile,forward,backward):null;
+  if(edge.endProfile&&(!endGeometry||arcGeometry||edge.endProfile===profileKey||length<spatialTransitionMinLength(profile,endGeometry)-1e-9))throw Error('Invalid road transition');
+  const minutes=length*(endGeometry?Math.max(roadTypes[type].minutes,roadTypes[endGeometry.type].minutes):roadTypes[type].minutes);
+  const segment={id,a,b,start,end,deckStart:start.deck,deckEnd:end.deck,type,forward,backward,length,minutes,profile:profileKey,geometry:profile,...(endGeometry?{endProfile:edge.endProfile,endGeometry}:{}),...(arcGeometry?{arc:{radius:arcGeometry.radius,bend:arcGeometry.bend},arcGeometry}:{})};
   segments.set(id,segment);
   if(forward)adjacency.get(a).push({to:b,id,minutes});
   if(backward)adjacency.get(b).push({to:a,id,minutes});
@@ -240,7 +265,7 @@ export function spatialEditorPoint(graph,p){
  return {x:(Math.floor(p.x*8)+.5)/8,y:(Math.floor(p.y*8)+.5)/8,deck:0};
 }
 function spatialRoadConflict(points,edge,shared,halfWidth=SPATIAL_EDIT_HALF_WIDTH){
- const other=spatialEdgePoints(edge),clearance=halfWidth+edge.geometry.halfWidth+.002,apron=Math.max(.55,clearance*1.5);
+ const other=spatialEdgePoints(edge),clearance=halfWidth+spatialEdgeHalfWidth(edge)+.002,apron=Math.max(.55,clearance*1.5);
  if(shared){
   const next=Math.hypot(points[0].x-shared.x,points[0].y-shared.y)<1e-7?points[1]:points.at(-2);
   const prev=edge.a===shared.id?other[1]:other.at(-2);
@@ -301,7 +326,7 @@ export function planSpatialRoad(graph,from,to,oneWay=false,autoJunctions=false,p
    if(cosine>.5)return fail('Junction angle too narrow');
    continue;
   }
-  if(spatialSegmentDistance(a,b,edge.start,edge.end)<profile.halfWidth+edge.geometry.halfWidth-1e-9)return fail('Road overlap: connect at an existing node');
+  if(spatialSegmentDistance(a,b,edge.start,edge.end)<profile.halfWidth+spatialEdgeHalfWidth(edge)-1e-9)return fail('Road overlap: connect at an existing node');
  }
  for(const p of [a,b])if(!graph.nodes.has(idFor(p)))nodes.push({...p,id:idFor(p)});
  const edge={id:'e:'+ai+'>'+bi,a:ai,b:bi,type:profile.type,profile:profileKey,forward:true,backward:!oneWay};
@@ -326,7 +351,7 @@ export function planSpatialJunctionRoad(graph,from,to,oneWay=false,profileKey='l
   const snapped=spatialEditorPoint(graph,raw);if(!snapped||snapped.id)return snapped;
   let best=null;
   for(const e of graph.segments.values()){
-   if(e.arc||e.deckStart!==0||e.deckEnd!==0)continue;
+   if(e.arc||e.endGeometry||e.deckStart!==0||e.deckEnd!==0)continue;
    const dx=e.end.x-e.start.x,dy=e.end.y-e.start.y,u=((raw.x-e.start.x)*dx+(raw.y-e.start.y)*dy)/(e.length*e.length);
    if(u<=EPS||u>=1-EPS)continue;
    const x=e.start.x+dx*u,y=e.start.y+dy*u,d=Math.hypot(raw.x-x,raw.y-y);
@@ -343,7 +368,7 @@ export function planSpatialJunctionRoad(graph,from,to,oneWay=false,profileKey='l
  if(!start||!end)return fail('Ambiguous junction');
  newCuts.push({u:0,p:start},{u:1,p:end});
  for(const e of graph.segments.values()){
-  if(e.arc||e.deckStart!==0||e.deckEnd!==0)continue;
+  if(e.arc||e.endGeometry||e.deckStart!==0||e.deckEnd!==0)continue;
   const ex=e.end.x-e.start.x,ey=e.end.y-e.start.y,det=dx*ey-dy*ex;
   if(Math.abs(det)<EPS)continue; // collinear or parallel: normal clearance validation
   const rx=e.start.x-a.x,ry=e.start.y-a.y,u=(rx*ey-ry*ex)/det,v=(rx*dy-ry*dx)/det;
@@ -377,6 +402,25 @@ export function planSpatialJunctionRoad(graph,from,to,oneWay=false,profileKey='l
  }
  const junctions=newCuts.filter(c=>cuts.size&&[...cuts.values()].some(list=>list.some(v=>v.p.id===c.p.id))).map(c=>c.p);
  return {error:null,a:start,b:end,edge:built[0],edges:built,junctions,graph:draft};
+}
+export function planSpatialTransition(graph,from,to,profileKey,endKey,oneWay=false){
+ const a=spatialEditorPoint(graph,from),b=spatialEditorPoint(graph,to),fail=error=>({error,a,b,graph});
+ const start=spatialProfileGeometry(profileKey,true,!oneWay),end=spatialProfileGeometry(endKey,true,!oneWay);
+ if(!start||!end||profileKey===endKey)return fail('Choose two different profiles');
+ if(!a||!b||[a,b].some(p=>p.deck!==0||p.x< -4||p.x>=4||p.y< -2||p.y>=3))return fail('Outside ground-level test area');
+ const length=Math.hypot(b.x-a.x,b.y-a.y),min=spatialTransitionMinLength(start,end);
+ if(length<min-1e-9)return fail('Transition needs at least '+min.toFixed(2)+' parcels');
+ // Use the maximum envelope conservatively, even at the narrow end.
+ const idFor=p=>p.id??'n:'+p.x+','+p.y+','+p.deck,ai=idFor(a),bi=idFor(b),width=Math.max(start.halfWidth,end.halfWidth);
+ for(const e of graph.segments.values()){
+  if((e.a===ai&&e.b===bi)||(e.a===bi&&e.b===ai))return fail('Segment already exists');
+  const shared=e.a===ai||e.b===ai?{...a,id:ai}:e.a===bi||e.b===bi?{...b,id:bi}:null;
+  // Straight taper shares an explicit junction; other contacts are blocked.
+  const error=spatialRoadConflict([a,b],e,shared,width);if(error)return fail(error);
+ }
+ const nodes=[...graph.nodes.values()];for(const p of [a,b])if(!graph.nodes.has(idFor(p)))nodes.push({...p,id:idFor(p)});
+ const edge={id:'e:'+ai+'>'+bi,a:ai,b:bi,type:start.type,profile:profileKey,endProfile:endKey,forward:true,backward:!oneWay};
+ return {error:null,a,b,edge,graph:createSpatialRoadGraph(nodes,[...graph.segments.values(),edge])};
 }
 export function removeSpatialRoad(graph,id){
  if(!graph.segments.has(id))return graph;
