@@ -117,6 +117,28 @@ export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length|
  const a=state?.tiles?.[k]?.roadAnchor;
  return {x:k%N+anchorOffset(a,0),y:Math.floor(k/N)+anchorOffset(a,1)};
 }
+// Stable geometric edge identity is independent of the parcels crossed.
+ // Endpoint node IDs remain legacy parcel IDs until the graph migration.
+export function roadSegmentRecord(state,u,v,N=state.size||Math.sqrt(state.tiles.length)){
+ const a=Math.min(u,v),b=Math.max(u,v),from=state.tiles[a],to=state.tiles[b];
+ if(a===b||from?.kind!=='road'||to?.kind!=='road')return null;
+ return {id:a+':'+b,a,b,start:roadPoint(state,a,N),end:roadPoint(state,b,N),
+  deckStart:roadDeck(from),deckEnd:roadDeck(to),type:roadClass(from),endType:roadClass(to),
+  anchored:validRoadAnchor(from.roadAnchor)||validRoadAnchor(to.roadAnchor)};
+}
+// Clip a centerline against a parcel or expanded parcel. Return the
+// interval on the original edge, without creating any routing nodes.
+export function clipRoadSegment(segment,x,y,padding=0){
+ const {start,end}=segment,dx=end.x-start.x,dy=end.y-start.y;
+ let lo=0,hi=1;
+ for(const [p,q] of [[-dx,start.x-x+padding],[dx,x+1+padding-start.x],[-dy,start.y-y+padding],[dy,y+1+padding-start.y]]){
+  if(Math.abs(p)<1e-12){if(q<0)return null;continue;}
+  const r=q/p;if(p<0)lo=Math.max(lo,r);else hi=Math.min(hi,r);
+  if(lo>hi)return null;
+ }
+ const point=t=>({x:start.x+dx*t,y:start.y+dy*t,deck:segment.deckStart+(segment.deckEnd-segment.deckStart)*t});
+ return {from:lo,to:hi,start:point(lo),end:point(hi)};
+}
 // Multi-source Dijkstra, in travel minutes. Service coverage still uses
 // parcel distance; this tree is for trips only.
 export function fastestRoadTree(state,starts,roads=null,penalties=null,roundabouts=detectRoundabouts(state)){

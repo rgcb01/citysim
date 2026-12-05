@@ -2264,3 +2264,25 @@ console.log('Mixed legacy and eighth-parcel anchors, persistence and unchanged s
  assert.equal(s.tiles.length,576);
 }
 console.log('64-bit collision masks, upper-bit integrity, spillover and demolition release passed');
+
+import {roadSegmentRecord,clipRoadSegment} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('segment-fragments');for(const v of s.tiles){v.kind=null;v.terrain='grass';v.elevation=0;}s.money=100000;
+ s.tiles[e.id(12,12)].kind='road';
+ assert.equal(e.buildArea(s,{x:11,y:6},{x:11,y:14},'road').error,null);
+ assert.equal(e.buildArea(s,{x:5,y:10},{x:14,y:10},'road','grid',1).error,null);
+ const k=e.id(11,10),left=e.id(10,10),right=e.id(12,10),up=e.id(11,9),down=e.id(11,11);
+ const fragments=e.roadSegmentsAt(s,k);
+ assert.equal(fragments.length,3);
+ const span=fragments.find(v=>v.id===left+':'+right);assert.ok(span);
+ assert.deepEqual(span.fragment.start,{x:11,y:10.5,deck:3});assert.deepEqual(span.fragment.end,{x:12,y:10.5,deck:3});
+ assert.equal(fragments.filter(v=>v.fragment.start.deck===0).length,2);
+ assert.ok(gradeNeighbors(s,k,24).includes(up)&&gradeNeighbors(s,k,24).includes(down));
+ assert.ok(!gradeNeighbors(s,k,24).includes(left));
+ assert.deepEqual(roadSegmentRecord(s,left,right),roadSegmentRecord(s,right,left));
+ assert.equal(clipRoadSegment(span,0,0),null);
+ assert.deepEqual(e.roadSegmentsAt(e.migrate(JSON.parse(JSON.stringify(s))),k),fragments);
+ assert.equal(e.place(s,10,10,'bulldoze'),null);
+ assert.ok(!e.roadSegmentsAt(s,k).some(v=>v.id===span.id));
+}
+console.log('Independent segment identity, clipped parcel fragments, grade separation and demolition passed');
