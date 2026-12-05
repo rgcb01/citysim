@@ -2325,3 +2325,15 @@ console.log('Atomic parallel roads, opposite one-way flows, persistence and bloc
  assert.equal(e.buildArea(s,a,b,'citystreet','freecurve',0,options).error,null);const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(roadPoint(saved,e.id(13,5),24).x,13.5);for(let i=1;i<p.cells.length;i++){const a=p.cells[i-1],b=p.cells[i];assert.ok(drivingNeighbors(saved,e.id(a.x,a.y),24,new Map()).includes(e.id(b.x,b.y)));}
 }
 console.log('Three-point quadratic road planning, atomic collision rejection, routing and migration passed');
+
+import {makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID} from './visual-lab.mjs';
+{
+ const e=createEngine(128),s=makePlayableRoadLab(e.fresh,e.buildArea),k=(x,y)=>e.id(64+x,64+y);
+ assert.equal(s.seed,PLAYABLE_ROAD_LAB_ID);assert.equal(s.money,1000000);
+ assert.equal(roadNeighbors(s,k(-10,0),128).length,4);assert.equal(roadNeighbors(s,k(16,0),128).length,3);
+ assert.equal(roadDeck(s.tiles[k(0,-1)]),3);assert.ok(roadNeighbors(s,k(0,-1),128).includes(k(0,1)));assert.ok(!roadNeighbors(s,k(0,-1),128).includes(k(0,0)));
+ assert.equal(roadDeck(s.tiles[k(10,-1)]),-3);assert.ok(roadNeighbors(s,k(10,-1),128).includes(k(10,1)));
+ assert.ok(detectRoundabouts(s,128).size>=4);
+ const a=JSON.stringify(s);assert.equal(a,JSON.stringify(makePlayableRoadLab(e.fresh,e.buildArea)));
+}
+console.log('Playable lab uses production construction for real crossings, bridges, tunnels, ramps and roundabouts');
