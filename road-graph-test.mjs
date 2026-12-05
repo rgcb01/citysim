@@ -84,3 +84,28 @@ import {makeGraphFixture,drawLabRoad,snapLabPoint} from './graph-lab-model.mjs';
  assert.throws(()=>drawLabRoad(g,p,p));assert.deepEqual(g.serialize(),before);
 }
 console.log('F3.3 sandbox: atomic segment connections, dual splits, elevation filtering and cancellation passed');
+
+import {roadConflicts} from './road-clearance.mjs';
+{
+ const g=createRoadGraph(),a=g.addNode(point(0,0)),b=g.addNode(point(10,0)),edge=g.addEdge(a,b,{width:.8});
+ const add=(x,y,X,Y,z=0,width=.54)=>g.addEdge(g.addNode(point(x,y,z)),g.addNode(point(X,Y,z)),{width});
+ const crossing=add(5,-2,5,2);assert.deepEqual(roadConflicts(g,crossing),[{type:'road',id:edge}]);g.removeEdge(crossing);
+ const over=add(5,-2,5,2,1);assert.deepEqual(roadConflicts(g,over),[]);
+ const under=add(5,-2,5,2,-1);assert.deepEqual(roadConflicts(g,under),[]);
+ const tight=add(0,.6,10,.6);assert.ok(roadConflicts(g,tight).some(c=>c.id===edge));g.removeEdge(tight);
+ const clear=add(0,1,10,1);assert.deepEqual(roadConflicts(g,clear),[]);
+ const low=add(7,-2,7,2,.3);assert.ok(roadConflicts(g,low).some(c=>c.id===edge));g.removeEdge(low);
+ const obstacle={id:'house',xMin:4,xMax:6,yMin:.35,yMax:.7,zMin:0,zMax:.5};
+ assert.ok(roadConflicts(g,edge,{obstacles:[obstacle]}).some(c=>c.id==='house'));
+ assert.ok(!roadConflicts(g,over,{obstacles:[obstacle]}).some(c=>c.id==='house'));
+}
+{
+ const g=createRoadGraph(),a=g.addNode(point(0,0)),b=g.addNode(point(10,0)),e=g.addEdge(a,b);
+ const snapshot=g.serialize();
+ assert.throws(()=>drawLabRoad(g,point(5,-2),point(5,2),{snap:false}),/footprint conflicts/);assert.deepEqual(g.serialize(),snapshot);
+ const junction=drawLabRoad(g,point(5,0),point(5,3));assert.equal(junction.graph.serialize().edges.length,3);
+ const elevated=drawLabRoad(g,point(5,-2,1),point(5,2,1));assert.equal(elevated.graph.serialize().edges.length,2);
+ assert.throws(()=>drawLabRoad(g,point(2,3),point(8,3),{obstacles:[{id:'house',xMin:4,xMax:5,yMin:3.2,yMax:4,zMin:0,zMax:1}]}),/building/);
+ assert.deepEqual(g.serialize(),snapshot);
+}
+console.log('F3.4 clearance: road widths, same-level rejection, bridges/tunnels, buildings and atomic junction construction passed');
