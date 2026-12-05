@@ -2214,7 +2214,7 @@ console.log('Isolated building catalogue and deterministic dense rendering fixtu
 
 import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy} from './visual-lab.mjs';
 {
- assert.equal(SPATIAL_LAB_CASES.length,4);
+ assert.equal(SPATIAL_LAB_CASES.length,5);
  const sizes=SPATIAL_DIVISIONS.map(n=>makeSpatialStudy(n));
  for(const s of sizes){
   assert.equal(s.size,16);assert.equal(s.cellCount,256*s.divisions**2);
