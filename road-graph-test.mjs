@@ -263,3 +263,29 @@ import {graphNodeRoute} from './road-graph.mjs';
  assert.equal(split.junctions.length,1);assert.deepEqual(graphNodeRoute(loaded,a,d),[a,j,d]);assert.equal(graphNodeRoute(loaded,b,c),null);
 }
 console.log('Stable road identities: mutation, reload, non-reuse, corrupt binding repair and independent node routes passed');
+
+import {splitCityRoad} from './road-graph.mjs';
+{
+ const e=createEngine(24),s=e.fresh('persistent-subdivisions');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;s.tiles[e.id(12,12)].kind='road';
+ syncCityRoadGraph(s,{enable:true});assert.equal(e.buildArea(s,{x:12,y:12},{x:16,y:12},'citystreet').error,null);
+ const a=e.id(13,12),b=e.id(14,12),id=roadRuntime(s).links[a+':'+b],from=s.roadTopology.anchors[a],to=s.roadTopology.anchors[b],money=s.money;
+ const original=roadRuntime(s).graph.edgePoints(id),first=splitCityRoad(s,id,.5);assert.equal(first.error,null);assert.equal(s.money,money);close(first.point,cubicRoadPoint(original,.5));
+ const second=splitCityRoad(s,s.roadTopology.splits[id].cuts[0].edge,.5);assert.equal(second.error,null);
+ assert.deepEqual(graphNodeRoute(roadRuntime(s).graph,from,to),[from,first.node,second.node,to]);
+ assert.deepEqual(graphNodeRoute(roadRuntime(s).graph,to,from),[to,second.node,first.node,from]);
+ assert.ok(drivingNeighbors(s,a,24).includes(b));assert.ok(drivingNeighbors(s,b,24).includes(a));
+ const saved=JSON.stringify(s),loaded=e.migrate(JSON.parse(saved));syncCityRoadGraph(loaded,{enable:true});assert.deepEqual(loaded.roadTopology,s.roadTopology);
+ assert.deepEqual(graphNodeRoute(roadRuntime(loaded).graph,from,to),[from,first.node,second.node,to]);
+ assert.equal(e.buildArea(loaded,{x:16,y:12},{x:18,y:12},'citystreet').error,null);assert.equal(loaded.roadTopology.splits[id].cuts[0].node,first.node);
+ assert.equal(e.place(loaded,14,12,'bulldoze'),null);assert.ok(!loaded.roadTopology.splits?.[id]);assert.ok(!loaded.roadTopology.graph.nodes.some(n=>n.id===first.node||n.id===second.node));
+ assert.equal(graphNodeRoute(roadRuntime(loaded).graph,from,to),null);
+}
+{
+ const e=createEngine(24),s=e.fresh('split-oneway');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:3,y:5},{x:9,y:5},'citystreet','grid',0,{roadProfile:'street-oneway'}).error,null);
+ syncCityRoadGraph(s,{enable:true});const a=e.id(5,5),b=e.id(6,5),id=roadRuntime(s).links[a+':'+b],r=splitCityRoad(s,id,.42);assert.equal(r.error,null);
+ assert.deepEqual(graphNodeRoute(roadRuntime(s).graph,s.roadTopology.anchors[a],s.roadTopology.anchors[b]),[s.roadTopology.anchors[a],r.node,s.roadTopology.anchors[b]]);
+ assert.equal(graphNodeRoute(roadRuntime(s).graph,s.roadTopology.anchors[b],s.roadTopology.anchors[a]),null);assert.ok(!drivingNeighbors(s,b,24).includes(a));
+ const snapshot=JSON.stringify(s);assert.ok(splitCityRoad(s,id,0).error);assert.equal(JSON.stringify(s),snapshot);
+}
+console.log('Persistent native subdivisions: real city edit, one-way routes, reload, unrelated construction and demolition passed');
