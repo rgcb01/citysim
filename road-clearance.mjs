@@ -56,7 +56,10 @@ export function roadConflicts(graph,edgeId,{obstacles=[],clearance=ROAD_CLEARANC
   if(other.id===edgeId)continue;
   const otherPoints=graph.edgePoints(other.id),s=radius(other),otherBox=bounds(otherPoints,s);
   if(!overlap(box,otherBox)||intervalGap(box.zMin,box.zMax,otherBox.zMin,otherBox.zMax)>=clearance-EPS)continue;
-  if((edge.from===other.from&&edge.to===other.to)||(edge.from===other.to&&edge.to===other.from)){conflicts.push({type:'road',id:other.id});continue;}
+  // Equal endpoints alone do not imply a duplicate: a curved bypass may
+  // legitimately join the same two junctions. Reject identical geometry.
+  const same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<EPS;
+  if(points.every((p,i)=>same(p,otherPoints[i]))||points.every((p,i)=>same(p,otherPoints[3-i]))){conflicts.push({type:'road',id:other.id});continue;}
   const segments=pieces(otherPoints),junctionLimit=2.5*(r+s);
   const pb=parts.map(p=>pieceBounds(p,r)),qb=segments.map(q=>pieceBounds(q,s));
   let hit=null;
