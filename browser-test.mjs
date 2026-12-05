@@ -1,5 +1,5 @@
 
-const toolCategory={"citystreet":"roads","highway":"roads","footpath":"roads","residential":"zones","commercial":"zones","industrial":"zones","district":"zones","power":"services","water":"services","recycle":"services","park":"services","firestation":"services","clinic":"services","police":"services","mine":"resources","coalmine":"resources","ironmine":"resources","oilwell":"resources","farm":"resources","forestry":"resources","depot":"resources","steelmill":"industry","refinery":"industry","sawmill":"industry","foodplant":"industry","cementplant":"industry","toolworks":"industry","machineworks":"industry","furnitureworks":"industry","precastworks":"industry","flatten":"terrain","bulldoze":"terrain"};
+const toolCategory={"citystreet":"roads","avenue":"roads","highway":"roads","footpath":"roads","residential":"zones","commercial":"zones","industrial":"zones","district":"zones","power":"services","water":"services","recycle":"services","park":"services","firestation":"services","clinic":"services","police":"services","mine":"resources","coalmine":"resources","ironmine":"resources","oilwell":"resources","farm":"resources","forestry":"resources","depot":"resources","steelmill":"industry","refinery":"industry","sawmill":"industry","foodplant":"industry","cementplant":"industry","toolworks":"industry","machineworks":"industry","furnitureworks":"industry","precastworks":"industry","flatten":"terrain","bulldoze":"terrain"};
 async function selectBuildTool(page,kind){if(toolCategory[kind])await page.locator('[data-group='+toolCategory[kind]+']').click();await page.locator('[data-tool='+kind+']').click();}
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -48,7 +48,9 @@ try{
   await toggle.selectOption('none');assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
   await page.locator('#close-inspector').click();assert.equal(await panel.isVisible(),false);
 
-  assert.equal(await page.locator('[data-tool=street],[data-tool=avenue],[data-tool=road]').count(),0);
+  assert.equal(await page.locator('[data-tool=street],[data-tool=road]').count(),0);
+  assert.equal(await page.locator('[data-tool=avenue]').count(),1);
+  await selectBuildTool(page,'avenue');assert.equal(await page.locator('#road-profile option').count(),7);await page.locator('#road-profile').selectOption('avenue-concrete');assert.equal(await page.locator('#road-profile').inputValue(),'avenue-concrete');
   assert.equal(await page.locator('[data-tool=highway]').count(),1);
   await selectBuildTool(page,'citystreet');await page.mouse.click(cx,cy+12);await inspect.click();await page.mouse.click(cx,cy+12);assert.equal(await title.textContent(),'Street');assert.match(await page.locator('#inspect-rows').innerText(),/High/);
   await page.locator('#close-inspector').click();
@@ -330,6 +332,27 @@ try{
   assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v2/);
   await writeFile('visual-artifacts/roads-v2-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));
   await labPage.locator('#lab-close').click();
+ }
+ for(const name of ['v3-overview','v3-local','v3-medians','v3-highways','v3-transition','v3-cross','v3-curve','v3-access','v3-bridge','v3-blocks']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.notEqual(png,first);
+  assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v3/);
+  await writeFile('visual-artifacts/roads-v3-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));
+  if(name==='v3-medians'){await labPage.locator('#lab-pin').click();assert.equal(await labPage.locator('#lab-reference').getAttribute('src'),png);}
+  await labPage.locator('#lab-close').click();
+ }
+ await labPage.locator('#lab-case').selectOption('v3-medians');await labPage.locator('#lab-compare').click();assert.match(await labPage.locator('#lab-reference-label').textContent(),/pinned/);await labPage.locator('#lab-close').click();
+ await labPage.locator('#lab-next').click();assert.equal(await labPage.locator('#lab-case').inputValue(),'v3-highways');
+ await labPage.locator('#lab-prev').click();assert.equal(await labPage.locator('#lab-case').inputValue(),'v3-medians');
+ for(const name of ['v4-overview','v4-pair','v4-loop']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v4/);
+  await writeFile('visual-artifacts/roads-v4-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
+ }
+ for(const name of ['v5-overview','v5-three','v5-asymmetric']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v5/);
+  await writeFile('visual-artifacts/roads-v5-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
  }
  await labPage.locator('#lab-case').selectOption('overview');await labPage.locator('#lab-compare').click();
  assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);await labPage.locator('#lab-close').click();

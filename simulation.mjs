@@ -1,4 +1,4 @@
-import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts} from './traffic.mjs?v=0.13.16';
+import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.28';
 import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.16';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
@@ -298,7 +298,7 @@ function normalizeModules(s){
  for(let k=0;k<s.tiles.length;k++){const t=s.tiles[k],parent=catalog[t.kind]?.parent;
   t.elevation=t.terrain==="water"?0:terrainElevation(t);
   if(t.kind==="road"){
-   t.roadType=roadClass(t);if(!validRoadAnchor(t.roadAnchor))delete t.roadAnchor;
+   t.roadType=roadClass(t);if(!validRoadProfile(t.roadType,t.roadProfile)||orientedProfile(t.roadProfile)&&!validRoadFlow(t.roadFlow))delete t.roadProfile;if(!orientedProfile(t.roadProfile))delete t.roadFlow;if(!validRoadAnchor(t.roadAnchor))delete t.roadAnchor;
    const x=k%N,y=Math.floor(k/N);
    if(Array.isArray(t.roadLinks)){
     t.roadLinks=[...new Set(t.roadLinks)].filter(key=>{
@@ -309,7 +309,7 @@ function normalizeModules(s){
     });
     if(!t.roadLinks.length)delete t.roadLinks;
    }else delete t.roadLinks;
-  }else{delete t.roadType;delete t.roadLinks;delete t.roadAnchor;delete t.roadDeck;delete t.gradeLinks;}
+  }else{delete t.roadType;delete t.roadProfile;delete t.roadFlow;delete t.roadLinks;delete t.roadAnchor;delete t.roadDeck;delete t.gradeLinks;}
   if(t.kind==="footpath"){t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;t.walkLinks=Array.isArray(t.walkLinks)?[...new Set(t.walkLinks)].filter(key=>["-1,-1","-1,1","1,-1","1,1"].includes(key)):[];}else delete t.walkLinks;
   if(catalog[t.kind]?.urban&&t.zone===catalog[t.kind].urban){
    if(t.abandoned===true)t.condition=0;else{delete t.abandoned;t.condition=urbanCondition(t);}
@@ -457,7 +457,7 @@ function place(s,x,y,kind,owner=null,deferSync=false){if(kind==='flatten'||kind=
    if(other.gradeLinks)other.gradeLinks=other.gradeLinks.filter(p=>p[0]!==dx||p[1]!==dy);
   if(dx&&dy&&Array.isArray(other.roadLinks)){other.roadLinks=other.roadLinks.filter(key=>key!==dx+","+dy);if(!other.roadLinks.length)delete other.roadLinks;}
  }
- }t.kind=null;t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;delete t.roadType;delete t.roadLinks;delete t.roadAnchor;delete t.roadDeck;delete t.gradeLinks;delete t.owner;delete t.garbage;delete t.condition;delete t.abandoned;delete t.badDays;delete t.recoveryDays;if(!deferSync)syncCitizens(s);return null;}if(isRoadTool(kind))return buildArea(s,{x,y},{x,y},kind).error;const b=catalog[kind];if(!b)return "Select a tool";if(t.kind||urbanRoot(s,k)!==null||t.terrain==="water"||roadMicroMask(s,k))return "Tile unavailable";if(b.resource&&!b.parent&&richness(t,b.resource)<resources[b.resource].minimum)return b.name+" needs "+resources[b.resource].name.toLowerCase()+" richness of at least "+resources[b.resource].minimum+"%";if(b.parent){if(owner===null)owner=near.filter(j=>compatibleParent(s.tiles[j].kind,b.parent)).sort((a,b)=>a-b)[0]??null;const error=modulePlan(s,owner,kind,k);if(error)return error;}if(s.money<b.cost)return "Not enough funds";s.money-=b.cost;capitalSpend(s,budgetCategory(kind),b.cost);t.kind=kind;t.zone=null;if(b.parent)t.owner=owner;if(s.inventoryVersion===1&&Object.keys(inventoryCapacity(t)).length)t.inventory={};syncCitizens(s);return null;}
+ }t.kind=null;t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;delete t.roadType;delete t.roadProfile;delete t.roadFlow;delete t.roadLinks;delete t.roadAnchor;delete t.roadDeck;delete t.gradeLinks;delete t.owner;delete t.garbage;delete t.condition;delete t.abandoned;delete t.badDays;delete t.recoveryDays;if(!deferSync)syncCitizens(s);return null;}if(isRoadTool(kind))return buildArea(s,{x,y},{x,y},kind).error;const b=catalog[kind];if(!b)return "Select a tool";if(t.kind||urbanRoot(s,k)!==null||t.terrain==="water"||roadMicroMask(s,k))return "Tile unavailable";if(b.resource&&!b.parent&&richness(t,b.resource)<resources[b.resource].minimum)return b.name+" needs "+resources[b.resource].name.toLowerCase()+" richness of at least "+resources[b.resource].minimum+"%";if(b.parent){if(owner===null)owner=near.filter(j=>compatibleParent(s.tiles[j].kind,b.parent)).sort((a,b)=>a-b)[0]??null;const error=modulePlan(s,owner,kind,k);if(error)return error;}if(s.money<b.cost)return "Not enough funds";s.money-=b.cost;capitalSpend(s,budgetCategory(kind),b.cost);t.kind=kind;t.zone=null;if(b.parent)t.owner=owner;if(s.inventoryVersion===1&&Object.keys(inventoryCapacity(t)).length)t.inventory={};syncCitizens(s);return null;}
 function stats(s){const roads=reachable(s),a={homes:0,jobs:0,power:0,water:0,waste:0,mines:0,factories:0,shops:0,commerceJobs:0,commercialBuildings:0,industrialJobs:0,abandoned:0,deteriorating:0,parks:0,buildings:0,offline:0,processing:0,stoneStorage:100,goodsStorage:100,rawStorage:{coal:100,iron:100,oil:100,crops:100,timber:100},productStorage:Object.fromEntries(productTypes.map(key=>[key,100])),recipeCapacity:{},dispatch:0,upkeep:0,powerUse:0,waterUse:0};s.tiles.forEach((t,k)=>{if(!t.kind||t.kind==="road"||t.kind==="footpath")return;const profile=operatingProfile(t.kind);if(t.abandoned)a.abandoned++;else if(catalog[t.kind]?.urban&&urbanCondition(t)<100)a.deteriorating++;if(!active(s,k,roads)){a.offline++;a.upkeep+=Math.ceil(profile.upkeep/2);return;}a.upkeep+=profile.upkeep;a.powerUse+=profile.powerUse;a.waterUse+=profile.waterUse;const b=catalog[t.kind];a.buildings++;a.homes+=b.people||0;a.jobs+=b.jobs||0;a.power+=b.power||0;a.water+=b.water||0;a.waste+=b.waste||0;for(const key of ['stoneStorage','goodsStorage','dispatch'])a[key]+=b[key]||0;if(b.recipe){a.recipeCapacity[b.recipe]=(a.recipeCapacity[b.recipe]||0)+(b.processing||0);if(b.recipe==='materials')a.processing+=b.processing||0;}for(const key of productTypes)a.productStorage[key]+=b.productStorage?.[key]||0;for(const key of rawTypes)a.rawStorage[key]+=b.rawStorage?.[key]||0;if(b.urban==="commercial"){a.commerceJobs+=b.jobs||0;a.commercialBuildings++;if(b.retail)a.shops++;}if(b.urban==="industrial"){a.factories++;a.industrialJobs+=b.jobs||0;}const field={mine:"mines",park:"parks"}[t.kind];if(field)a[field]++;});a.utilities=utilityNetwork(s,roads);a.powerNeed=a.utilities.power.need;a.waterNeed=a.utilities.water.need;a.wasteReport=wasteNetwork(s,roads);a.wasteNeed=a.wasteReport.generated;a.service=Math.min(a.utilities.power.ratio,a.utilities.water.ratio);a.wasteRatio=a.wasteReport.need?a.wasteReport.collected/a.wasteReport.need:1;a.pollution=pollutionReport(s,roads);a.emergency=emergencyNetwork(s,a.pollution,roads);a.neighborhood=neighborhoodReport(s,a,roads);a.happiness=a.neighborhood.wellbeing;return a;}
 
 const zones={residential:{name:"Residential",cost:5,building:"home"},commercial:{name:"Commercial",cost:8,building:"shop"},industrial:{name:"Industrial",cost:10,building:"factory"}};
@@ -882,7 +882,7 @@ function roadConversionPlan(s,from,to,kind){
  if(p.cost>s.money)return fail("Not enough funds for conversion");
  return p;
 }
-function plan(s,from,to,kind,mode="grid",level=0,options=null){
+function basePlan(s,from,to,kind,mode="grid",level=0,options=null){
  if(kind==="district")return districtPlan(s,from,to,options);
  if(isRoadTool(kind)&&options?.convert===true)return roadConversionPlan(s,from,to,kind);
  if(kind==="bulldoze")return removalPlan(s,from,to,options);
@@ -948,11 +948,32 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
  if(!error&&cost>s.money)error="Not enough funds";
  return {cells,cost,changes,links,anchors,micro,fine,error,gradeEdges,ramps};
 }
+function plan(s,from,to,kind,mode="grid",level=0,options=null){
+ const p=basePlan(s,from,to,kind,mode,level,options),key=options?.roadProfile;
+ if(p.error||!isRoadTool(kind)||key==null||key==='default')return p;
+ if(!validRoadProfile(kind,key))return {...p,error:"Invalid road profile"};
+ const candidates=p.conversion?p.cells.map(v=>id(v.x,v.y)):p.elevated?p.profile.filter(v=>!v.skip&&v.type===kind&&p.changes.includes(v.k)).map(v=>v.k):p.changes;
+ let edits=candidates.filter(k=>s.tiles[k].roadProfile!==key).map(k=>({k,key}));
+ if(orientedProfile(key)){
+  const cells=p.elevated?p.profile.filter(v=>!v.skip).map(v=>({x:v.x,y:v.y})):p.cells;
+  if(cells.length<2)return {...p,error:"Drag at least two road parcels to set direction"};
+  if(p.elevated)return {...p,error:"Directional elevated profiles are not supported yet"};
+  const dir=(a,b)=>[Math.sign(b.x-a.x),Math.sign(b.y-a.y)];
+  // Direction applies to existing same-class tiles as well as new ones.
+  edits=cells.map((v,i)=>({k:id(v.x,v.y),key,flow:{in:dir(cells[Math.max(0,i-1)],i===0?cells[1]:v),out:dir(i===cells.length-1?cells[i-1]:v,cells[Math.min(cells.length-1,i+1)])}}))
+   .filter(v=>p.changes.includes(v.k)||roadClass(s.tiles[v.k])===kind)
+   .filter(v=>s.tiles[v.k].roadProfile!==key||JSON.stringify(s.tiles[v.k].roadFlow)!==JSON.stringify(v.flow));
+ }else if(p.conversion&&key==='street-twoway'){
+  edits=candidates.filter(k=>s.tiles[k].roadProfile!==key).map(k=>({k,key}));
+ }
+ const cost=p.cost+edits.length*(key==='highway-six'?15:5);
+ return {...p,profileEdits:edits,cost,error:cost>s.money?"Not enough funds for road profile":null};
+}
 function buildArea(s,from,to,kind,mode="grid",level=0,options=null){
  const p=plan(s,from,to,kind,mode,level,options);if(p.error)return p;
  if(p.wallEdit){for(const e of p.edges){if(p.remove)delete s.tiles[e.owner][e.field];else s.tiles[e.owner][e.field]=true;}s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;}
  if(p.districtEdit){for(const k of p.changes){if(p.target===null)delete s.tiles[k].district;else s.tiles[k].district=p.target;}return p;}
- if(p.conversion){for(const k of p.changes)s.tiles[k].roadType=kind;for(const {a,b,dx,dy} of p.gradeEdges)addGradeEdge(s.tiles,a,b,dx,dy);s.money-=p.cost;capitalSpend(s,"roads",p.cost);if(p.changes.length)syncCitizens(s);return p;}
+ if(p.conversion){for(const k of p.changes){s.tiles[k].roadType=kind;delete s.tiles[k].roadProfile;delete s.tiles[k].roadFlow;}for(const {k,key,flow} of p.profileEdits||[]){s.tiles[k].roadProfile=key;if(flow)s.tiles[k].roadFlow=flow;else delete s.tiles[k].roadFlow;}for(const {a,b,dx,dy} of p.gradeEdges)addGradeEdge(s.tiles,a,b,dx,dy);s.money-=p.cost;capitalSpend(s,"roads",p.cost);if(p.changes.length||p.profileEdits?.length)syncCitizens(s);return p;}
  if(p.removal){
   const removed=[],failed=[];
   for(const k of p.changes){
@@ -968,9 +989,10 @@ function buildArea(s,from,to,kind,mode="grid",level=0,options=null){
  if(p.zoning){for(const k of p.changes){const t=s.tiles[k];t.zone=kind;t.zoneDensity=p.density;if(p.frontage)t.zoneFrontage=true;else delete t.zoneFrontage;}s.money-=p.cost;capitalSpend(s,"zoning",p.cost);return p;}
  if(p.elevated){
   for(const v of p.profile){if(v.skip)continue;const t=s.tiles[v.k];
-   t.roadType=v.type;
+   if(t.roadType!==v.type){delete t.roadProfile;delete t.roadFlow;}t.roadType=v.type;
    t.kind="road";t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;t.roadDeck=v.deck;if(v.anchor)t.roadAnchor=[...v.anchor];
   }
+  for(const {k,key,flow} of p.profileEdits||[]){s.tiles[k].roadProfile=key;if(flow)s.tiles[k].roadFlow=flow;else delete s.tiles[k].roadFlow;}
   for(const {a,b,dx,dy} of p.gradeEdges)addGradeEdge(s.tiles,a,b,dx,dy);
   s.money-=p.cost;capitalSpend(s,"roads",p.cost);syncCitizens(s);return p;
  }
@@ -984,7 +1006,8 @@ function buildArea(s,from,to,kind,mode="grid",level=0,options=null){
   }
   s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;
  }
- for(const k of p.changes){const t=s.tiles[k];if(isRoadTool(kind)){t.kind="road";t.roadType=kind;t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;}else{t.zone=kind;delete t.zoneDensity;delete t.zoneFrontage;}}
+ for(const k of p.changes){const t=s.tiles[k];if(isRoadTool(kind)){t.kind="road";if(t.roadType!==kind){delete t.roadProfile;delete t.roadFlow;}t.roadType=kind;t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;}else{t.zone=kind;delete t.zoneDensity;delete t.zoneFrontage;}}
+ for(const {k,key,flow} of p.profileEdits||[]){s.tiles[k].roadProfile=key;if(flow)s.tiles[k].roadFlow=flow;else delete s.tiles[k].roadFlow;}
  for(const {a,b,dx,dy} of p.gradeEdges||[])addGradeEdge(s.tiles,a,b,dx,dy);
  for(const {k,anchor} of p.anchors||[])s.tiles[k].roadAnchor=[...anchor];
  for(const {k,j,key,reverse} of p.links||[]){const a=s.tiles[k],b=s.tiles[j];a.roadLinks=[...new Set([...(a.roadLinks||[]),key])];b.roadLinks=[...new Set([...(b.roadLinks||[]),reverse])];}
@@ -1448,7 +1471,7 @@ function pathFromTree(tree,ends){
 }
 function roadRoute(s,from,to){
  const roads=reachable(s),starts=accessRoads(s,from,roads),ends=accessRoads(s,to,roads);
- const rings=detectRoundabouts(s,N);return pathFromTree(rings.size||s.tiles.some(isHighway)?fastestRoadTree(s,starts,roads,null,rings):roadTree(s,starts,roads),ends);
+ const rings=detectRoundabouts(s,N);return pathFromTree(rings.size||s.tiles.some(t=>isHighway(t)||isOneWay(t))?fastestRoadTree(s,starts,roads,null,rings):roadTree(s,starts,roads),ends);
 }
 // Personal balances are deliberately separate from the municipal budget.
 const citizenEconomyRules={startingSavings:15,basicExpenses:5,middleIncome:8,middleSavings:35,highIncome:16,highSavings:120};
@@ -1741,8 +1764,8 @@ function syncCitizens(s,cityStats=null){
  // Household units (especially mansions) can be exhausted before bed capacity.
  // No split placement; households without a free unit leave the city.
  for(let i=list.length-1;i>=0;i--)if(!assigned.has(list[i].id))list.splice(i,1);
- const trees=new Map(),paths=new Map(),rings=detectRoundabouts(s,N),hasHighways=rings.size>0||s.tiles.some(isHighway);
- function commute(home,job){const key=home+":"+job;if(paths.has(key))return paths.get(key);if(!trees.has(home))trees.set(home,hasHighways?fastestRoadTree(s,homes.get(home).access,roads,null,rings):roadTree(s,homes.get(home).access,roads));const path=pathFromTree(trees.get(home),jobs.get(job).access);paths.set(key,path);return path;}
+ const trees=new Map(),paths=new Map(),rings=detectRoundabouts(s,N),hasOneWay=s.tiles.some(isOneWay),hasHighways=rings.size>0||hasOneWay||s.tiles.some(isHighway),returnTrees=new Map();
+ function commute(home,job){const key=home+":"+job;if(paths.has(key))return paths.get(key);if(!trees.has(home))trees.set(home,hasHighways?fastestRoadTree(s,homes.get(home).access,roads,null,rings):roadTree(s,homes.get(home).access,roads));let path=pathFromTree(trees.get(home),jobs.get(job).access);if(path&&hasOneWay){const end=path.at(-1);if(!returnTrees.has(end))returnTrees.set(end,fastestRoadTree(s,[end],roads,null,rings));if(returnTrees.get(end).distance[path[0]]<0)path=null;}paths.set(key,path);return path;}
  const eligible=(c,j,role)=>laborRoles.indexOf(role)<=c.qualification&&j.filled[role]<j.roles[role];
  const score=(k,role,route)=>roleWage(s.tiles[k].kind,role)*(utilities.cells.get(k)?.service||0)-Math.max(0,route.length-1)*1.5;
  function hire(c,k,role,route){const j=jobs.get(k);if(c.job!==k||c.jobRole!==role)c.lastJobChangeDay=s.day;c.job=k;c.jobRole=role;c.route=route;j.used++;j.filled[role]++;}
@@ -1843,7 +1866,7 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
  const layers=spanLayers(s,k);if(layers.length)rows.push(["Independent road layers",layers.map(v=>(v.deck>terrainElevation(t)?"+":"")+(v.deck-terrainElevation(t))+" · "+roadTypes[v.type].name).join(" / ")]);
  if(t.kind==="park"||b?.parent==="park")rows.push(["Park access",active(s,k,roads)?"Open · connected":"Needs a street or pedestrian connection"],["Amenity",t.kind==="park"?"Park entrance":b.name]);
  if(t.kind==="footpath")rows.push(["Network","Pedestrians only"],["Walking connections",String(walkingNeighbors(s,k).length)]);
- if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road deck",String(roadDeck(t))],["Structure",buriedRoad(t)?"Tunnel / underground ramp":raisedRoad(t)?"Elevated / ramp":"Ground"],["Road class",road.name],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / 4":"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["No frontage","Low","Medium","High"][road.density]]);
+ if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road deck",String(roadDeck(t))],["Structure",buriedRoad(t)?"Tunnel / underground ramp":raisedRoad(t)?"Elevated / ramp":"Ground"],["Road class",road.name],["Lanes",roadProfile(t).lanesForward+" + "+roadProfile(t).lanesBackward],["Median",roadProfile(t).median],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / 4":"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["No frontage","Low","Medium","High"][road.density]]);
  const connections=roadNeighbors(s,k,N).filter(j=>roadTransition(t,s.tiles[j])!=="through");
  if(connections.length)rows.push(["Highway access",connections.length+" automatic entry / exit connection"+(connections.length===1?"":"s")]);}
  if(t.terrain!=="water")for(const [key,r] of Object.entries(resources))rows.push([r.name+" richness",richness(t,key)+"%"]);

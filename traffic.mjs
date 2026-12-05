@@ -64,7 +64,7 @@ export function detectRoundabouts(state,N=state?.size||Math.sqrt(state?.tiles?.l
    const extent=pattern.length===4?2:4;
    if(ox<0||oy<0||ox+extent>=N||oy+extent>=N)continue;
    const nodes=pattern.map(([x,y])=>(oy+y)*N+ox+x),set=new Set(nodes),deck=roadDeck(top);
-   if(nodes.some(j=>{const v=state.tiles[j];return v?.kind!=="road"||isHighway(v)||separatedRoad(v)||roadDeck(v)!==deck||result.has(j);}))continue;
+   if(nodes.some(j=>{const v=state.tiles[j];return v?.kind!=="road"||isHighway(v)||isOneWay(v)||separatedRoad(v)||roadDeck(v)!==deck||result.has(j);}))continue;
    const cx=ox+extent/2,cy=oy+extent/2;
    let clear=true;
    for(let y=oy+1;y<oy+extent;y++)for(let x=ox+1;x<ox+extent;x++){
@@ -86,9 +86,24 @@ export function detectRoundabouts(state,N=state?.size||Math.sqrt(state?.tiles?.l
  }
  return result;
 }
+export function validRoadFlow(flow){
+ return !!flow&&Array.isArray(flow.in)&&Array.isArray(flow.out)&&[flow.in,flow.out].every(v=>v.length===2&&v.every(n=>Number.isInteger(n)&&Math.abs(n)<=1)&&(v[0]||v[1]));
+}
+export const orientedProfile=key=>['street-oneway','avenue-oneway','avenue-asymmetric'].includes(key);
+export function isOneWay(tile){return tile?.kind==='road'&&['street-oneway','avenue-oneway'].includes(tile.roadProfile)&&validRoadProfile(tile.roadType,tile.roadProfile)&&validRoadFlow(tile.roadFlow);}
+export function allowedRoadDirection(state,a,b,N=state.size||Math.sqrt(state.tiles.length)){
+ const p=state.tiles[a],q=state.tiles[b],dx=Math.sign(b%N-a%N),dy=Math.sign(Math.floor(b/N)-Math.floor(a/N));
+ const same=v=>v[0]===dx&&v[1]===dy,opposite=v=>v[0]===-dx&&v[1]===-dy;
+ if(isOneWay(p)&&(opposite(p.roadFlow.in)||opposite(p.roadFlow.out)))return false;
+ if(isOneWay(q)&&(opposite(q.roadFlow.in)||opposite(q.roadFlow.out)))return false;
+ // On the same one-way corridor the explicit path controls direction.
+ // Perpendicular side streets remain legal entrances and exits.
+ if(isOneWay(p)&&isOneWay(q)&&(!same(p.roadFlow.out)||!same(q.roadFlow.in)))return false;
+ return true;
+}
 export function drivingNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.length||576),roundabouts=detectRoundabouts(state,N)){
  const ring=roundabouts.get(k),links=roadNeighbors(state,k,N);
- return ring?links.filter(j=>j!==ring.previous):links;
+ return links.filter(j=>(!ring||j!==ring.previous)&&allowedRoadDirection(state,k,j,N));
 }
 export const ROAD_SUBDIVISIONS=4;
 export function validRoadAnchor(a){return Array.isArray(a)&&a.length===2&&a.every(v=>Number.isInteger(v)&&v>=0&&v<4);}
@@ -146,27 +161,57 @@ export const directionalLaneProfiles={
  avenue:{offsets:[.245,.12],capacity:3},
  highway:{offsets:[.25,.09],capacity:5}
 };
+// Presets extend the legacy road class without changing its connectivity.
+export const roadProfilePresets=Object.freeze({
+ 'street-twoway':{family:'citystreet',name:'2 lanes · two way',lanes:1,median:'none'},
+ 'street-oneway':{family:'citystreet',name:'2 lanes · one way (drag direction)',lanes:2,oneWay:true,median:'none'},
+ 'avenue-oneway':{family:'avenue',name:'3 lanes · one way (drag direction)',lanes:3,oneWay:true,median:'none'},
+ 'avenue-asymmetric':{family:'avenue',name:'2 + 1 lanes (drag toward two lanes)',lanes:2,backward:1,median:'painted'},
+ 'avenue-open':{family:'avenue',name:'4 lanes · no median',lanes:2,median:'none'},
+ 'avenue-painted':{family:'avenue',name:'4 lanes · painted median',lanes:2,median:'painted'},
+ 'avenue-concrete':{family:'avenue',name:'4 lanes · concrete median',lanes:2,median:'physical'},
+ 'avenue-green':{family:'avenue',name:'4 lanes · planted median',lanes:2,median:'green'},
+ 'highway-four':{family:'highway',name:'4 lanes · painted divider',lanes:2,median:'painted'},
+ 'highway-six':{family:'highway',name:'6 lanes · painted divider',lanes:3,median:'painted'}
+});
+export function validRoadProfile(kind,key){return typeof key==='string'&&Object.hasOwn(roadProfilePresets,key)&&roadProfilePresets[key].family===kind;}
+export function roadProfile(tile){
+ const family=roadClass(tile),key=validRoadProfile(family,tile?.roadProfile)?tile.roadProfile:null;
+ const preset=key?roadProfilePresets[key]:null,base=directionalLaneProfiles[family];
+ const lanes=preset?.lanes??base.offsets.length;
+ return {key,family,lanesForward:lanes,lanesBackward:preset?.oneWay?0:preset?.backward??lanes,oneWay:!!preset?.oneWay,median:preset?.median??(family==='avenue'?'green':family==='highway'?'painted':'none'),sidewalk:['street','avenue','citystreet'].includes(family)?'urban':'none',offsets:preset?.oneWay?(lanes===3?[.22,0,-.22]:[.125,-.125]):key==='avenue-asymmetric'?[.23,0]:lanes===3?[.34,.20,.07]:base.offsets,laneCapacity:base.capacity};
+}
+// A 2+1 road has two lanes in the build direction and one in reverse.
+export function directionalOffsets(tile,dx,dy){
+ const p=roadProfile(tile);
+ if(p.key!=='avenue-asymmetric'||!validRoadFlow(tile.roadFlow))return p.offsets;
+ const same=v=>v[0]===dx&&v[1]===dy,opposite=v=>v[0]===-dx&&v[1]===-dy;
+ return [tile.roadFlow.in,tile.roadFlow.out].some(opposite)&&![tile.roadFlow.in,tile.roadFlow.out].some(same)?[.23]:p.offsets;
+}
 export function highwaySegments(state,path,citizenId){
- if(!state?.tiles||!path.some(k=>isHighway(state.tiles[k])||roadClass(state.tiles[k])==='avenue'))return null;
+ if(!state?.tiles||!path.some(k=>isHighway(state.tiles[k])||roadClass(state.tiles[k])==='avenue'||isOneWay(state.tiles[k])))return null;
  const edges=path.slice(1).map((k,i)=>{
   const a=path[i],from=state.tiles[a],to=state.tiles[k],transition=roadTransition(from,to);
   const fromClass=roadClass(from),toClass=roadClass(to),highway=isHighway(from)&&isHighway(to),avenue=fromClass==='avenue'&&toClass==='avenue';
-  return {a,b:k,transition,highway,avenue,fromClass,toClass,minutes:roadEdgeMinutes(state,a,k)};
+  const N=state.size||Math.sqrt(state.tiles.length),dx=Math.sign(k%N-a%N),dy=Math.sign(Math.floor(k/N)-Math.floor(a/N));
+  return {a,b:k,transition,highway,avenue,fromClass,toClass,fromProfile:roadProfile(from),toProfile:roadProfile(to),fromOffsets:directionalOffsets(from,dx,dy),toOffsets:directionalOffsets(to,dx,dy),minutes:roadEdgeMinutes(state,a,k)};
  });
  for(const [i,e] of edges.entries()){
-  const wide=e.highway||e.avenue;
+  const oneWay=e.fromProfile.oneWay&&e.toProfile.oneWay,wide=e.highway||e.avenue||oneWay;
   const approach=edges[i-1],departure=edges[i+1];
   const compatible=v=>!v||v.fromClass===e.fromClass&&v.toClass===e.toClass;
-  e.lane=wide&&compatible(approach)&&compatible(departure)&&citizenId%2===0?1:0;
-  e.offset=wide?directionalLaneProfiles[e.fromClass].offsets[e.lane]:directionalLaneProfiles[e.toClass].offsets[0];
+  const laneCount=Math.min(e.fromOffsets.length,e.toOffsets.length),special=oneWay||e.fromProfile.key==='avenue-asymmetric'||e.toProfile.key==='avenue-asymmetric',offsets=special?(e.fromOffsets.length===laneCount?e.fromOffsets:e.toOffsets):laneCount===3?e.fromOffsets:directionalLaneProfiles[e.fromClass].offsets;
+  const sameWidth=e.fromOffsets.length===e.toOffsets.length&&(!approach||approach.fromOffsets.length===laneCount)&&(!departure||departure.toOffsets.length===laneCount);
+  e.lane=wide&&sameWidth&&compatible(approach)&&compatible(departure)?(laneCount===2?(citizenId%2===0?1:0):citizenId%laneCount):0;
+  e.offset=wide?offsets[e.lane]:directionalLaneProfiles[e.toClass].offsets[0];
   if(e.transition!=="through")e.capacity=2;
-  else if(wide)e.capacity=directionalLaneProfiles[e.fromClass].capacity;
+  else if(wide)e.capacity=e.fromProfile.laneCapacity;
  }
  for(const [i,e] of edges.entries()){
   // Use the preceding edge's terminal offset at a shared node, so lane
   // changes and road-width transitions do not teleport the car sideways.
   e.endOffset=e.transition==="entry"?.25:e.transition==="exit"?.15:e.offset;
-  e.startOffset=e.transition==="exit"?.25:e.transition==="entry"?.15:edges[i-1]?.endOffset??directionalLaneProfiles[e.fromClass].offsets[e.lane]??directionalLaneProfiles[e.fromClass].offsets[0];
+  e.startOffset=e.transition==="exit"?.25:e.transition==="entry"?.15:edges[i-1]?.endOffset??e.fromOffsets[e.lane]??e.fromOffsets[0];
  }
  return edges;
 }
@@ -225,12 +270,16 @@ function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;
 export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),routeCache=new Map(),walkCache=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
  const trips=[];
+ const directed=!!state?.tiles&&(roundabouts.size>0||state.tiles.some(isOneWay));
+ const legal=path=>path.every((k,i)=>!i||drivingNeighbors(state,path[i-1],state.size||Math.sqrt(state.tiles.length),roundabouts).includes(k));
+ function legalRoute(path){
+  if(!directed||legal(path))return path;
+  const start=path[0],end=path.at(-1);if(!routeCache.has(start))routeCache.set(start,fastestRoadTree(state,[start],null,null,roundabouts));
+  return fastestRoadPath(routeCache.get(start),[end]);
+ }
  const add=(purpose,path,departure,reverse=false,walking=null)=>{let route=reverse?[...(walking||path)].reverse():(walking||path);
   if(walking){const duration=walkMinutes(route,state);trips.push({purpose,mode:'walk',path:route,start:departure,end:departure+duration,points:route.map(k=>roadPoint(state,k))});return departure+duration;}
-  if(roundabouts.size&&route.some((k,i)=>i>0&&roundabouts.get(route[i-1])?.previous===k)){
-   const start=route[0],end=route.at(-1);if(!routeCache.has(start))routeCache.set(start,fastestRoadTree(state,[start],null,null,roundabouts));
-   route=fastestRoadPath(routeCache.get(start),[end])||route;
-  }
+  route=legalRoute(route);if(!route)return departure;
   const duration=travelMinutes(route,state),curves=route.slice(1).map((k,i)=>accessCurve(state,route[i],k)),segments=highwaySegments(state,route,c.id);
   const sum=segments?.reduce((n,e)=>n+e.minutes,0)||1;
   let cursor=departure;
@@ -238,8 +287,8 @@ export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),r
   trips.push({purpose,path:route,start:departure,end:departure+duration,...(segments?{segments,segmentEnds}:{}),...(curves.some(Boolean)?{curves}:{}),...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
  const wc=walkCache??(state?.tiles?.some(t=>t.kind==='footpath')?new Map():null);
  const workWalk=wc&&work?chooseWalkingPath(state,c.home,c.job,c.route,wc):null,shopWalk=wc&&shop?chooseWalkingPath(state,c.home,c.shop,c.shoppingRoute,wc):null;
- if(work){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart,false,workWalk);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true,workWalk);}
- if(shop){const depart=work?1170+offset(c.id,7,35):600+offset(c.id,7,120);const arrive=add('shopping',c.shoppingRoute,depart,false,shopWalk);add('home',c.shoppingRoute,arrive+45,true,shopWalk);}
+ if(work&&(workWalk||!directed||legalRoute(c.route)&&legalRoute([...c.route].reverse()))){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart,false,workWalk);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true,workWalk);}
+ if(shop&&(shopWalk||!directed||legalRoute(c.shoppingRoute)&&legalRoute([...c.shoppingRoute].reverse()))){const depart=work?1170+offset(c.id,7,35):600+offset(c.id,7,120);const arrive=add('shopping',c.shoppingRoute,depart,false,shopWalk);add('home',c.shoppingRoute,arrive+45,true,shopWalk);}
  return trips.sort((a,b)=>a.start-b.start);
 }
 export function routineAt(c,minute,trips=dailyRoutine(c)){
@@ -257,7 +306,7 @@ export const TRAFFIC_BUCKET=15;
 export function roadCapacity(state,k,N=state.size||Math.sqrt(state.tiles?.length||576)){
  if(state.tiles?.[k]?.kind!=="road")return 3;
  const exits=roadNeighbors(state,k,N).length;
- const type=roadTypes[roadClass(state.tiles[k])];return exits>=3?type.intersection:type.capacity;
+ const tile=state.tiles[k],type=roadTypes[roadClass(tile)],profile=roadProfile(tile),scale=(profile.lanesForward+profile.lanesBackward)/(2*directionalLaneProfiles[roadClass(tile)].offsets.length);return Math.round((exits>=3?type.intersection:type.capacity)*scale);
 }
 // Junctions are derived from the road graph, never separate build tools.
 export function approachAxis(from,to,N){return Math.abs(from%N-to%N)>=Math.abs(Math.floor(from/N)-Math.floor(to/N))?0:1;}
@@ -408,7 +457,7 @@ export function routingPenalties(forecast){
 }
 export function rerouteCitizens(state,baseline,forecast){
  const rings=forecast.roundabouts||detectRoundabouts(state),returnCache=new Map(),walkCache=state.tiles?.some(t=>t.kind==='footpath')?new Map():null;
- if(!rings.size&&!state.tiles?.some(isHighway))return baseline;
+ if(!rings.size&&!state.tiles?.some(t=>isHighway(t)||isOneWay(t)))return baseline;
  const penalties=routingPenalties(forecast);if(!penalties.size)return baseline;
  const cache=new Map(),maxTrees=128;
  function routeCost(path){let cost=0;for(let i=1;i<path.length;i++)cost+=roadEdgeMinutes(state,path[i-1],path[i])*(1+(penalties.get(path[i])||0));return cost;}
