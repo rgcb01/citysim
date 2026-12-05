@@ -109,3 +109,25 @@ import {roadConflicts} from './road-clearance.mjs';
  assert.deepEqual(g.serialize(),snapshot);
 }
 console.log('F3.4 clearance: road widths, same-level rejection, bridges/tunnels, buildings and atomic junction construction passed');
+
+import {makeStructureFixture,drawLabStructure} from './graph-lab-model.mjs';
+{
+ const g=makeStructureFixture(),s=g.serialize(),degree=n=>s.edges.filter(e=>e.from===n.id||e.to===n.id).length;
+ assert.equal(s.nodes.filter(n=>degree(n)===4).length,1);assert.equal(s.nodes.filter(n=>degree(n)===3).length,2);
+ assert.equal(s.edges.filter(e=>{const p=g.edgePoints(e.id);return p[0].z!==p[3].z;}).length,4);
+ assert.ok(s.edges.some(e=>g.edgePoints(e.id).every(p=>p.z===1)));assert.ok(s.edges.some(e=>g.edgePoints(e.id).every(p=>p.z===-1)));
+}
+{
+ const g=createRoadGraph(),a=g.addNode(point(0,7)),b=g.addNode(point(20,7));g.addEdge(a,b);
+ const original=g.serialize();
+ for(const structure of ['bridge','tunnel']){
+  const r=drawLabStructure(g,point(10,0),point(10,14),{structure,level:1});
+  assert.equal(r.graph.serialize().edges.length,4);assert.equal(r.graph.serialize().nodes.length,6);
+  assert.deepEqual(g.serialize(),original);
+  assert.equal(r.graph.neighbors(r.from).length,1);
+ }
+ assert.throws(()=>drawLabStructure(g,point(3,0),point(3,6),{structure:'bridge'}),/both ramps/);
+ assert.throws(()=>drawLabStructure(g,point(3,0),point(3,1,1),{structure:'ramp'}),/25%/);
+ const ramp=drawLabStructure(g,point(2,0),point(6,0,1),{structure:'ramp'});assert.equal(ramp.graph.serialize().edges.length,2);
+}
+console.log('Structure lab: fixed X/T/Y, bridges, tunnels, ramps and atomic grade checks passed');
