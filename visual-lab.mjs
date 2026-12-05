@@ -148,11 +148,39 @@ export function makeSpatialStudy(divisions=4){
 }
 // Only the latest fixture of each family belongs in the public picker.
 // Keep older immutable fixtures available for regression captures.
+export const PLAYABLE_ROAD_LAB_ID='playable-roads-v1';
+export const PLAYABLE_ROAD_LAB_CASES=[
+ {id:'p1-overview',name:'Road structures · overview',x:0,y:3,zoom:1.05,notes:'Actual city roads, built with the production construction API.'},
+ {id:'p1-cross',name:'X and T intersections',x:-8,y:0,zoom:2.1,notes:'Use normal road tools to extend or modify intersections.'},
+ {id:'p1-bridge',name:'Bridge and ramps',x:0,y:0,zoom:2.2,notes:'Continuous elevated crossing; no ground junction.'},
+ {id:'p1-tunnel',name:'Tunnel and portals',x:10,y:2,zoom:2.1,notes:'Toggle Underground to inspect the actual tunnel.'},
+ {id:'p1-roundabout',name:'Roundabout and Y junction',x:-5,y:12,zoom:1.8,notes:'Actual roundabout and diagonal construction.'}
+];
+// The fixture is built by exactly the same public buildArea function as the
+// game. No direct road-tile/grade-link authoring or alternate renderer.
+export function makePlayableRoadLab(fresh,buildArea,prepareCity=null){
+ const s=makeRoadLab(fresh,SPATIAL_LAB_ID),c=s.size/2;
+ s.seed=PLAYABLE_ROAD_LAB_ID;s.money=1000000;
+ const p=(x,y)=>({x:c+x,y:c+y});
+ const road=(a,b,kind='citystreet',mode='grid',level=0,options=null)=>{
+  const r=buildArea(s,p(...a),p(...b),kind,mode,level,options);
+  if(r.error)throw Error('Playable fixture '+a+' → '+b+': '+r.error);
+  return r;
+ };
+ road([-18,0],[18,0]);road([-10,-6],[-10,5]);road([16,-6],[16,0]);
+ road([0,-9],[0,8],'citystreet','grid',1,{bridge:true});
+ road([10,-10],[10,6],'citystreet','grid',-1);
+ road([10,6],[10,14],'citystreet','grid',0);
+ road([-12,12],[-10,12],'citystreet','roundabout');
+ road([0,12],[-4,8],'citystreet','diagonal');road([0,12],[4,8],'citystreet','diagonal');road([0,12],[0,17]);
+ s.money=1000000;if(prepareCity)prepareCity(s);return s;
+}
 export const CURRENT_LAB_GROUPS=[
  {id:URBAN_LAB_ID,label:'Roads · living city',cases:URBAN_LAB_CASES},
  {id:BUILDING_LAB_ID,label:'Buildings',cases:BUILDING_LAB_CASES},
  {id:STRESS_LAB_ID,label:'Performance',cases:STRESS_LAB_CASES},
- {id:SPATIAL_LAB_ID,label:'Spatial resolution',cases:SPATIAL_LAB_CASES}
+ {id:SPATIAL_LAB_ID,label:'Spatial resolution',cases:SPATIAL_LAB_CASES},
+ {id:PLAYABLE_ROAD_LAB_ID,label:'Roads · playable structures',cases:PLAYABLE_ROAD_LAB_CASES}
 ];
 export const HISTORICAL_LAB_GROUPS=[
  {id:LAB_ID,label:LAB_ID,cases:LAB_CASES},
