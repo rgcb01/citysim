@@ -81,7 +81,7 @@ export function detectRoundabouts(state,N=state?.size||Math.sqrt(state?.tiles?.l
     // Counterclockwise circulation in map coordinates (right-hand traffic).
     records.push([j,{id:nodes[0],next:prev,previous:next,external,cx,cy,size:nodes.length}]);
    }
-   if(clear&&approaches.size>=3){for(const [j,record] of records)result.set(j,record);break;}
+   if(clear&&(approaches.size>=3||nodes.every(j=>state.tiles[j].roundaboutBuilt===true))){for(const [j,record] of records)result.set(j,record);break;}
   }
  }
  return result;
