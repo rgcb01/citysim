@@ -41,3 +41,31 @@ const close=(a,b)=>assert.ok(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<1e-7);
  assert.ok(above,'legacy bridge has a span over the occupied parcel');
 }
 console.log('F3 road graph: cubic splitting, grade separation, snapping, direction, serialization and legacy topology passed');
+
+{
+ const g=createRoadGraph();
+ // Dense synthetic network: a bounded cursor query must prune remote edges.
+ for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+  const a=g.addNode(point(x*3,y*3)),b=g.addNode(point(x*3+1,y*3));g.addEdge(a,b);
+ }
+ const p=point(31.4,30,.1),near=g.nearbyEdges(p,{maxDistance:2,maxHeightDifference:.2});
+ assert.ok(near.length>0&&near.length<10);const hit=g.nearest(p,{maxDistance:2,maxHeightDifference:.2});assert.ok(hit&&near.includes(hit.edge));
+ // Bounds span negative chunks and are updated on both split and removal.
+ const a=g.addNode(point(-20,-5)),b=g.addNode(point(-1,-5));const edge=g.addEdge(a,b);
+ assert.equal(g.nearest(point(-8,-5),{maxDistance:.1}).edge,edge);
+ const split=g.splitEdge(edge,.5);assert.ok(!g.nearbyEdges(point(-8,-5),{maxDistance:.1}).includes(edge));
+ assert.equal(g.nearest(point(-8,-5),{maxDistance:.1}).edge,split.edges[1]);
+ g.removeEdge(split.edges[1]);assert.equal(g.nearest(point(-8,-5),{maxDistance:.1}),null);
+ const restored=createRoadGraph(g.serialize());assert.deepEqual(restored.nearbyEdges(p,{maxDistance:2}),g.nearbyEdges(p,{maxDistance:2}));
+}
+{
+ const g=createRoadGraph(),a=g.addNode(point(0,0,0)),b=g.addNode(point(10,0,1)),e=g.addEdge(a,b);
+ // A zero-width height slice between old uniform samples must remain selectable.
+ const t=.371234,p=cubicRoadPoint(g.edgePoints(e),t),hit=g.nearest(p,{maxDistance:1e-5,maxHeightDifference:0});
+ assert.ok(hit);assert.equal(hit.edge,e);assert.ok(hit.distance<1e-7);
+ const c=g.addNode(point(2,2,2)),d=g.addNode(point(9,2,2)),curve=g.addEdge(c,d,{controls:[point(2,12,4),point(9,-8,0)]});
+ for(const t of [.13,.39,.77]){
+  const p=cubicRoadPoint(g.edgePoints(curve),t),h=g.nearest(p,{maxDistance:1e-5,maxHeightDifference:1e-7});assert.ok(h&&h.edge===curve&&h.distance<1e-6);
+ }
+}
+console.log('F3.2: chunk pruning across 4096 edges, split/removal, snapshot rebuild and narrow height snapping passed');
