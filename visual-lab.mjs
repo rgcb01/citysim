@@ -1,3 +1,4 @@
+import {createSpatialRoadGraph,spatialRoadRoute} from './traffic.mjs?v=0.13.46';
 // Immutable, hand-authored regression fixture. Layout ID and camera framing
 // are part of the screenshot contract: don't change v1 without a new ID.
 export const LAB_ID='roads-v1';
@@ -77,12 +78,39 @@ export const SPATIAL_LAB_CASES=[
  {id:'g1-overview',name:'45 · Spatial resolution overview',x:0,y:0,zoom:2.05,notes:'Same world dimensions, road width and terrain profile at every grid resolution.'},
  {id:'g1-roads',name:'46 · Road anchor precision',x:-3,y:-2,zoom:3.15,notes:'Identical target control points snapped to the selected microgrid.'},
  {id:'g1-buildings',name:'47 · Building footprint precision',x:-3,y:3,zoom:3.15,notes:'Identical target footprint bounds snapped to the selected microgrid.'},
- {id:'g1-terrain',name:'48 · Terrain mesh precision',x:4,y:0,zoom:3.15,notes:'Sample the same continuous hill using finer or coarser low-poly triangles.'}
+ {id:'g1-terrain',name:'48 · Terrain mesh precision',x:4,y:0,zoom:3.15,notes:'Sample the same continuous hill using finer or coarser low-poly triangles.'},
+ {id:'g1-network',name:'Independent road construction (prototype)',x:0,y:0,zoom:5,notes:'Build or remove independent narrow roads with 8 × 8 snapping. Variable-width profiles, gradual transitions, circular arcs, automatic junctions and editable speed limits.'}
 ];
 export const SPATIAL_DIVISIONS=[1,2,4,8];
 export function spatialHeight(x,y){
  const t=Math.max(0,Math.min(1,(x-1)/6));
  return 24*t*t*(3-2*t)*(.75+.25*Math.cos(y*.43));
+}
+export function makeIndependentRoadStudy(){
+ const nodes=[],edges=[];
+ // Two distinct narrow roads in the same row of parcels. Only the
+ // explicit connector at the east end joins them.
+ for(let i=0;i<5;i++){
+  const x=-2+i+.125;
+  nodes.push({id:'a'+i,x,y:.25},{id:'b'+i,x,y:.75});
+  if(i)edges.push({id:'a-'+i,a:'a'+(i-1),b:'a'+i,type:'road',backward:false},{id:'b-'+i,a:'b'+i,b:'b'+(i-1),type:'road',backward:false});
+ }
+ edges.push({id:'turn',a:'a4',b:'b4',type:'road',backward:false});
+ const graph=createSpatialRoadGraph(nodes,edges);
+ return {graph,route:spatialRoadRoute(graph,'a0','b0')};
+}
+// Repeatable signage fixture: avenue crossing, minor stop and yield approaches.
+export function makeTrafficControlStudy(){
+ const nodes=[{id:'w',x:-3.7,y:0},{id:'c',x:-1.3,y:0},{id:'n',x:-1.3,y:-1.8},{id:'s',x:-1.3,y:2.6},{id:'t',x:1.3,y:0},{id:'e',x:3.7,y:0},{id:'minor',x:1.3,y:-1.8},{id:'y0',x:1.2,y:2.2},{id:'y1',x:3.7,y:2.2},{id:'y2',x:2.8,y:2.2},{id:'y3',x:2.8,y:.9}];
+ const edges=[{id:'west',a:'w',b:'c',type:'avenue',profile:'avenue-4'},{id:'main',a:'c',b:'t',type:'avenue',profile:'avenue-4'},{id:'east',a:'t',b:'e',type:'avenue',profile:'avenue-4'},{id:'north',a:'c',b:'n',type:'citystreet'},{id:'south',a:'s',b:'c',type:'citystreet',backward:false},{id:'minor',a:'minor',b:'t',type:'road'},{id:'yieldWest',a:'y0',b:'y2',type:'citystreet'},{id:'yieldEast',a:'y2',b:'y1',type:'citystreet'},{id:'yieldNorth',a:'y3',b:'y2',type:'road'}];
+ return createSpatialRoadGraph(nodes,edges);
+}
+// A directed motorway with one exit and one entry. Signs are generated
+// from topology; this fixture does not imply full ramp physics.
+export function makeHighwayGuideStudy(){
+ const nodes=[{id:'west',x:-3.7,y:0},{id:'exit',x:-1.25,y:0},{id:'entry',x:1.25,y:0},{id:'east',x:3.7,y:0},{id:'townExit',x:.15,y:2.3},{id:'townEntry',x:-.15,y:-1.85}];
+ const edges=[{id:'h1',a:'west',b:'exit',type:'highway',profile:'highway-4',backward:false},{id:'h2',a:'exit',b:'entry',type:'highway',profile:'highway-4',backward:false},{id:'h3',a:'entry',b:'east',type:'highway',profile:'highway-4',backward:false},{id:'off',a:'exit',b:'townExit',type:'citystreet',profile:'street-2',backward:false},{id:'on',a:'townEntry',b:'entry',type:'citystreet',profile:'street-2',backward:false}];
+ return createSpatialRoadGraph(nodes,edges);
 }
 export function makeSpatialStudy(divisions=4){
  if(!SPATIAL_DIVISIONS.includes(divisions))throw Error('Unsupported spatial subdivision');

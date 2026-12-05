@@ -1448,7 +1448,7 @@ const endMicro=largeEngine.id(68,64),startMicro=largeEngine.id(64,64);
 assert.deepEqual(microCity.tiles[endMicro].roadAnchor,[1,1]);
 assert.deepEqual(roadPoint(microCity,endMicro),{x:68.375,y:64.375});
 assert.deepEqual(roadPoint(microCity,startMicro),{x:64.5,y:64.5});
-assert(largeEngine.roadMicroMask(microCity,endMicro)>0);assert(largeEngine.roadMicroMask(microCity,endMicro)<65535);
+assert(largeEngine.roadMicroMask(microCity,endMicro)>0);assert(largeEngine.roadMicroMask(microCity,endMicro)<(1n<<64n)-1n);
 assert.equal(largeEngine.buildArea(microCity,microFrom,microTo,"road","diagonal").cost,0);
 const microRoute=largeEngine.roadRoute(microCity,startMicro,endMicro),microPerson={id:1,home:startMicro,job:endMicro,route:microRoute};
 const microTrips=dailyRoutine(microPerson,microCity);assert.deepEqual(microTrips[0].points.at(-1),roadPoint(microCity,endMicro));
@@ -1466,7 +1466,7 @@ assert(largeEngine.place(conflictCity,65,65,"park"));
 assert(largeEngine.buildArea(conflictCity,{x:65,y:65},{x:65,y:65},"residential").error);
 assert.equal(largeEngine.place(conflictCity,65,66,"bulldoze"),null);
 assert.equal(ROAD_SUBDIVISIONS,4);assert.equal(validRoadAnchor([4,0]),false);
-console.log("4x4 subcell road anchors, real footprint masks, collision, traffic geometry and migration passed");
+console.log("Legacy quarter-parcel anchors, 64-bit footprint masks, collision, traffic geometry and migration passed");
 
 import {roadNeighbors as gradeNeighbors,roadDeck as deckHeight} from './traffic.mjs';
 {
@@ -2214,7 +2214,7 @@ console.log('Isolated building catalogue and deterministic dense rendering fixtu
 
 import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy} from './visual-lab.mjs';
 {
- assert.equal(SPATIAL_LAB_CASES.length,4);
+ assert.equal(SPATIAL_LAB_CASES.length,5);
  const sizes=SPATIAL_DIVISIONS.map(n=>makeSpatialStudy(n));
  for(const s of sizes){
   assert.equal(s.size,16);assert.equal(s.cellCount,256*s.divisions**2);
@@ -2227,3 +2227,259 @@ import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy} fro
  assert.equal(makeRoadLab(createEngine(128).fresh,SPATIAL_LAB_ID).tiles.filter(v=>v.kind).length,0);
 }
 console.log('Spatial lab: fixed dimensions, actual terrain tessellation, quantized anchors and footprints passed');
+
+import {anchorDivisions,anchorOffset,encodeRoadAnchor} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('fine-eight');for(const v of s.tiles){v.kind=null;v.terrain='grass';v.elevation=0;}s.money=100000;
+ const a={x:5,y:7,subX:5,subY:3,divisions:8},b={x:10,y:7,subX:6,subY:3,divisions:8};
+ assert.equal(e.buildArea(s,a,b,'citystreet','diagonal').error,null);
+ const k=e.id(10,7);assert.deepEqual(s.tiles[k].roadAnchor,[6,3,8]);assert.deepEqual(roadPoint(s,k),{x:10.8125,y:7.4375});
+ assert.equal(s.tiles.length,576);assert.ok(e.roadMicroMask(s,k)>0);
+ const reloaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(reloaded.tiles[k].roadAnchor,[6,3,8]);assert.deepEqual(roadPoint(reloaded,k),roadPoint(s,k));
+ assert.equal(anchorOffset([1,1],0),.375);assert.equal(anchorDivisions([1,1]),4);assert.equal(anchorDivisions([6,3,8]),8);
+ assert.equal(validRoadAnchor([8,0,8]),false);assert.equal(validRoadAnchor([1,1,16]),false);
+ assert.deepEqual(encodeRoadAnchor(1,2),[1,2]);
+ const legacy={x:6,y:10,subX:1,subY:1},end={x:10,y:10,subX:1,subY:1};
+ assert.equal(e.buildArea(s,legacy,end,'citystreet','diagonal').error,null);
+ assert.deepEqual(s.tiles[e.id(10,10)].roadAnchor,[1,1]);
+}
+console.log('Mixed legacy and eighth-parcel anchors, persistence and unchanged simulation grid passed');
+
+{
+ const e=createEngine(24),s=e.fresh('collision64');for(const v of s.tiles){v.kind=null;v.terrain='grass';v.elevation=0;}s.money=100000;
+ const k=e.id(8,8),p={x:8,y:8,subX:7,subY:7,divisions:8};
+ const preview=e.plan(s,p,p,'road','diagonal');
+ assert.equal(preview.error,null);assert.ok(preview.micro.every(v=>v.divisions===8&&typeof v.mask==='bigint'));
+ assert.equal(e.buildArea(s,p,p,'road','diagonal').error,null);
+ const mask=e.roadMicroMask(s,k);
+ assert.ok(mask&(1n<<63n));assert.equal(mask&1n,0n);
+ assert.equal(e.roadMicroMask(s,e.id(0,0)),0n);
+ const cells=e.roadMicroCells(s,k);assert.ok(cells.some(v=>v.subX===7&&v.subY===7));
+ assert.equal(cells.length,mask.toString(2).replace(/0/g,'').length);
+ assert.ok(e.roadMicroMask(s,k,4)&(1n<<15n));
+ assert.equal(e.roadMicroMask(e.migrate(JSON.parse(JSON.stringify(s))),k),mask);
+ assert.ok(e.roadMicroMask(s,e.id(9,8)));assert.ok(e.place(s,9,8,'park'));
+ assert.equal(e.place(s,8,8,'bulldoze'),null);assert.equal(e.roadMicroMask(s,e.id(9,8)),0n);
+ assert.equal(e.place(s,9,8,'park'),null);
+ assert.equal(s.tiles.length,576);
+}
+console.log('64-bit collision masks, upper-bit integrity, spillover and demolition release passed');
+
+import {roadSegmentRecord,clipRoadSegment} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('segment-fragments');for(const v of s.tiles){v.kind=null;v.terrain='grass';v.elevation=0;}s.money=100000;
+ s.tiles[e.id(12,12)].kind='road';
+ assert.equal(e.buildArea(s,{x:11,y:6},{x:11,y:14},'road').error,null);
+ assert.equal(e.buildArea(s,{x:5,y:10},{x:14,y:10},'road','grid',1).error,null);
+ const k=e.id(11,10),left=e.id(10,10),right=e.id(12,10),up=e.id(11,9),down=e.id(11,11);
+ const fragments=e.roadSegmentsAt(s,k);
+ assert.equal(fragments.length,3);
+ const span=fragments.find(v=>v.id===left+':'+right);assert.ok(span);
+ assert.deepEqual(span.fragment.start,{x:11,y:10.5,deck:3});assert.deepEqual(span.fragment.end,{x:12,y:10.5,deck:3});
+ assert.equal(fragments.filter(v=>v.fragment.start.deck===0).length,2);
+ assert.ok(gradeNeighbors(s,k,24).includes(up)&&gradeNeighbors(s,k,24).includes(down));
+ assert.ok(!gradeNeighbors(s,k,24).includes(left));
+ assert.deepEqual(roadSegmentRecord(s,left,right),roadSegmentRecord(s,right,left));
+ assert.equal(clipRoadSegment(span,0,0),null);
+ assert.deepEqual(e.roadSegmentsAt(e.migrate(JSON.parse(JSON.stringify(s))),k),fragments);
+ assert.equal(e.place(s,10,10,'bulldoze'),null);
+ assert.ok(!e.roadSegmentsAt(s,k).some(v=>v.id===span.id));
+}
+console.log('Independent segment identity, clipped parcel fragments, grade separation and demolition passed');
+
+import {createSpatialRoadGraph,spatialRoadRoute,spatialGraphFromCity} from './traffic.mjs';
+import {makeIndependentRoadStudy} from './visual-lab.mjs';
+{
+ const {graph,route}=makeIndependentRoadStudy();
+ assert.equal(graph.nodes.size,10);assert.equal(graph.segments.size,9);
+ assert.deepEqual(graph.parcels.get('-2,0'),['a0','b0']);
+ assert.deepEqual(route.nodes,['a0','a1','a2','a3','a4','b4','b3','b2','b1','b0']);
+ assert.equal(route.minutes,119);
+ assert.equal(spatialRoadRoute(graph,'b0','a0'),null);
+ const isolated=createSpatialRoadGraph([...graph.nodes.values()],[...graph.segments.values()].filter(e=>e.id!=='turn'));
+ assert.equal(spatialRoadRoute(isolated,'a0','b0'),null);
+ const crossing=createSpatialRoadGraph([{id:'a',x:0,y:.5},{id:'b',x:1,y:.5},{id:'c',x:.5,y:0},{id:'d',x:.5,y:1}],[{id:'ab',a:'a',b:'b'},{id:'cd',a:'c',b:'d'}]);
+ assert.equal(spatialRoadRoute(crossing,'a','d'),null);
+ assert.throws(()=>createSpatialRoadGraph([{id:'a',x:0,y:0},{id:'a',x:1,y:1}],[]));
+ const e=createEngine(24),s=e.fresh('spatial-adapter');for(const v of s.tiles){v.terrain='grass';v.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:13,y:12},{x:18,y:12},'citystreet','grid',0,{roadProfile:'street-oneway'}).error,null);
+ const adapted=spatialGraphFromCity(s),start=String(e.id(14,12)),end=String(e.id(17,12));
+ assert.ok(spatialRoadRoute(adapted,start,end));assert.equal(spatialRoadRoute(adapted,end,start),null);
+}
+console.log('Geometry-first graph prototype, independent same-parcel nodes and explicit directed routes passed');
+
+import {planSpatialRoad,removeSpatialRoad,spatialEditorPoint} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]);
+ const p=planSpatialRoad(empty,{x:-2.9,y:-.8},{x:2.1,y:-.8},true);
+ assert.equal(p.error,null);assert.equal(empty.nodes.size,0);
+ const q=planSpatialRoad(p.graph,{x:-2.9,y:-.3},{x:2.1,y:-.3},true);
+ assert.equal(q.error,null);assert.equal(q.graph.segments.size,2);
+ assert.equal(spatialRoadRoute(q.graph,p.edge.a,q.edge.b),null);
+ const overlap=planSpatialRoad(q.graph,{x:0,y:-1.8},{x:0,y:1.8});
+ assert.ok(overlap.error);assert.equal(overlap.graph,q.graph);
+ const connector=planSpatialRoad(q.graph,p.b,q.b);
+ assert.equal(connector.error,null);
+ assert.ok(spatialRoadRoute(connector.graph,p.edge.a,q.edge.b));
+ assert.equal(spatialRoadRoute(connector.graph,q.edge.b,p.edge.a),null);
+ const demolished=removeSpatialRoad(connector.graph,connector.edge.id);
+ assert.equal(spatialRoadRoute(demolished,p.edge.a,q.edge.b),null);
+ assert.equal(removeSpatialRoad(demolished,p.edge.id).nodes.size,2);
+ assert.equal(spatialEditorPoint(empty,{x:-.1,y:.1}).x,-.0625);
+ assert.ok(planSpatialRoad(empty,{x:5,y:0},{x:6,y:0}).error);
+}
+console.log('Independent road editor transactions, clearance, direction, routing and demolition passed');
+
+import {planSpatialJunctionRoad} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]);
+ const base=planSpatialRoad(empty,{x:-2.9,y:-.8},{x:2.1,y:-.8},true);
+ assert.equal(base.error,null);
+ const cross=planSpatialJunctionRoad(base.graph,{x:.1,y:-1.8},{x:.1,y:1.8});
+ assert.equal(cross.error,null);assert.equal(cross.graph.nodes.size,5);assert.equal(cross.graph.segments.size,4);assert.equal(cross.junctions.length,1);
+ assert.ok(spatialRoadRoute(cross.graph,base.edge.a,cross.b.id));
+ assert.equal(spatialRoadRoute(cross.graph,base.edge.b,base.edge.a),null);
+ assert.equal(base.graph.segments.size,1);
+ const tee=planSpatialRoad(base.graph,{x:.1,y:1.8},{x:.1,y:base.a.y+.04},false,true);
+ assert.equal(tee.error,null);assert.equal(tee.graph.nodes.size,4);assert.equal(tee.graph.segments.size,3);
+ assert.ok(spatialRoadRoute(tee.graph,base.edge.a,tee.a.id));
+ const shallow=planSpatialJunctionRoad(base.graph,{x:-2,y:base.a.y-.25},{x:2,y:base.a.y+.25});
+ assert.ok(shallow.error);assert.equal(shallow.graph,base.graph);
+ const parallel=planSpatialJunctionRoad(base.graph,{x:-2.9,y:base.a.y+.5},{x:2.1,y:base.a.y+.5});
+ assert.equal(parallel.error,null);assert.equal(parallel.graph.segments.size,2);
+ const multi=planSpatialJunctionRoad(parallel.graph,{x:.1,y:-1.8},{x:.1,y:1.8});
+ assert.equal(multi.error,null);assert.equal(multi.graph.segments.size,7);assert.equal(multi.junctions.length,2);
+ assert.ok(planSpatialRoad(base.graph,{x:.1,y:-1.8},{x:.1,y:1.8},false,false).error);
+}
+console.log('Automatic T/X junctions, multi-crossing, directional split and atomic rejection passed');
+
+import {spatialArcGeometry,planSpatialArc,spatialEdgeDistance} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]),from={x:-.9375,y:.0625},to={x:1.0625,y:.0625};
+ const arc=spatialArcGeometry(from,to,2,1);
+ assert.ok(Math.abs(arc.length-2*Math.PI/3)<1e-9);
+ assert.deepEqual(arc.points[0],from);assert.deepEqual(arc.points.at(-1),to);
+ assert.ok(arc.points.every(p=>Math.abs(Math.hypot(p.x-arc.center.x,p.y-arc.center.y)-2)<1e-8));
+ const curve=planSpatialArc(empty,from,to,2,1,true);
+ assert.equal(curve.error,null);assert.equal(curve.graph.nodes.size,2);
+ const edge=curve.graph.segments.get(curve.edge.id);
+ assert.ok(edge.arc);assert.ok(edge.length>2);
+ assert.equal(spatialRoadRoute(curve.graph,curve.edge.a,curve.edge.b).minutes,edge.length*14);
+ assert.equal(spatialRoadRoute(curve.graph,curve.edge.b,curve.edge.a),null);
+ assert.ok(spatialEdgeDistance(arc.points[Math.floor(arc.points.length/2)],edge)<1e-9);
+ assert.equal(planSpatialArc(empty,from,to,.5,1).graph,empty);
+ assert.ok(planSpatialRoad(curve.graph,{x:.0625,y:-1.4375},{x:.0625,y:1.4375},false,true).error);
+ assert.ok(planSpatialArc(curve.graph,from,to,4,-1).error);
+ const mirror=planSpatialArc(empty,from,to,2,-1);assert.equal(mirror.error,null);
+ assert.ok(mirror.points[Math.floor(mirror.points.length/2)].y<from.y);
+ assert.equal(removeSpatialRoad(curve.graph,curve.edge.id).segments.size,0);
+}
+console.log('Circular radius, arc length, one-way routing, arc picking and collision checks passed');
+
+import {spatialProfileGeometry} from './traffic.mjs';
+{
+ const local=spatialProfileGeometry('local'),wide=spatialProfileGeometry('highway-6'),green=spatialProfileGeometry('avenue-green'),asym=spatialProfileGeometry('avenue-3'),one=spatialProfileGeometry('avenue-3',true,false);
+ assert.equal(local.halfWidth,.19);assert.ok(wide.halfWidth>green.halfWidth&&green.halfWidth>local.halfWidth);
+ assert.deepEqual([asym.lanesForward,asym.lanesBackward],[2,1]);assert.deepEqual([one.lanesForward,one.lanesBackward],[3,0]);assert.equal(one.medianWidth,0);
+ const empty=createSpatialRoadGraph([],[]),a={x:-2.9375,y:-.9375},b={x:2.0625,y:-.9375};
+ const first=planSpatialRoad(empty,a,b,false,false,'highway-6');assert.equal(first.error,null);
+ const edge=first.graph.segments.get(first.edge.id);assert.equal(edge.profile,'highway-6');assert.equal(edge.geometry.lanesForward,3);assert.equal(edge.minutes,20);
+ assert.ok(planSpatialRoad(first.graph,{x:a.x,y:a.y+.5},{x:b.x,y:b.y+.5},false,false,'local').error);
+ assert.equal(planSpatialRoad(first.graph,{x:a.x,y:a.y+1.25},{x:b.x,y:b.y+1.25},false,false,'local').error,null);
+ const cross=planSpatialRoad(first.graph,{x:.0625,y:-1.6875},{x:.0625,y:1.6875},false,true,'street-2');
+ assert.equal(cross.error,null);assert.equal([...cross.graph.segments.values()].filter(e=>e.profile==='highway-6').length,2);
+ const arc=planSpatialArc(empty,{x:-.9375,y:.0625},{x:1.0625,y:.0625},2,1,false,'avenue-green');assert.equal(arc.error,null);assert.equal(arc.graph.segments.get(arc.edge.id).geometry.median,'green');
+ assert.ok(planSpatialRoad(empty,a,b,false,false,'bad').error);
+}
+console.log('Spatial road profiles, asymmetric lanes, medians, width-aware clearance and split preservation passed');
+
+import {planSpatialTransition,spatialSection,spatialMarkTracks,spatialEdgeHalfWidth,spatialTransitionMinLength,spatialEdgePoints} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]),a={x:-2.9375,y:.0625},b={x:2.0625,y:.0625};
+ const result=planSpatialTransition(empty,a,b,'highway-6','street-2');
+ assert.equal(result.error,null);
+ const edge=result.graph.segments.get(result.edge.id);
+ assert.equal(edge.endProfile,'street-2');
+ assert.equal(spatialSection(edge,0).halfWidth,edge.geometry.halfWidth);
+ assert.equal(spatialSection(edge,1).halfWidth,edge.endGeometry.halfWidth);
+ assert.ok(spatialSection(edge,.25).halfWidth>spatialSection(edge,.75).halfWidth);
+ assert.equal(spatialEdgeHalfWidth(edge),edge.geometry.halfWidth);
+ assert.equal(spatialMarkTracks(edge).length,4);
+ assert.ok(spatialEdgePoints(edge).length>2);
+ assert.equal(spatialRoadRoute(result.graph,edge.a,edge.b).minutes,50);
+ assert.equal(planSpatialTransition(empty,a,{x:a.x+.5,y:a.y},'highway-6','street-2').graph,empty);
+ assert.ok(planSpatialRoad(result.graph,{x:0,y:-1.4375},{x:0,y:1.4375},false,true).error);
+ const restored=createSpatialRoadGraph([...result.graph.nodes.values()],[...result.graph.segments.values()]);
+ assert.deepEqual(spatialSection(restored.segments.get(edge.id),.5),spatialSection(edge,.5));
+ const one=planSpatialTransition(empty,a,b,'street-2','avenue-3',true);
+ assert.equal(one.error,null);assert.equal(spatialRoadRoute(one.graph,one.edge.b,one.edge.a),null);
+ assert.ok(spatialTransitionMinLength(edge.geometry,edge.endGeometry)>1);
+}
+console.log('Variable cross sections, lane taper tracks, minimum length, routing and collision checks passed');
+
+import {spatialJunctionControls,spatialMovementAllowed,spatialControlledRoute} from './traffic.mjs';
+{
+ const nodes=[{id:'c',x:0,y:0},{id:'w',x:-2,y:0},{id:'e',x:2,y:0},{id:'n',x:0,y:-2},{id:'s',x:0,y:2}];
+ const edges=[{id:'west',a:'w',b:'c',type:'avenue',profile:'avenue-4'},{id:'east',a:'c',b:'e',type:'avenue',profile:'avenue-4'},{id:'north',a:'c',b:'n',type:'citystreet',forward:true,backward:false},{id:'south',a:'s',b:'c',type:'citystreet',forward:true,backward:false}];
+ const graph=createSpatialRoadGraph(nodes,edges),control=spatialJunctionControls(graph).get('c');
+ assert.equal(control.kind,'signal');assert.equal(control.major,0);
+ const west=control.arms.find(v=>v.edge==='west');
+ assert.equal(west.laneMoves.length,2);assert.ok(west.laneMoves.some(v=>v.includes('straight')));assert.ok(west.laneMoves.some(v=>v.includes('left')));
+ assert.equal(spatialMovementAllowed(control,'west','north'),true);assert.equal(spatialMovementAllowed(control,'west','south'),false);assert.equal(spatialMovementAllowed(control,'west','west'),false);
+ assert.ok(spatialControlledRoute(graph,'w','n'));assert.equal(spatialControlledRoute(graph,'n','w'),null);
+ const tee=createSpatialRoadGraph(nodes,edges.slice(0,3));assert.equal(spatialJunctionControls(tee).get('c').kind,'priority');
+}
+console.log('Spatial junction controls, legal lane movements and directed routing passed');
+
+import {makeTrafficControlStudy} from './visual-lab.mjs';
+import {spatialApproachDelay} from './traffic.mjs';
+{
+ const graph=makeTrafficControlStudy(),controls=spatialJunctionControls(graph);
+ assert.equal(controls.size,3);
+ const c=controls.get('c'),stop=controls.get('t'),yieldControl=controls.get('y2');
+ assert.equal(c.kind,'signal');assert.equal(c.arms.find(v=>v.edge==='west').mount,'overhead');
+ assert.equal(stop.arms.find(v=>v.edge==='minor').control,'stop');
+ assert.equal(yieldControl.arms.find(v=>v.edge==='yieldNorth').control,'yield');
+ assert.equal(spatialApproachDelay(stop,'minor',0),1);
+ assert.equal(spatialApproachDelay(yieldControl,'yieldNorth',0),.5);
+ assert.equal(spatialApproachDelay(c,'west',0),0);assert.equal(spatialApproachDelay(c,'west',6),6);
+ const a=spatialControlledRoute(graph,'minor','e'),timed=spatialControlledRoute(graph,'minor','e',0);
+ assert.equal(timed.minutes,a.minutes+1);
+}
+console.log('Traffic fixture, stop/yield control, overhead mounts and timed route estimates passed');
+
+import {spatialDefaultSpeed,setSpatialSpeedLimit,spatialSpeedSigns} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]),p=planSpatialRoad(empty,{x:-2.9375,y:-.9375},{x:2.0625,y:-.9375},false,false,'avenue-4');
+ assert.equal(p.error,null);const original=p.graph.segments.get(p.edge.id);
+ assert.equal(original.speedLimit,60);assert.equal(spatialDefaultSpeed('highway-6','street-2'),40);
+ const edit=setSpatialSpeedLimit(p.graph,p.edge.id,30);
+ assert.equal(edit.error,null);assert.equal(p.graph.segments.get(p.edge.id).speedLimit,60);
+ assert.equal(spatialControlledRoute(edit.graph,original.a,original.b).minutes,2*original.minutes);
+ assert.equal(setSpatialSpeedLimit(edit.graph,p.edge.id,80).graph,edit.graph);
+ assert.equal(setSpatialSpeedLimit(edit.graph,p.edge.id,25).graph,edit.graph);
+ const signs=spatialSpeedSigns(edit.graph.segments.get(p.edge.id));
+ assert.equal(signs.length,2);assert.ok(signs.every(v=>v.limit===30));assert.ok(signs[0].y>original.start.y&&signs[1].y<original.start.y);
+ const cross=planSpatialRoad(edit.graph,{x:.0625,y:-1.6875},{x:.0625,y:1.6875},false,true,'local');
+ assert.equal(cross.error,null);assert.equal([...cross.graph.segments.values()].filter(e=>e.profile==='avenue-4'&&e.speedLimit===30).length,2);
+ assert.equal(setSpatialSpeedLimit(edit.graph,p.edge.id).graph.segments.get(p.edge.id).speedLimit,60);
+ const arc=planSpatialArc(empty,{x:-.9375,y:.0625},{x:1.0625,y:.0625},2,1,true,'street-2');
+ assert.equal(spatialSpeedSigns(arc.graph.segments.get(arc.edge.id)).length,1);
+}
+console.log('Default and custom speed limits, travel time weights, split preservation and sign positions passed');
+
+import {makeHighwayGuideStudy} from './visual-lab.mjs';
+import {spatialHighwayGuides} from './traffic.mjs';
+{
+ const graph=makeHighwayGuideStudy(),signs=spatialHighwayGuides(graph);
+ assert.equal(signs.length,2);
+ const exit=signs.find(v=>v.kind==='exit'),entry=signs.find(v=>v.kind==='entry');
+ assert.equal(exit.edge,'h1');assert.equal(exit.mount,'gantry');assert.equal(exit.continuation,true);
+ assert.deepEqual(exit.targets,['off']);assert.ok(exit.x<graph.nodes.get('exit').x);
+ assert.equal(entry.edge,'on');assert.equal(entry.mount,'post');assert.deepEqual(entry.targets,['h3']);
+ assert.ok(spatialRoadRoute(graph,'west','townExit'));
+ assert.equal(spatialRoadRoute(graph,'townExit','west'),null);
+ assert.equal(spatialHighwayGuides(removeSpatialRoad(graph,'off')).some(v=>v.kind==='exit'),false);
+ assert.equal(spatialHighwayGuides(removeSpatialRoad(graph,'on')).some(v=>v.kind==='entry'),false);
+}
+console.log('Directional highway guide signs, legal ramp links and removal passed');
