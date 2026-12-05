@@ -56,11 +56,13 @@ export function roadConflicts(graph,edgeId,{obstacles=[],clearance=ROAD_CLEARANC
   if(other.id===edgeId)continue;
   const otherPoints=graph.edgePoints(other.id),s=radius(other),otherBox=bounds(otherPoints,s);
   if(!overlap(box,otherBox)||intervalGap(box.zMin,box.zMax,otherBox.zMin,otherBox.zMax)>=clearance-EPS)continue;
+  if((edge.from===other.from&&edge.to===other.to)||(edge.from===other.to&&edge.to===other.from)){conflicts.push({type:'road',id:other.id});continue;}
   const segments=pieces(otherPoints),junctionLimit=2.5*(r+s);
+  const pb=parts.map(p=>pieceBounds(p,r)),qb=segments.map(q=>pieceBounds(q,s));
   let hit=null;
-  outer:for(const p of parts)for(const q of segments){
+  outer:for(const [i,p] of parts.entries())for(const [j,q] of segments.entries()){
    if(intervalGap(p.zMin,p.zMax,q.zMin,q.zMax)>=clearance-EPS||nearJunction(edge,other,p,q,junctionLimit))continue;
-   if(!overlap(pieceBounds(p,r),pieceBounds(q,s)))continue;
+   if(!overlap(pb[i],qb[j]))continue;
    if(segmentDistance(p.a,p.b,q.a,q.b)<r+s+p.error+q.error-EPS){hit={type:'road',id:other.id};break outer;}
   }
   if(hit)conflicts.push(hit);
