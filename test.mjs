@@ -2283,3 +2283,16 @@ console.log('Centered/collinear fine anchors and complete grade-separated bridge
  assert.equal(e.place(s,16,4,'bulldoze'),null);assert.equal(detectRoundabouts(s,24).size,12);
 }
 console.log('Atomic rectangular blocks, explicit small/large roundabouts and directed routing passed');
+
+import {roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs';
+{
+ assert.deepEqual([1,2,3].map(d=>roadGuideSpacing(d)),[3,5,7]);
+ assert.equal(roadGuideSpacing(2,.75),6);
+ const start={x:0,y:0};
+ assert.deepEqual(snapRoadDirection(start,{x:3,y:.8},{axisLock:true}),{x:3,y:0});
+ const d=snapRoadDirection(start,{x:3,y:3.2});assert.ok(Math.abs(d.x-d.y)<1e-9);
+ assert.deepEqual(snapRoadDirection(start,{x:3,y:1}),{x:3,y:1});
+ assert.deepEqual(snapRoadDirection(start,{x:3,y:3.2},{angleSnap:false}),{x:3,y:3.2});
+ const nodes=[{k:3,px:7,py:0},{k:1,px:-7,py:0},{k:2,px:20,py:0}];assert.equal(closestRoadNode(start,nodes).k,1);assert.equal(closestRoadNode(start,nodes,4),null);
+}
+console.log('Road assistance: density spacing, angular snapping, axis lock and nearest projected node passed');
