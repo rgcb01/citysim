@@ -1,6 +1,7 @@
+import {hasNativeTraffic} from './road-runtime.mjs';
 import {nativeLinkMask,planNativeConnection as planNativeLink,commitNativeConnection,removeNativeConnection as removeNativeLink} from './road-native.mjs';
 import {inspectAlignmentCrossings} from './road-intersections.mjs';
-import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry} from './road-graph.mjs?v=0.13.49';
+import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry} from './road-graph.mjs?v=0.13.50';
 import {curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
@@ -1064,10 +1065,11 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
  const cost=p.cost+edits.length*(key==='highway-six'?15:5);
  return {...p,profileEdits:edits,cost,error:cost>s.money?"Not enough funds for road profile":null};
 }
-const planNativeConnection=planNativeLink,removeNativeConnection=removeNativeLink;
+const planNativeConnection=planNativeLink;
+function removeNativeConnection(s,id){const ok=removeNativeLink(s,id);if(ok)syncCitizens(s);return ok;}
 function buildNativeConnection(s,from,to){
  const p=commitNativeConnection(s,from,to);if(p.error)return p;
- s.money-=p.cost;capitalSpend(s,'roads',p.cost);return p;
+ s.money-=p.cost;capitalSpend(s,'roads',p.cost);syncCitizens(s);return p;
 }
 function buildArea(s,from,to,kind,mode="grid",level=0,options=null){beginRoadMutation(s);try{return buildAreaLegacy(s,from,to,kind,mode,level,options);}finally{syncCityRoadGraph(s);}}
 function buildAreaLegacy(s,from,to,kind,mode="grid",level=0,options=null){
@@ -1574,7 +1576,7 @@ function pathFromTree(tree,ends){
 }
 function roadRoute(s,from,to){
  const roads=reachable(s),starts=accessRoads(s,from,roads),ends=accessRoads(s,to,roads);
- const rings=detectRoundabouts(s,N);return pathFromTree(rings.size||s.tiles.some(t=>isHighway(t)||isOneWay(t))?fastestRoadTree(s,starts,roads,null,rings):roadTree(s,starts,roads),ends);
+ const rings=detectRoundabouts(s,N);return pathFromTree(rings.size||hasNativeTraffic(s)||s.tiles.some(t=>isHighway(t)||isOneWay(t))?fastestRoadTree(s,starts,roads,null,rings):roadTree(s,starts,roads),ends);
 }
 // Personal balances are deliberately separate from the municipal budget.
 const citizenEconomyRules={startingSavings:15,basicExpenses:5,middleIncome:8,middleSavings:35,highIncome:16,highSavings:120};
@@ -1868,7 +1870,7 @@ function syncCitizens(s,cityStats=null){
  // Household units (especially mansions) can be exhausted before bed capacity.
  // No split placement; households without a free unit leave the city.
  for(let i=list.length-1;i>=0;i--)if(!assigned.has(list[i].id))list.splice(i,1);
- const trees=new Map(),paths=new Map(),rings=detectRoundabouts(s,N),hasOneWay=s.tiles.some(isOneWay),hasHighways=rings.size>0||hasOneWay||s.tiles.some(isHighway),returnTrees=new Map();
+ const trees=new Map(),paths=new Map(),rings=detectRoundabouts(s,N),hasOneWay=s.tiles.some(isOneWay),hasHighways=rings.size>0||hasOneWay||hasNativeTraffic(s)||s.tiles.some(isHighway),returnTrees=new Map();
  function commute(home,job){const key=home+":"+job;if(paths.has(key))return paths.get(key);if(!trees.has(home))trees.set(home,hasHighways?fastestRoadTree(s,homes.get(home).access,roads,null,rings):roadTree(s,homes.get(home).access,roads));let path=pathFromTree(trees.get(home),jobs.get(job).access);if(path&&hasOneWay){const end=path.at(-1);if(!returnTrees.has(end))returnTrees.set(end,fastestRoadTree(s,[end],roads,null,rings));if(returnTrees.get(end).distance[path[0]]<0)path=null;}paths.set(key,path);return path;}
  const eligible=(c,j,role)=>laborRoles.indexOf(role)<=c.qualification&&j.filled[role]<j.roles[role];
  const score=(k,role,route)=>roleWage(s.tiles[k].kind,role)*(utilities.cells.get(k)?.service||0)-Math.max(0,route.length-1)*1.5;
