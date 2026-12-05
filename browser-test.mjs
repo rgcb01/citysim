@@ -18,7 +18,7 @@ try{
   await page.goto('http://127.0.0.1:8765/graph-lab.html');
   await page.waitForURL('**/?lab=structures');await page.locator('#road-lab').waitFor({state:'visible'});
   assert.equal(await page.locator('#lab-case').inputValue(),'p1-overview');assert.equal(await page.locator('#map').evaluate(el=>el.tagName),'CANVAS');
-  await page.locator('#graph-toggle').click();assert.match(await page.locator('#graph-info').textContent(),/nodes · .*segments · graph routing/);await page.locator('#graph-split').click();assert.equal(await page.locator('#graph-split').getAttribute('aria-pressed'),'true');await page.locator('#graph-split').click();
+  await page.locator('#graph-toggle').click();assert.match(await page.locator('#graph-info').textContent(),/nodes · .*segments · graph routing/);await page.locator('#graph-split').click();assert.equal(await page.locator('#graph-split').getAttribute('aria-pressed'),'true');await page.locator('#graph-split').click();await page.locator('#graph-connect').click();assert.equal(await page.locator('#graph-connect').getAttribute('aria-pressed'),'true');await page.locator('#graph-remove').click();assert.equal(await page.locator('#graph-connect').getAttribute('aria-pressed'),'false');await page.locator('#graph-remove').click();
   await page.locator('#graph-toggle').click();await page.locator('#lab-case').selectOption('p1-tunnel');await page.locator('#lab-tunnels').check();
   await page.locator('#lab-reset').click();assert.equal(await page.locator('#lab-case').inputValue(),'p1-tunnel');
   await page.locator('#lab-exit').click();assert.equal(await page.locator('#road-lab').isVisible(),false);
