@@ -2352,3 +2352,26 @@ import {planSpatialJunctionRoad} from './traffic.mjs';
  assert.ok(planSpatialRoad(base.graph,{x:.1,y:-1.8},{x:.1,y:1.8},false,false).error);
 }
 console.log('Automatic T/X junctions, multi-crossing, directional split and atomic rejection passed');
+
+import {spatialArcGeometry,planSpatialArc,spatialEdgeDistance} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]),from={x:-.9375,y:.0625},to={x:1.0625,y:.0625};
+ const arc=spatialArcGeometry(from,to,2,1);
+ assert.ok(Math.abs(arc.length-2*Math.PI/3)<1e-9);
+ assert.deepEqual(arc.points[0],from);assert.deepEqual(arc.points.at(-1),to);
+ assert.ok(arc.points.every(p=>Math.abs(Math.hypot(p.x-arc.center.x,p.y-arc.center.y)-2)<1e-8));
+ const curve=planSpatialArc(empty,from,to,2,1,true);
+ assert.equal(curve.error,null);assert.equal(curve.graph.nodes.size,2);
+ const edge=curve.graph.segments.get(curve.edge.id);
+ assert.ok(edge.arc);assert.ok(edge.length>2);
+ assert.equal(spatialRoadRoute(curve.graph,curve.edge.a,curve.edge.b).minutes,edge.length*14);
+ assert.equal(spatialRoadRoute(curve.graph,curve.edge.b,curve.edge.a),null);
+ assert.ok(spatialEdgeDistance(arc.points[Math.floor(arc.points.length/2)],edge)<1e-9);
+ assert.equal(planSpatialArc(empty,from,to,.5,1).graph,empty);
+ assert.ok(planSpatialRoad(curve.graph,{x:.0625,y:-1.4375},{x:.0625,y:1.4375},false,true).error);
+ assert.ok(planSpatialArc(curve.graph,from,to,4,-1).error);
+ const mirror=planSpatialArc(empty,from,to,2,-1);assert.equal(mirror.error,null);
+ assert.ok(mirror.points[Math.floor(mirror.points.length/2)].y<from.y);
+ assert.equal(removeSpatialRoad(curve.graph,curve.edge.id).segments.size,0);
+}
+console.log('Circular radius, arc length, one-way routing, arc picking and collision checks passed');

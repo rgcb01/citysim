@@ -139,6 +139,20 @@ export function clipRoadSegment(segment,x,y,padding=0){
  const point=t=>({x:start.x+dx*t,y:start.y+dy*t,deck:segment.deckStart+(segment.deckEnd-segment.deckStart)*t});
  return {from:lo,to:hi,start:point(lo),end:point(hi)};
 }
+// Circular minor arcs: the radius is in world parcels, not screen pixels.
+export function spatialArcGeometry(a,b,radius,bend=1){
+ const dx=b.x-a.x,dy=b.y-a.y,chord=Math.hypot(dx,dy);
+ if(!Number.isFinite(radius)||radius<.25||chord<1e-9||radius<chord/2-1e-9||![1,-1].includes(bend))return null;
+ const half=chord/2,h=Math.sqrt(Math.max(0,radius*radius-half*half)),nx=-dy/chord,ny=dx/chord;
+ const center={x:(a.x+b.x)/2-bend*nx*h,y:(a.y+b.y)/2-bend*ny*h};
+ const angle=Math.atan2(a.y-center.y,a.x-center.x),sweep=-bend*2*Math.asin(Math.min(1,half/radius)),length=radius*Math.abs(sweep);
+ const steps=Math.max(8,Math.ceil(length/.065),Math.ceil(Math.abs(sweep)/.06));
+ const points=Array.from({length:steps+1},(_,i)=>{const u=i/steps,t=angle+sweep*u;return {x:center.x+radius*Math.cos(t),y:center.y+radius*Math.sin(t)};});
+ points[0]={x:a.x,y:a.y};points[steps]={x:b.x,y:b.y};
+ return {center,radius,bend,angle,sweep,length,points};
+}
+export function spatialEdgePoints(edge){return edge.arcGeometry?.points??[edge.start,edge.end];}
+export function spatialEdgeDistance(p,edge){const points=spatialEdgePoints(edge);let best=Infinity;for(let i=1;i<points.length;i++)best=Math.min(best,spatialPointDistance(p,points[i-1],points[i]));return best;}
 // Experimental geometry-first graph. IDs are explicit, not parcel IDs.
 // Geometric contact never creates a link; only declared edges do.
 export function createSpatialRoadGraph(nodes,edges){
@@ -153,10 +167,12 @@ export function createSpatialRoadGraph(nodes,edges){
  for(const edge of edges){
   const {id,a,b,type='citystreet',forward=true,backward=true}=edge,start=byId.get(a),end=byId.get(b);
   if(typeof id!=='string'||!id||segments.has(id)||!start||!end||a===b||!isRoadTool(type)||typeof forward!=='boolean'||typeof backward!=='boolean'||!forward&&!backward)throw Error('Invalid spatial road segment');
-  const length=Math.hypot(end.x-start.x,end.y-start.y);
+  const arcGeometry=edge.arc?spatialArcGeometry(start,end,edge.arc.radius,edge.arc.bend):null;
+  if(edge.arc&&!arcGeometry)throw Error('Invalid circular road arc');
+  const length=arcGeometry?.length??Math.hypot(end.x-start.x,end.y-start.y);
   if(length<1e-9)throw Error('Zero-length spatial road segment');
   const minutes=length*roadTypes[type].minutes;
-  const segment={id,a,b,start,end,deckStart:start.deck,deckEnd:end.deck,type,forward,backward,length,minutes};
+  const segment={id,a,b,start,end,deckStart:start.deck,deckEnd:end.deck,type,forward,backward,length,minutes,...(arcGeometry?{arc:{radius:arcGeometry.radius,bend:arcGeometry.bend},arcGeometry}:{})};
   segments.set(id,segment);
   if(forward)adjacency.get(a).push({to:b,id,minutes});
   if(backward)adjacency.get(b).push({to:a,id,minutes});
@@ -198,6 +214,46 @@ export function spatialEditorPoint(graph,p){
  if(nearest)return {...nearest.n};
  return {x:(Math.floor(p.x*8)+.5)/8,y:(Math.floor(p.y*8)+.5)/8,deck:0};
 }
+function spatialRoadConflict(points,edge,shared){
+ const other=spatialEdgePoints(edge),clearance=2*SPATIAL_EDIT_HALF_WIDTH+.002;
+ if(shared){
+  const next=Math.hypot(points[0].x-shared.x,points[0].y-shared.y)<1e-7?points[1]:points.at(-2);
+  const prev=edge.a===shared.id?other[1]:other.at(-2);
+  const ux=prev.x-shared.x,uy=prev.y-shared.y,vx=next.x-shared.x,vy=next.y-shared.y;
+  if((ux*vx+uy*vy)/(Math.hypot(ux,uy)*Math.hypot(vx,vy))>.5)return 'Junction angle too narrow';
+  // Trim the ordinary shared junction apron before testing curved pieces.
+  // Straight/shared junctions retain the existing angle-only behavior.
+  if(points.length===2&&other.length===2)return null;
+  const outside=(p,q)=>Math.min(Math.hypot(p.x-shared.x,p.y-shared.y),Math.hypot(q.x-shared.x,q.y-shared.y))>.55;
+  for(let i=1;i<points.length;i++)for(let j=1;j<other.length;j++){
+   if(!outside(points[i-1],points[i])&&!outside(other[j-1],other[j]))continue;
+   // Straight pieces incident to the junction have one endpoint inside it;
+   // clip their local apron so proximity there doesn't reject a legal turn.
+   const trim=(p,q)=>{if(Math.hypot(p.x-shared.x,p.y-shared.y)<1e-7){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<=.55)return null;return [{x:p.x+(q.x-p.x)*.55/d,y:p.y+(q.y-p.y)*.55/d},q];}if(Math.hypot(q.x-shared.x,q.y-shared.y)<1e-7){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<=.55)return null;return [p,{x:q.x+(p.x-q.x)*.55/d,y:q.y+(p.y-q.y)*.55/d}];}return [p,q];};
+   const a=trim(points[i-1],points[i]),b=trim(other[j-1],other[j]);
+   if(a&&b&&spatialSegmentDistance(...a,...b)<clearance)return 'Road overlap beyond junction';
+  }
+  return null;
+ }
+ for(let i=1;i<points.length;i++)for(let j=1;j<other.length;j++)if(spatialSegmentDistance(points[i-1],points[i],other[j-1],other[j])<clearance)return 'Road overlap: connect at an existing node';
+ return null;
+}
+export function planSpatialArc(graph,from,to,radius,bend=1,oneWay=false){
+ const a=spatialEditorPoint(graph,from),b=spatialEditorPoint(graph,to),fail=(error,points)=>({error,a,b,points,graph});
+ if(!a||!b||a.deck!==0||b.deck!==0)return fail('Outside ground-level test area');
+ if(Math.hypot(a.x-b.x,a.y-b.y)<.25)return fail('Drag a longer segment');
+ const arc=spatialArcGeometry(a,b,radius,bend);if(!arc)return fail('Radius too small for this distance');
+ if(arc.points.some(p=>p.x< -4||p.x>=4||p.y< -2||p.y>=3))return fail('Curve leaves the test area',arc.points);
+ const nodes=[...graph.nodes.values()],edges=[...graph.segments.values()],idFor=p=>p.id??'n:'+p.x+','+p.y+','+p.deck,ai=idFor(a),bi=idFor(b);
+ for(const edge of edges){
+  if((edge.a===ai&&edge.b===bi)||(edge.a===bi&&edge.b===ai))return fail('Segment already exists',arc.points);
+  const shared=edge.a===ai||edge.b===ai?{...a,id:ai}:edge.a===bi||edge.b===bi?{...b,id:bi}:null;
+  const error=spatialRoadConflict(arc.points,edge,shared);if(error)return fail(error,arc.points);
+ }
+ for(const p of [a,b])if(!graph.nodes.has(idFor(p)))nodes.push({...p,id:idFor(p)});
+ const edge={id:'e:'+ai+'>'+bi,a:ai,b:bi,type:'road',forward:true,backward:!oneWay,arc:{radius,bend}};
+ return {error:null,a,b,points:arc.points,edge,graph:createSpatialRoadGraph(nodes,[...edges,edge])};
+}
 export function planSpatialRoad(graph,from,to,oneWay=false,autoJunctions=false){
  if(autoJunctions)return planSpatialJunctionRoad(graph,from,to,oneWay);
  const a=spatialEditorPoint(graph,from),b=spatialEditorPoint(graph,to);
@@ -210,6 +266,7 @@ export function planSpatialRoad(graph,from,to,oneWay=false,autoJunctions=false){
  for(const edge of edges){
   if((edge.a===ai&&edge.b===bi)||(edge.a===bi&&edge.b===ai))return fail('Segment already exists');
   const shared=edge.a===ai||edge.b===ai?a:edge.a===bi||edge.b===bi?b:null;
+  if(edge.arc){const error=spatialRoadConflict([a,b],edge,shared);if(error)return fail(error);continue;}
   if(shared){
    const other=edge.a===shared.id?edge.end:edge.start,next=shared===a?b:a;
    const ux=other.x-shared.x,uy=other.y-shared.y,vx=next.x-shared.x,vy=next.y-shared.y;
@@ -242,7 +299,7 @@ export function planSpatialJunctionRoad(graph,from,to,oneWay=false){
   const snapped=spatialEditorPoint(graph,raw);if(!snapped||snapped.id)return snapped;
   let best=null;
   for(const e of graph.segments.values()){
-   if(e.deckStart!==0||e.deckEnd!==0)continue;
+   if(e.arc||e.deckStart!==0||e.deckEnd!==0)continue;
    const dx=e.end.x-e.start.x,dy=e.end.y-e.start.y,u=((raw.x-e.start.x)*dx+(raw.y-e.start.y)*dy)/(e.length*e.length);
    if(u<=EPS||u>=1-EPS)continue;
    const x=e.start.x+dx*u,y=e.start.y+dy*u,d=Math.hypot(raw.x-x,raw.y-y);
@@ -259,7 +316,7 @@ export function planSpatialJunctionRoad(graph,from,to,oneWay=false){
  if(!start||!end)return fail('Ambiguous junction');
  newCuts.push({u:0,p:start},{u:1,p:end});
  for(const e of graph.segments.values()){
-  if(e.deckStart!==0||e.deckEnd!==0)continue;
+  if(e.arc||e.deckStart!==0||e.deckEnd!==0)continue;
   const ex=e.end.x-e.start.x,ey=e.end.y-e.start.y,det=dx*ey-dy*ex;
   if(Math.abs(det)<EPS)continue; // collinear or parallel: normal clearance validation
   const rx=e.start.x-a.x,ry=e.start.y-a.y,u=(rx*ey-ry*ex)/det,v=(rx*dy-ry*dx)/det;
