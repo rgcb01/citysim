@@ -1,3 +1,5 @@
+import {roadNeighbors,roadPoint,roadDeck,roadTransition,detectRoundabouts,MAX_GRADE_SPAN} from './traffic.mjs';
+import {storedRoadGeometry} from './road-graph.mjs';
 // Transverse centerline crossings of cubic road edges. Bounding boxes prune
 // subdivision; chord intersections seed Newton refinement on exact cubics.
 import {createRoadGraph,splitCubic,cubicRoadPoint} from './road-graph.mjs';
@@ -81,4 +83,40 @@ export function connectGraphCrossings(graph,edgeId,{clearance=.65}={}){
   next.addEdge(from,e.to,{width:e.width,kind:e.kind,forward:e.forward,backward:e.backward,controls:remaining.slice(1,3)});
  }
  return {graph:next,junctions:junctions.map(v=>v.node)};
+}
+
+// Read-only compatibility adapter for the real construction planner.
+// Existing parcel edges may span multiple parcels (bridges and tunnels).
+// Scan a bounded local region; roundabout and highway access curves are
+// excluded until their actual geometry is migrated into the graph.
+export function inspectAlignmentCrossings(state,pieces,N=state.size){
+ if(!pieces?.length)return [];
+ const existing=new Map(),visited=new Set(),rings=detectRoundabouts(state,N);
+ for(const piece of pieces){
+  const b=box(piece.points);
+  for(let y=Math.max(0,Math.floor(b.y0)-MAX_GRADE_SPAN);y<=Math.min(N-1,Math.floor(b.y1)+MAX_GRADE_SPAN);y++)
+   for(let x=Math.max(0,Math.floor(b.x0)-MAX_GRADE_SPAN);x<=Math.min(N-1,Math.floor(b.x1)+MAX_GRADE_SPAN);x++){
+    const k=y*N+x;if(visited.has(k))continue;visited.add(k);
+    if(state.tiles[k]?.kind!=='road'||rings.has(k))continue;
+    for(const j of roadNeighbors(state,k,N)){
+     const a=Math.min(k,j),b=Math.max(k,j),key=a+':'+b;
+     if(existing.has(key)||rings.has(j)||roadTransition(state.tiles[a],state.tiles[b])!=='through')continue;
+     const p={...roadPoint(state,a,N),z:roadDeck(state.tiles[a])/3},q={...roadPoint(state,b,N),z:roadDeck(state.tiles[b])/3};
+     const mix=t=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t,z:p.z+(q.z-p.z)*t});
+     existing.set(key,{a,b,points:storedRoadGeometry(state,a,b,N)||[p,mix(1/3),mix(2/3),q]});
+    }
+   }
+ }
+ const out=[];
+ for(const p of pieces)for(const e of existing.values()){
+  if((p.a===e.a&&p.b===e.b)||(p.a===e.b&&p.b===e.a)||!overlap(box(p.points),box(e.points)))continue;
+  for(const h of cubicCrossings(p.points,e.points)){
+   const a=interior(h.t)?null:h.t<.5?p.a:p.b,b=interior(h.u)?null:h.u<.5?e.a:e.b;
+   const compatible=a!==null&&a===b;
+   if(compatible)continue;
+   if(out.some(v=>v.type===h.type&&Math.hypot(v.point.x-h.point.x,v.point.y-h.point.y)<1e-6))continue;
+   out.push({...h,compatible:false,existing:[e.a,e.b]});
+  }
+ }
+ return out;
 }
