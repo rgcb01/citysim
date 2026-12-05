@@ -1,4 +1,4 @@
-import {nativeLinkMask,planNativeConnection,commitNativeConnection,removeNativeConnection} from './road-native.mjs';
+import {nativeLinkMask,planNativeConnection as planNativeLink,commitNativeConnection,removeNativeConnection as removeNativeLink} from './road-native.mjs';
 import {inspectAlignmentCrossings} from './road-intersections.mjs';
 import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry} from './road-graph.mjs?v=0.13.49';
 import {curveFootprintMask} from './road-clearance.mjs';
@@ -1064,6 +1064,7 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
  const cost=p.cost+edits.length*(key==='highway-six'?15:5);
  return {...p,profileEdits:edits,cost,error:cost>s.money?"Not enough funds for road profile":null};
 }
+const planNativeConnection=planNativeLink,removeNativeConnection=removeNativeLink;
 function buildNativeConnection(s,from,to){
  const p=commitNativeConnection(s,from,to);if(p.error)return p;
  s.money-=p.cost;capitalSpend(s,'roads',p.cost);return p;
