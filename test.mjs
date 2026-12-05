@@ -2167,3 +2167,63 @@ import {ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES} from './visual-lab.mjs';
  assert.equal(JSON.stringify(lab),JSON.stringify(makeRoadLab(big.fresh,ASYMMETRIC_LAB_ID)));
 }
 console.log('Three-lane one-way and asymmetric directional capacity and persistence passed');
+
+import {URBAN_LAB_ID,URBAN_LAB_CASES} from './visual-lab.mjs';
+import {approachStopLine} from './road-geometry.mjs';
+import {commuterPool as urbanLabPool,trafficFrame as urbanLabCars,pedestrianFrame as urbanLabWalkers} from './traffic.mjs';
+{
+ const e=createEngine(128),prepare=s=>{e.initializeInventories(s);e.syncCitizens(s);},s=makeRoadLab(e.fresh,URBAN_LAB_ID,prepare);
+ assert.equal(URBAN_LAB_CASES.length,6);assert.equal(s.pop,132);
+ assert.ok(s.citizens.some(c=>c.job!==null&&c.route?.length>1));
+ assert.ok(s.tiles.some(v=>v.kind==='footpath'));assert.ok(s.tiles.some(v=>v.kind==='supermarket'));
+ const pool=urbanLabPool(s);assert.ok(pool.total>0);
+ assert.ok(Array.from({length:30},(_,i)=>390+i*5).some(m=>urbanLabCars(pool,m).length>0));
+ assert.deepEqual(s,makeRoadLab(e.fresh,URBAN_LAB_ID,prepare));
+ const sample=t=>section({x:0,y:0},{x:1,y:0},null,t,.27,.27,1,1);
+ const bar=approachStopLine(sample,1);assert.equal(bar.length,4);assert.ok(bar.every(p=>p[1]<0&&p[0]<=.5));
+ assert.equal(approachStopLine(sample,.5).length,0);
+}
+console.log('Living city lab, real commuters, deterministic fixture and incoming stop lines passed');
+
+import {cameraPoint,cameraCell,cameraDepth,cameraFrontSides} from './road-geometry.mjs';
+{
+ for(let r=0;r<4;r++){
+  for(const [x,y] of [[0,0],[127,127],[17,83],[64,64]]){
+   const p=cameraCell(x,y,128,r);assert.deepEqual(cameraCell(p.x,p.y,128,-r),{x,y});
+   assert.ok(p.x>=0&&p.x<128&&p.y>=0&&p.y<128);
+   for(const [dx,dy] of cameraFrontSides(r))assert.equal(cameraDepth(x+dx,y+dy,128,r)-cameraDepth(x,y,128,r),1);
+  }
+  const p=cameraPoint(12.125,37.875,128,r);assert.deepEqual(cameraPoint(p.x,p.y,128,-r),{x:12.125,y:37.875});
+ }
+ assert.deepEqual(cameraPoint(64,64,128,3),{x:64,y:64});
+}
+console.log('Four camera orientations, inverse fine-grid picking and front-facing depth passed');
+
+import {BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES} from './visual-lab.mjs';
+{
+ const e=createEngine(128),gallery=makeRoadLab(e.fresh,BUILDING_LAB_ID),stress=makeRoadLab(e.fresh,STRESS_LAB_ID);
+ assert.equal(BUILDING_LAB_CASES.length,5);assert.equal(STRESS_LAB_CASES.length,2);
+ const assets=gallery.tiles.filter(v=>v.kind);
+ assert.equal(assets.length,36);assert.ok(assets.every(v=>e.catalog[v.kind]&&v.kind!=='road'));
+ assert.ok(stress.tiles.filter(v=>e.catalog[v.kind]?.urban).length>700);
+ assert.ok(stress.tiles.filter(v=>v.kind==='road').length>600);
+ assert.deepEqual(gallery,makeRoadLab(e.fresh,BUILDING_LAB_ID));
+ assert.deepEqual(stress,makeRoadLab(e.fresh,STRESS_LAB_ID));
+}
+console.log('Isolated building catalogue and deterministic dense rendering fixture passed');
+
+import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy} from './visual-lab.mjs';
+{
+ assert.equal(SPATIAL_LAB_CASES.length,4);
+ const sizes=SPATIAL_DIVISIONS.map(n=>makeSpatialStudy(n));
+ for(const s of sizes){
+  assert.equal(s.size,16);assert.equal(s.cellCount,256*s.divisions**2);
+  assert.equal(s.faces.length,2*s.cellCount);assert.equal(s.vertexCount,(16*s.divisions+1)**2);
+  assert.ok(s.buildings.every(b=>b.w>=s.step&&b.d>=s.step&&Math.abs(b.x*s.divisions-Math.round(b.x*s.divisions))<1e-8));
+  assert.ok(s.roads.every(path=>path.every(p=>p.every(v=>Math.abs((v*s.divisions-.5)-Math.round(v*s.divisions-.5))<1e-8))));
+  assert.deepEqual(s,makeSpatialStudy(s.divisions));
+ }
+ assert.ok(sizes.at(-1).roadError<sizes[0].roadError);
+ assert.equal(makeRoadLab(createEngine(128).fresh,SPATIAL_LAB_ID).tiles.filter(v=>v.kind).length,0);
+}
+console.log('Spatial lab: fixed dimensions, actual terrain tessellation, quantized anchors and footprints passed');

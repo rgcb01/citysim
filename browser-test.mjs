@@ -47,6 +47,8 @@ try{
   await toggle.selectOption('resourceOil');assert.match(await legend.innerText(),/OIL RICHNESS/);
   await toggle.selectOption('none');assert.equal(await legend.isVisible(),false);assert.equal(await title.textContent(),'Road');
   await page.locator('#close-inspector').click();assert.equal(await panel.isVisible(),false);
+  for(const angle of ['90°','180°','270°','0°']){await page.locator('#camera-right').click();assert.equal(await page.locator('#camera-angle').textContent(),angle);}
+  await page.keyboard.press('q');assert.equal(await page.locator('#camera-angle').textContent(),'270°');await page.keyboard.press('e');assert.equal(await page.locator('#camera-angle').textContent(),'0°');
 
   assert.equal(await page.locator('[data-tool=street],[data-tool=road]').count(),0);
   assert.equal(await page.locator('[data-tool=avenue]').count(),1);
@@ -354,6 +356,42 @@ try{
   const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v5/);
   await writeFile('visual-artifacts/roads-v5-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
  }
+ for(const name of ['v6-overview','v6-housing','v6-center','v6-walk','v6-evening','v6-night']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v6/);
+  await writeFile('visual-artifacts/roads-v6-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
+ }
+ await labPage.locator('#lab-case').selectOption('v6-overview');
+ for(const angle of [90,180,270]){
+  await labPage.locator('#camera-right').click();await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),new RegExp('rot'+angle));
+  await writeFile('visual-artifacts/roads-v6-rot'+angle+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
+ }
+ await labPage.locator('#lab-camera').click();assert.equal(await labPage.locator('#camera-angle').textContent(),'0°');
+ for(const name of ['b1-overview','b1-homes','b1-commerce','b1-industry','b1-services','s1-overview','s1-close']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/buildings-v1|stress-v1/);
+  await writeFile('visual-artifacts/'+name+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
+ }
+ await labPage.locator('#lab-case').selectOption('v6-overview');
+ await labPage.locator('#lab-visual-options summary').click();
+ await labPage.locator('#lab-case').selectOption('g1-overview');
+ const spatialImages=new Set();
+ for(const n of ['1','2','4','8']){
+  await labPage.locator('#lab-grid-size').selectOption(n);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');spatialImages.add(png);
+  assert.deepEqual(await labPage.locator('#lab-current').evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1600,1000]);assert.match(await labPage.locator('#lab-current-label').textContent(),new RegExp('grid'+n+'x'+n));
+  await writeFile('visual-artifacts/spatial-grid'+n+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
+ }
+ assert.equal(spatialImages.size,4);await labPage.locator('#lab-grid-size').selectOption('4');await labPage.locator('#lab-grid-lines').check();await labPage.locator('#lab-grid-lines').uncheck();
+ await labPage.locator('#lab-benchmark').click();await labPage.waitForFunction(()=>document.getElementById('lab-benchmark-result').textContent.includes('CPU p95'),{},{timeout:30000});
+ await labPage.locator('#lab-case').selectOption('v6-overview');
+ await labPage.locator('#lab-layer-buildings').uncheck();await labPage.locator('#lab-compare').click();assert.match(await labPage.locator('#lab-current-label').textContent(),/no-buildings/);await labPage.locator('#lab-close').click();
+ await labPage.locator('#lab-layer-buildings').check();
+ await labPage.locator('#lab-building-detail').selectOption('simple');await labPage.locator('#lab-compare').click();assert.match(await labPage.locator('#lab-current-label').textContent(),/simple-buildings/);await labPage.locator('#lab-close').click();
+ await labPage.locator('#lab-building-detail').selectOption('full');
+ await labPage.locator('#lab-benchmark').click();await labPage.waitForFunction(()=>document.getElementById('lab-benchmark-result').textContent.includes('CPU p95'),{},{timeout:30000});
+ await labPage.locator('#lab-visual-options summary').click();
  await labPage.locator('#lab-case').selectOption('overview');await labPage.locator('#lab-compare').click();
  assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);await labPage.locator('#lab-close').click();
  await labPage.locator('#lab-exit').click();assert.equal(await labPage.locator('#road-lab').isVisible(),false);assert.equal(await labPage.evaluate(()=>localStorage.getItem('citysim-v1')),normalSave);assert.deepEqual(labErrors,[]);await labPage.close();

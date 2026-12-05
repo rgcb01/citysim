@@ -51,8 +51,71 @@ export const ASYMMETRIC_LAB_CASES=[
  {id:'v5-three',name:'30 · Three-lane one-way avenues',x:-9,y:0,zoom:2.3,notes:'Three lanes across paired avenues with reverse flows.'},
  {id:'v5-asymmetric',name:'31 · Asymmetric 2+1 avenues',x:9,y:0,zoom:2.3,notes:'Two lanes in the build direction and one lane in reverse.'}
 ];
-export function makeRoadLab(fresh,fixture=LAB_ID){
- if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
+export const URBAN_LAB_ID='roads-v6';
+export const URBAN_LAB_CASES=[
+ {id:'v6-overview',name:'32 · Living city overview',x:0,y:0,zoom:1.15,minute:450,notes:'Morning commute in a compact mixed-use city.'},
+ {id:'v6-housing',name:'33 · Residential streets',x:-8,y:0,zoom:2.3,minute:450,notes:'Low and medium density housing, sidewalks and local streets.'},
+ {id:'v6-center',name:'34 · Commercial avenue',x:4,y:0,zoom:2.3,minute:465,notes:'Shops, offices, parking forecourts and busy avenue junctions.'},
+ {id:'v6-walk',name:'35 · Pedestrian shortcut',x:-3,y:3,zoom:2.3,minute:450,notes:'Walking routes between housing, shops and parks.'},
+ {id:'v6-evening',name:'36 · Evening commute',x:0,y:0,zoom:1.15,minute:1005,notes:'Return trips on the same fixed network.'},
+ {id:'v6-night',name:'37 · Night lighting',x:0,y:0,zoom:1.15,minute:1260,notes:'Street lighting and building silhouettes after dark.'}
+];
+export const BUILDING_LAB_ID='buildings-v1',STRESS_LAB_ID='stress-v1';
+export const BUILDING_LAB_CASES=[
+ {id:'b1-overview',name:'38 · Building catalogue',x:0,y:0,zoom:1.3,notes:'Isolated assets without roads; compare silhouettes and dimensions.'},
+ {id:'b1-homes',name:'39 · Housing densities',x:-9,y:-9,zoom:2.5,notes:'Three densities and three quality tiers.'},
+ {id:'b1-commerce',name:'40 · Commercial densities',x:9,y:-9,zoom:2.5,notes:'Shops, offices and commercial towers.'},
+ {id:'b1-industry',name:'41 · Industrial buildings',x:-9,y:9,zoom:2.5,notes:'Factories, workshops and industrial facilities.'},
+ {id:'b1-services',name:'42 · Public services',x:9,y:9,zoom:2.5,notes:'Utility, emergency and park assets.'}
+];
+export const STRESS_LAB_CASES=[
+ {id:'s1-overview',name:'43 · Dense city render stress',x:0,y:0,zoom:.72,notes:'Large static grid with dense buildings; rendering only, not population simulation.'},
+ {id:'s1-close',name:'44 · Dense city close-up',x:0,y:0,zoom:2.3,notes:'Compare detail and resolution at street level.'}
+];
+export const SPATIAL_LAB_ID='spatial-v1';
+export const SPATIAL_LAB_CASES=[
+ {id:'g1-overview',name:'45 · Spatial resolution overview',x:0,y:0,zoom:2.05,notes:'Same world dimensions, road width and terrain profile at every grid resolution.'},
+ {id:'g1-roads',name:'46 · Road anchor precision',x:-3,y:-2,zoom:3.15,notes:'Identical target control points snapped to the selected microgrid.'},
+ {id:'g1-buildings',name:'47 · Building footprint precision',x:-3,y:3,zoom:3.15,notes:'Identical target footprint bounds snapped to the selected microgrid.'},
+ {id:'g1-terrain',name:'48 · Terrain mesh precision',x:4,y:0,zoom:3.15,notes:'Sample the same continuous hill using finer or coarser low-poly triangles.'}
+];
+export const SPATIAL_DIVISIONS=[1,2,4,8];
+export function spatialHeight(x,y){
+ const t=Math.max(0,Math.min(1,(x-1)/6));
+ return 24*t*t*(3-2*t)*(.75+.25*Math.cos(y*.43));
+}
+export function makeSpatialStudy(divisions=4){
+ if(!SPATIAL_DIVISIONS.includes(divisions))throw Error('Unsupported spatial subdivision');
+ const size=16,half=size/2,side=size*divisions,step=1/divisions;
+ const point=(x,y)=>[x,y,spatialHeight(x,y)];
+ const faces=[];
+ for(let j=0;j<side;j++)for(let i=0;i<side;i++){
+  const x=-half+i*step,y=-half+j*step;
+  const a=point(x,y),b=point(x+step,y),c=point(x+step,y+step),d=point(x,y+step);
+  faces.push([a,b,c],[a,c,d]);
+ }
+ const snapCenter=v=>(Math.floor(v*divisions)+.5)/divisions;
+ const snapEdge=v=>Math.round(v*divisions)/divisions;
+ const targetRoads=[
+  [[-7.35,-4.15],[-5.64,-4.10],[-4.18,-3.68],[-3.12,-2.73],[-1.72,-1.20],[.27,-.48]],
+  [[-6.38,-1.13],[-4.96,-1.17],[-3.58,-1.18],[-1.84,-1.20],[.28,-1.21]]
+ ];
+ const roads=targetRoads.map(points=>points.map(([x,y])=>[snapCenter(x),snapCenter(y)]).filter((p,i,arr)=>!i||p[0]!==arr[i-1][0]||p[1]!==arr[i-1][1]));
+ const targets=[
+  {x:-7.35,y:1.20,w:1.55,d:1.28,height:16,color:'#bba68c'},
+  {x:-5.25,y:1.13,w:1.42,d:1.65,height:26,color:'#a3b9b4'},
+  {x:-3.22,y:1.42,w:1.63,d:1.30,height:40,color:'#a4b2c1'},
+  {x:-1.03,y:1.38,w:1.24,d:1.70,height:20,color:'#c6b49e'},
+  {x:-7.18,y:4.08,w:1.82,d:1.44,height:21,color:'#c5b19b'},
+  {x:-4.92,y:4.22,w:1.70,d:1.36,height:32,color:'#9db3ae'},
+  {x:-2.83,y:4.17,w:2.08,d:1.76,height:48,color:'#a2b1bd'}
+ ];
+ const buildings=targets.map(v=>{const x=snapEdge(v.x),y=snapEdge(v.y);return {...v,x,y,w:Math.max(step,snapEdge(v.x+v.w)-x),d:Math.max(step,snapEdge(v.y+v.d)-y)};});
+ const roadError=targetRoads.flat().reduce((sum,[x,y])=>sum+Math.hypot(snapCenter(x)-x,snapCenter(y)-y),0)/targetRoads.flat().length;
+ return {divisions,size,side,step,faces,roads,buildings,roadError,cellCount:side*side,vertexCount:(side+1)**2};
+}
+export function makeRoadLab(fresh,fixture=LAB_ID,prepareCity=null){
+ if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID,URBAN_LAB_ID,BUILDING_LAB_ID,STRESS_LAB_ID,SPATIAL_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
  const s=fresh(fixture),N=s.size,c=Math.floor(N/2);
  if(N<44)throw Error('Road lab requires a map at least 44 parcels wide');
  const at=(x,y)=>s.tiles[(c+y)*N+c+x];
@@ -61,6 +124,7 @@ export function makeRoadLab(fresh,fixture=LAB_ID){
   t.kind=null;t.zone=null;t.elevation=0;t.terrain=dist>23&&((x*31+y*17)%11<4)?'forest':'grass';
  }
  s.money=1000000;s.minute=720;s.day=1;
+ if(fixture===SPATIAL_LAB_ID)return s;
  const road=(x,y,type,deck,anchor)=>{
   const t=at(x,y);if(t.kind==='road'&&t.roadType!==type)throw Error('Conflicting fixture road types');
   t.kind='road';t.roadType=type;if(deck!==undefined)t.roadDeck=deck;if(anchor)t.roadAnchor=anchor;
@@ -79,6 +143,61 @@ export function makeRoadLab(fresh,fixture=LAB_ID){
  const seq=(lo,hi,fn)=>Array.from({length:hi-lo+1},(_,i)=>fn(lo+i));
  const H=(cx,cy,y,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,x=>[x,y]),type);
  const V=(cx,cy,x,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,y=>[x,y]),type);
+ if(fixture===BUILDING_LAB_ID||fixture===STRESS_LAB_ID){
+  const homes=['home','townhouse','mansion','budgetflats','apartments','luxuryflats','budgettower','residentialtower','luxurytower'];
+  const shops=['shop','supermarket','boutique','discountstore','offices','departmentstore','businesscenter','mall','officetower'];
+  const industry=['factory','modernworkshop','precisionworkshop','industrialhall','modernplant','steelmill','sawmill','cementplant','foodplant'];
+  const services=['power','water','recycle','firestation','clinic','police','park','depot','forestry'];
+  const put=(x,y,kind,zone,density)=>{const t=at(x,y);t.kind=kind;t.zone=zone;if(zone)t.zoneDensity=density;};
+  if(fixture===BUILDING_LAB_ID){
+   for(const [cx,cy,kinds,zone] of [[-9,-9,homes,'residential'],[9,-9,shops,'commercial'],[-9,9,industry,'industrial'],[9,9,services,null]]){
+    kinds.forEach((kind,i)=>put(cx+(i%3-1)*3,cy+(Math.floor(i/3)-1)*3,kind,zone&&((zone!=='industrial'||i<5)?zone:null),Math.floor(i/3)+1));
+   }
+  }else{
+   // Static high-density render workload. Every fourth parcel is a street.
+   for(let y=-20;y<=20;y++)for(let x=-20;x<=20;x++){
+    if(x%4===0||y%4===0){const arterial=x===0||y===0;road(x,y,arterial?'avenue':'citystreet');if(arterial)at(x,y).roadProfile='avenue-green';}
+    else if(x%4!==2||y%4!==2){const i=((x*13+y*17)%9+9)%9;put(x,y,y<0?homes[i]:shops[i],y<0?'residential':'commercial',Math.floor(i/3)+1);}
+   }
+  }
+  return s;
+ }
+ if(fixture===URBAN_LAB_ID){
+  // A connected grid anchored at the real city entrance. The central
+  // planted boulevard runs east-west; local roads provide frontage.
+  H(0,0,0,-13,13,'avenue');
+  for(let x=-13;x<=13;x++)at(x,0).roadProfile='avenue-green';
+  for(const y of [-6,6])H(0,0,y,-12,12);
+  for(const x of [-12,-6,0,6,12]){V(0,0,x,-6,-1);V(0,0,x,1,6);}
+  const building=(x,y,kind,zone=null,density=1)=>{
+   const t=at(x,y);if(t.kind)throw Error('Occupied urban lab parcel');
+   t.kind=kind;t.zone=zone;if(zone)t.zoneDensity=density;
+  };
+  // Frontage-facing residences west, employment and retail east.
+  for(const x of [-11,-10,-9,-8,-7,-5,-4,-3,-2,-1]){
+   building(x,-1,x%3===0?'budgetflats':'home','residential',x%3===0?2:1);
+   building(x,-5,x%3===0?'townhouse':'home','residential');
+  }
+  for(const x of [-11,-9,-7,-5,-2,-1])building(x,1,x%2?'home':'apartments','residential',x%2?1:2);
+  for(const x of [1,2,3,4,5,7,8,9,10,11]){
+   const kind=x%3===0?'offices':x%3===1?'supermarket':'shop';
+   building(x,-1,kind,'commercial',kind==='offices'?2:1);
+   building(x,1,x%3===0?'businesscenter':'shop','commercial',x%3===0?3:1);
+  }
+  for(const x of [7,9,11])building(x,5,x===9?'modernworkshop':'factory','industrial');
+  building(-12,-7,'power');building(-11,-7,'water');
+  building(0,-7,'power');building(1,-7,'water');
+  building(12,-7,'power');building(11,-7,'water');
+  building(7,-5,'recycle');building(8,-5,'clinic');building(9,-5,'firestation');building(10,-5,'police');
+  building(-4,2,'park');building(-2,4,'park');building(3,5,'park');
+  // Two pedestrian links across otherwise empty blocks.
+  for(let y=2;y<=5;y++)at(-3,y).kind='footpath';
+  for(let x=-2;x<=-1;x++)at(x,3).kind='footpath';
+  for(let y=2;y<=5;y++)at(3,y).kind=y===5?'park':'footpath';
+  s.pop=132;s.minute=450;
+  if(prepareCity)prepareCity(s);
+  return s;
+ }
  if(fixture===ASYMMETRIC_LAB_ID){
   const oriented=(cx,cy,y,key,sign)=>{
    H(cx,cy,y,-5,5,'avenue');
