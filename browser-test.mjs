@@ -309,9 +309,9 @@ try{
  await publicLab.locator('#lab-open').click();
  assert.equal(await publicLab.locator('#lab-case').inputValue(),'v6-overview');
  assert.deepEqual(await publicLab.locator('#lab-case optgroup').evaluateAll(groups=>groups.map(g=>g.label)),['Roads · living city','Buildings','Performance','Spatial resolution']);
- assert.equal(await publicLab.locator('#lab-case option').count(),17);
- assert.match(await publicLab.locator('#lab-case-info').textContent(),/^1 \/ 17/);
- await publicLab.locator('#lab-prev').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'g1-terrain');
+ assert.equal(await publicLab.locator('#lab-case option').count(),18);
+ assert.match(await publicLab.locator('#lab-case-info').textContent(),/^1 \/ 18/);
+ await publicLab.locator('#lab-prev').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'g1-network');
  await publicLab.locator('#lab-next').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'v6-overview');
  await publicLab.locator('#lab-next').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'v6-housing');
  await publicLab.locator('#lab-exit').click();assert.deepEqual(publicLabErrors,[]);await publicLab.close();
@@ -396,6 +396,7 @@ try{
   assert.deepEqual(await labPage.locator('#lab-current').evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1600,1000]);assert.match(await labPage.locator('#lab-current-label').textContent(),new RegExp('grid'+n+'x'+n));
   await writeFile('visual-artifacts/spatial-grid'+n+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
  }
+ await labPage.locator('#lab-case').selectOption('g1-network');assert.equal(await labPage.locator('#lab-grid-size').isDisabled(),true);assert.match(await labPage.locator('#lab-resolution-info').textContent(),/10 independent nodes/);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());await writeFile('visual-artifacts/spatial-network.png',Buffer.from((await labPage.locator('#lab-current').getAttribute('src')).split(',')[1],'base64'));await labPage.locator('#lab-close').click();await labPage.locator('#lab-case').selectOption('g1-overview');
  assert.equal(spatialImages.size,4);await labPage.locator('#lab-grid-size').selectOption('4');await labPage.locator('#lab-grid-lines').check();await labPage.locator('#lab-grid-lines').uncheck();
  await labPage.locator('#lab-benchmark').click();await labPage.waitForFunction(()=>document.getElementById('lab-benchmark-result').textContent.includes('CPU p95'),{},{timeout:30000});
  await labPage.locator('#lab-case').selectOption('v6-overview');

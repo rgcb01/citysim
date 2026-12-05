@@ -1,3 +1,4 @@
+import {createSpatialRoadGraph,spatialRoadRoute} from './traffic.mjs?v=0.13.37';
 // Immutable, hand-authored regression fixture. Layout ID and camera framing
 // are part of the screenshot contract: don't change v1 without a new ID.
 export const LAB_ID='roads-v1';
@@ -77,12 +78,26 @@ export const SPATIAL_LAB_CASES=[
  {id:'g1-overview',name:'45 · Spatial resolution overview',x:0,y:0,zoom:2.05,notes:'Same world dimensions, road width and terrain profile at every grid resolution.'},
  {id:'g1-roads',name:'46 · Road anchor precision',x:-3,y:-2,zoom:3.15,notes:'Identical target control points snapped to the selected microgrid.'},
  {id:'g1-buildings',name:'47 · Building footprint precision',x:-3,y:3,zoom:3.15,notes:'Identical target footprint bounds snapped to the selected microgrid.'},
- {id:'g1-terrain',name:'48 · Terrain mesh precision',x:4,y:0,zoom:3.15,notes:'Sample the same continuous hill using finer or coarser low-poly triangles.'}
+ {id:'g1-terrain',name:'48 · Terrain mesh precision',x:4,y:0,zoom:3.15,notes:'Sample the same continuous hill using finer or coarser low-poly triangles.'},
+ {id:'g1-network',name:'Independent road nodes (prototype)',x:0,y:0,zoom:5,notes:'Two parallel narrow roads in one parcel; only the far-end connector allows transfer.'}
 ];
 export const SPATIAL_DIVISIONS=[1,2,4,8];
 export function spatialHeight(x,y){
  const t=Math.max(0,Math.min(1,(x-1)/6));
  return 24*t*t*(3-2*t)*(.75+.25*Math.cos(y*.43));
+}
+export function makeIndependentRoadStudy(){
+ const nodes=[],edges=[];
+ // Two distinct narrow roads in the same row of parcels. Only the
+ // explicit connector at the east end joins them.
+ for(let i=0;i<5;i++){
+  const x=-2+i+.125;
+  nodes.push({id:'a'+i,x,y:.25},{id:'b'+i,x,y:.75});
+  if(i)edges.push({id:'a-'+i,a:'a'+(i-1),b:'a'+i,type:'road',backward:false},{id:'b-'+i,a:'b'+i,b:'b'+(i-1),type:'road',backward:false});
+ }
+ edges.push({id:'turn',a:'a4',b:'b4',type:'road',backward:false});
+ const graph=createSpatialRoadGraph(nodes,edges);
+ return {graph,route:spatialRoadRoute(graph,'a0','b0')};
 }
 export function makeSpatialStudy(divisions=4){
  if(!SPATIAL_DIVISIONS.includes(divisions))throw Error('Unsupported spatial subdivision');

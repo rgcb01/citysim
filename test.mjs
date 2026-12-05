@@ -2286,3 +2286,24 @@ import {roadSegmentRecord,clipRoadSegment} from './traffic.mjs';
  assert.ok(!e.roadSegmentsAt(s,k).some(v=>v.id===span.id));
 }
 console.log('Independent segment identity, clipped parcel fragments, grade separation and demolition passed');
+
+import {createSpatialRoadGraph,spatialRoadRoute,spatialGraphFromCity} from './traffic.mjs';
+import {makeIndependentRoadStudy} from './visual-lab.mjs';
+{
+ const {graph,route}=makeIndependentRoadStudy();
+ assert.equal(graph.nodes.size,10);assert.equal(graph.segments.size,9);
+ assert.deepEqual(graph.parcels.get('-2,0'),['a0','b0']);
+ assert.deepEqual(route.nodes,['a0','a1','a2','a3','a4','b4','b3','b2','b1','b0']);
+ assert.equal(route.minutes,119);
+ assert.equal(spatialRoadRoute(graph,'b0','a0'),null);
+ const isolated=createSpatialRoadGraph([...graph.nodes.values()],[...graph.segments.values()].filter(e=>e.id!=='turn'));
+ assert.equal(spatialRoadRoute(isolated,'a0','b0'),null);
+ const crossing=createSpatialRoadGraph([{id:'a',x:0,y:.5},{id:'b',x:1,y:.5},{id:'c',x:.5,y:0},{id:'d',x:.5,y:1}],[{id:'ab',a:'a',b:'b'},{id:'cd',a:'c',b:'d'}]);
+ assert.equal(spatialRoadRoute(crossing,'a','d'),null);
+ assert.throws(()=>createSpatialRoadGraph([{id:'a',x:0,y:0},{id:'a',x:1,y:1}],[]));
+ const e=createEngine(24),s=e.fresh('spatial-adapter');for(const v of s.tiles){v.terrain='grass';v.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:13,y:12},{x:18,y:12},'citystreet','grid',0,{roadProfile:'street-oneway'}).error,null);
+ const adapted=spatialGraphFromCity(s),start=String(e.id(14,12)),end=String(e.id(17,12));
+ assert.ok(spatialRoadRoute(adapted,start,end));assert.equal(spatialRoadRoute(adapted,end,start),null);
+}
+console.log('Geometry-first graph prototype, independent same-parcel nodes and explicit directed routes passed');

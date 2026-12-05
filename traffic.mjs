@@ -139,6 +139,61 @@ export function clipRoadSegment(segment,x,y,padding=0){
  const point=t=>({x:start.x+dx*t,y:start.y+dy*t,deck:segment.deckStart+(segment.deckEnd-segment.deckStart)*t});
  return {from:lo,to:hi,start:point(lo),end:point(hi)};
 }
+// Experimental geometry-first graph. IDs are explicit, not parcel IDs.
+// Geometric contact never creates a link; only declared edges do.
+export function createSpatialRoadGraph(nodes,edges){
+ const byId=new Map(),adjacency=new Map(),segments=new Map(),parcels=new Map();
+ for(const node of nodes){
+  const {id,x,y,deck=0}=node;
+  if(typeof id!=='string'||!id||byId.has(id)||![x,y,deck].every(Number.isFinite))throw Error('Invalid spatial road node');
+  byId.set(id,{id,x,y,deck});adjacency.set(id,[]);
+  const key=Math.floor(x)+','+Math.floor(y);
+  if(!parcels.has(key))parcels.set(key,[]);parcels.get(key).push(id);
+ }
+ for(const edge of edges){
+  const {id,a,b,type='citystreet',forward=true,backward=true}=edge,start=byId.get(a),end=byId.get(b);
+  if(typeof id!=='string'||!id||segments.has(id)||!start||!end||a===b||!isRoadTool(type)||typeof forward!=='boolean'||typeof backward!=='boolean'||!forward&&!backward)throw Error('Invalid spatial road segment');
+  const length=Math.hypot(end.x-start.x,end.y-start.y);
+  if(length<1e-9)throw Error('Zero-length spatial road segment');
+  const minutes=length*roadTypes[type].minutes;
+  const segment={id,a,b,start,end,deckStart:start.deck,deckEnd:end.deck,type,forward,backward,length,minutes};
+  segments.set(id,segment);
+  if(forward)adjacency.get(a).push({to:b,id,minutes});
+  if(backward)adjacency.get(b).push({to:a,id,minutes});
+ }
+ return {nodes:byId,segments,adjacency,parcels};
+}
+// Stable IDs and explicit directional edges allow independent nodes in a
+// parcel. Dijkstra uses a binary heap rather than scanning all nodes.
+export function spatialRoadRoute(graph,start,end){
+ if(!graph.nodes.has(start)||!graph.nodes.has(end))return null;
+ const distance=new Map([[start,0]]),previous=new Map(),heap=[];
+ const less=(a,b)=>a.d<b.d||a.d===b.d&&a.id<b.id;
+ function push(v){let i=heap.length;heap.push(v);while(i){const p=(i-1)>>1;if(!less(v,heap[p]))break;heap[i]=heap[p];i=p;}heap[i]=v;}
+ function pop(){const root=heap[0],v=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&less(heap[j+1],heap[j]))j++;if(!less(heap[j],v))break;heap[i]=heap[j];i=j;}heap[i]=v;}return root;}
+ push({id:start,d:0});
+ while(heap.length){
+  const {id,d}=pop();if(d!==distance.get(id))continue;if(id===end)break;
+  for(const edge of graph.adjacency.get(id)){const next=d+edge.minutes;if(next>=(distance.get(edge.to)??Infinity))continue;distance.set(edge.to,next);previous.set(edge.to,{from:id,edge:edge.id});push({id:edge.to,d:next});}
+ }
+ if(!distance.has(end))return null;
+ const nodes=[end],segments=[];for(let at=end;at!==start;){const p=previous.get(at);segments.push(p.edge);at=p.from;nodes.push(at);}
+ return {nodes:nodes.reverse(),segments:segments.reverse(),minutes:distance.get(end)};
+}
+// Adapter for regression comparisons; the current live graph stays intact.
+export function spatialGraphFromCity(state){
+ const N=state.size||Math.sqrt(state.tiles.length),nodes=[],edges=[],seen=new Set(),rings=detectRoundabouts(state,N),legal=new Map();
+ for(let k=0;k<state.tiles.length;k++)if(state.tiles[k].kind==='road'){
+  nodes.push({id:String(k),...roadPoint(state,k,N),deck:roadDeck(state.tiles[k])});
+  legal.set(k,new Set(drivingNeighbors(state,k,N,rings)));
+ }
+ for(const k of legal.keys())for(const j of roadNeighbors(state,k,N)){
+  const r=roadSegmentRecord(state,k,j,N);if(!r||seen.has(r.id))continue;seen.add(r.id);
+  const forward=legal.get(r.a).has(r.b),backward=legal.get(r.b).has(r.a);
+  if(forward||backward)edges.push({id:r.id,a:String(r.a),b:String(r.b),type:r.type,forward,backward});
+ }
+ return createSpatialRoadGraph(nodes,edges);
+}
 // Multi-source Dijkstra, in travel minutes. Service coverage still uses
 // parcel distance; this tree is for trips only.
 export function fastestRoadTree(state,starts,roads=null,penalties=null,roundabouts=detectRoundabouts(state)){
