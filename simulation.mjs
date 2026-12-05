@@ -1,4 +1,4 @@
-import {syncCityRoadGraph,beginRoadMutation} from './road-graph.mjs?v=0.13.41';
+import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry} from './road-graph.mjs?v=0.13.42';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
 import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.16';
 export function createEngine(N=128){
@@ -924,7 +924,10 @@ function basePlan(s,from,to,kind,mode="grid",level=0,options=null){
  if(isRoadTool(kind)&&validCell(from)&&validCell(to)&&(options?.bridge===true||level!==0||separatedRoad(s.tiles[id(from.x,from.y)])))return elevatedPlan(s,from,to,kind,mode,level,options?.bridge===true);
  if(kind==="flatten")return ["retainWall","removeWall"].includes(options?.terrainMode)?retainingPlan(s,from,to,options):options?.terrainMode?terrainBrushPlan(s,from,to,options):flattenPlan(s,from,to);
  const fine=!closed&&isRoadTool(kind)&&validCell(from)&&validCell(to)&&isFinePoint(from)&&isFinePoint(to);
- const cells=closed?closedRoadCells(from,to,mode):fine?fineRoadFootprint(s,from,to,freeCurve?"curve":roadModes.includes(mode)?mode:"grid",freeCurve?options.curveControl:null):footprint(from,to,kind,mode);
+ // The continuous graph alignment is the source of the fine free-curve
+ // preview; the existing parcel planner reserves its compatibility footprint.
+ const alignment=freeCurve?planFreeAlignment({...fineEndpoint(s,from),z:terrainElevation(s.tiles[id(from.x,from.y)])/3},{...fineEndpoint(s,to),z:terrainElevation(s.tiles[id(from.x,from.y)])/3},{...options.curveControl,z:terrainElevation(s.tiles[id(from.x,from.y)])/3},N):null;
+ const cells=alignment?alignment.cells.map(c=>s.tiles[id(c.x,c.y)].kind==='road'?{x:c.x,y:c.y}:c):closed?closedRoadCells(from,to,mode):fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);
  if(freeCurve&&new Set(cells.map(c=>id(c.x,c.y))).size!==cells.length)return {cells,changes:[],cost:0,error:"Curve doubles back into a parcel"};
  if(!cells.length||(!zones[kind]&&!isRoadTool(kind)))return {cells,cost:0,changes:[],error:closed?'Drag a larger shape within the map':'Invalid construction'};
  const roundabout=closed&&mode==='roundabout';
@@ -997,7 +1000,7 @@ function basePlan(s,from,to,kind,mode="grid",level=0,options=null){
   if(!root||root.size!==cells.length||cells.some(c=>rings.get(id(c.x,c.y))?.id!==root.id))error='Roundabout conflicts with existing roads or approaches';
  }
  if(!error&&cost>s.money)error="Not enough funds";
- return {cells,cost,changes,links,anchors,micro,fine,error,gradeEdges,ramps,closed,roundabout};
+ return {cells,cost,changes,links,anchors,micro,fine,error,gradeEdges,ramps,closed,roundabout,...(alignment?{geometry:alignment.pieces}:{})};
 }
 // A parallel pair is two independently routed corridors, committed as one
 // transaction. At this stage only centered, cardinal ground paths are supported.
@@ -1090,6 +1093,7 @@ function buildAreaLegacy(s,from,to,kind,mode="grid",level=0,options=null){
  if(p.roundabout)for(const c of p.cells)s.tiles[id(c.x,c.y)].roundaboutBuilt=true;
  for(const {k,anchor} of p.anchors||[])s.tiles[k].roadAnchor=[...anchor];
  for(const {k,j,key,reverse} of p.links||[]){const a=s.tiles[k],b=s.tiles[j];a.roadLinks=[...new Set([...(a.roadLinks||[]),key])];b.roadLinks=[...new Set([...(b.roadLinks||[]),reverse])];}
+ if(p.geometry)commitRoadGeometry(s,p.geometry);
  s.money-=p.cost;capitalSpend(s,isRoadTool(kind)?'roads':'zoning',p.cost);if(isRoadTool(kind))syncCitizens(s);return p;
 }
 // Separate market segments. Demand is a bounded pressure index, not a
