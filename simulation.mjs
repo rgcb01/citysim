@@ -990,7 +990,33 @@ function basePlan(s,from,to,kind,mode="grid",level=0,options=null){
  if(!error&&cost>s.money)error="Not enough funds";
  return {cells,cost,changes,links,anchors,micro,fine,error,gradeEdges,ramps,closed,roundabout};
 }
+// A parallel pair is two independently routed corridors, committed as one
+// transaction. At this stage only centered, cardinal ground paths are supported.
+function parallelRoadPlan(s,from,to,kind,level,options){
+ const fail=(error,cells=[],paths=[])=>({error,cells,paths,changes:[],cost:0,parallel:true});
+ if(!isRoadTool(kind)||level!==0||options.bridge||options.convert||!validCell(from)||!validCell(to))return fail("Parallel roads require ground endpoints");
+ const gap=Number(options.parallelGap),side=options.parallelSide==='left'?-1:1;
+ if(!Number.isInteger(gap)||gap<2||gap>8)return fail("Choose spacing of 2–8 parcels");
+ const dx=to.x-from.x,dy=to.y-from.y;
+ if((!dx&&!dy)||(dx&&dy))return fail("Draw a straight cardinal corridor");
+ const a={x:from.x,y:from.y},b={x:to.x,y:to.y},offset={x:-Math.sign(dy)*gap*side,y:Math.sign(dx)*gap*side};
+ const c={x:a.x+offset.x,y:a.y+offset.y},d={x:b.x+offset.x,y:b.y+offset.y};
+ const first=roadFootprint(a,b,'diagonal'),second=validCell(c)&&validCell(d)?roadFootprint(c,d,'diagonal'):[];
+ if(!second.length)return fail("Second road would leave the map",first,[first]);
+ const paths=[first,second],cells=paths.flat();
+ // Avoid silently misaligning existing fine roads or adopting elevated decks.
+ if(cells.some(p=>{const t=s.tiles[id(p.x,p.y)];return t.kind==='road'&&(separatedRoad(t)||validRoadAnchor(t.roadAnchor)&&t.roadAnchor.some(v=>v!==1.5));}))return fail("Parallel pair requires centered ground roads",cells,paths);
+ const single={...options,parallel:false};
+ const p=plan(s,a,b,kind,'diagonal',0,single);
+ const q=options.parallelReverse===false?plan(s,c,d,kind,'diagonal',0,single):plan(s,d,c,kind,'diagonal',0,single);
+ if(p.error||q.error)return fail(p.error||q.error,cells,paths);
+ const cost=p.cost+q.cost;
+ if(cost>s.money)return fail("Not enough funds for both roads",cells,paths);
+ const combine=key=>[...(p[key]||[]),...(q[key]||[])];
+ return {cells,paths,parallel:true,spacing:gap,cost,error:null,changes:combine('changes'),links:combine('links'),anchors:combine('anchors'),micro:[],fine:false,gradeEdges:combine('gradeEdges'),profileEdits:combine('profileEdits'),ramps:(p.ramps||0)+(q.ramps||0)};
+}
 function plan(s,from,to,kind,mode="grid",level=0,options=null){
+ if(options?.parallel===true)return parallelRoadPlan(s,from,to,kind,level,options);
  const p=basePlan(s,from,to,kind,mode,level,options),key=options?.roadProfile;
  if(p.error||!isRoadTool(kind)||key==null||key==='default')return p;
  if(!validRoadProfile(kind,key))return {...p,error:"Invalid road profile"};

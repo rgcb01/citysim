@@ -315,6 +315,12 @@ try{
  assert.equal(chainSaved.tiles[roadEngine.id(67,64)].kind,'road');assert.equal(chainSaved.tiles[roadEngine.id(67,67)].kind,'road');assert.equal(chainSaved.tiles[roadEngine.id(66,66)].kind,null);
  await chainPage.mouse.click(cx,cy+84);await chainPage.mouse.click(cx+24,cy+96,{button:'right'});assert.match(await chainPage.locator('#notice').textContent(),/Continuous road ended/);
  assert.deepEqual(chainErrors,[]);await chainPage.close();
+ const pairPage=await browser.newPage({viewport:{width:1280,height:800}}),pairErrors=[];
+ pairPage.on('pageerror',e=>pairErrors.push(e.message));await pairPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
+ await pairPage.goto('http://127.0.0.1:8765/');await pairPage.locator('#pause').click();await selectBuildTool(pairPage,'citystreet');await pairPage.locator('#road-action').selectOption('parallel');await pairPage.locator('#road-parallel-gap').selectOption('3');
+ const pm=await pairPage.locator('#map').boundingBox(),px=pm.x+pm.width/2,py=pm.y+pm.height*.45;
+ await pairPage.mouse.move(px+48,py+36);await pairPage.mouse.down();await pairPage.mouse.move(px+120,py+72,{steps:6});assert.match(await pairPage.locator('#road-hud-detail').textContent(),/Two roads/);await pairPage.mouse.up();await pairPage.locator('#save').click();
+ const pairSaved=await pairPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));assert.equal(pairSaved.tiles[roadEngine.id(69,64)].kind,'road');assert.equal(pairSaved.tiles[roadEngine.id(69,67)].kind,'road');assert.equal(pairSaved.tiles[roadEngine.id(69,65)].kind,null);assert.deepEqual(pairErrors,[]);await pairPage.close();
  console.log('Road layout, continuous clicks, fine-grid construction and elevation keyboard drag/save passed');
  const publicLab=await browser.newPage({viewport:{width:1600,height:1000}}),publicLabErrors=[];
  publicLab.on('pageerror',e=>publicLabErrors.push(e.message));

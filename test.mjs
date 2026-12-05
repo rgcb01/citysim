@@ -2296,3 +2296,20 @@ import {roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometr
  const nodes=[{k:3,px:7,py:0},{k:1,px:-7,py:0},{k:2,px:20,py:0}];assert.equal(closestRoadNode(start,nodes).k,1);assert.equal(closestRoadNode(start,nodes,4),null);
 }
 console.log('Road assistance: density spacing, angular snapping, axis lock and nearest projected node passed');
+
+// Parallel construction commits only if both roads can be built.
+{
+ const e=createEngine(24),s=e.fresh('parallel-pair');for(const t of s.tiles){t.terrain='grass';t.elevation=0;t.kind=null;t.zone=null;}s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ const a={x:3,y:5},b={x:8,y:5},options={parallel:true,parallelGap:3,parallelSide:'right',parallelReverse:true,roadProfile:'street-oneway'};
+ const before=JSON.stringify(s),p=e.plan(s,a,b,'citystreet','diagonal',0,options);
+ assert.equal(p.error,null);assert.equal(p.paths.length,2);assert.equal(p.changes.length,12);assert.equal(JSON.stringify(s),before);
+ const cash=s.money;assert.equal(e.buildArea(s,a,b,'citystreet','diagonal',0,options).error,null);assert.equal(s.money,cash-p.cost);
+ for(let x=3;x<=8;x++){assert.equal(s.tiles[e.id(x,5)].kind,'road');assert.equal(s.tiles[e.id(x,8)].kind,'road');assert.equal(s.tiles[e.id(x,6)].kind,null);assert.equal(s.tiles[e.id(x,7)].kind,null);}
+ const rings=new Map();assert.ok(drivingNeighbors(s,e.id(4,5),24,rings).includes(e.id(5,5)));assert.ok(!drivingNeighbors(s,e.id(4,5),24,rings).includes(e.id(3,5)));
+ assert.ok(drivingNeighbors(s,e.id(5,8),24,rings).includes(e.id(4,8)));assert.ok(!drivingNeighbors(s,e.id(5,8),24,rings).includes(e.id(6,8)));
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(saved.tiles[e.id(5,8)].roadFlow,s.tiles[e.id(5,8)].roadFlow);
+ s.tiles[e.id(6,16)].kind='park';const blocked=JSON.stringify(s);assert.ok(e.buildArea(s,{x:3,y:13},{x:8,y:13},'citystreet','diagonal',0,options).error);assert.equal(JSON.stringify(s),blocked);
+ const poor={...s,money:1};const snapshot=JSON.stringify(poor);assert.ok(e.buildArea(poor,{x:3,y:18},{x:8,y:18},'citystreet','diagonal',0,options).error);assert.equal(JSON.stringify(poor),snapshot);
+ assert.ok(e.plan(s,{x:3,y:22},{x:8,y:22},'citystreet','diagonal',0,options).error);
+}
+console.log('Atomic parallel roads, opposite one-way flows, persistence and blocked pair rejection passed');
