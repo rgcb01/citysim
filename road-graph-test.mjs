@@ -79,8 +79,55 @@ import {makeGraphFixture,drawLabRoad,snapLabPoint} from './graph-lab-model.mjs';
  const elevated=snapLabPoint(g,point(14,8,1));assert.equal(elevated.hit.edge,before.edges[1].id);
  assert.equal(snapLabPoint(g,point(14,8,2)).hit,null);
  const a=cubicRoadPoint(g.edgePoints(ground.id),.2),b=cubicRoadPoint(g.edgePoints(ground.id),.8);
- const pair=drawLabRoad(g,a,b,{control:point(15,15)});assert.equal(pair.graph.serialize().edges.length,5);
+ const pair=drawLabRoad(g,a,b,{control:point(15,22)});assert.equal(pair.graph.serialize().edges.length,5);
  assert.equal(pair.graph.neighbors(pair.from).length,3);assert.equal(pair.graph.neighbors(pair.to).length,3);
  assert.throws(()=>drawLabRoad(g,p,p));assert.deepEqual(g.serialize(),before);
 }
 console.log('F3.3 sandbox: atomic segment connections, dual splits, elevation filtering and cancellation passed');
+
+import {roadConflicts} from './road-clearance.mjs';
+{
+ const g=createRoadGraph(),a=g.addNode(point(0,0)),b=g.addNode(point(10,0)),edge=g.addEdge(a,b,{width:.8});
+ const add=(x,y,X,Y,z=0,width=.54)=>g.addEdge(g.addNode(point(x,y,z)),g.addNode(point(X,Y,z)),{width});
+ const crossing=add(5,-2,5,2);assert.deepEqual(roadConflicts(g,crossing),[{type:'road',id:edge}]);g.removeEdge(crossing);
+ const over=add(5,-2,5,2,1);assert.deepEqual(roadConflicts(g,over),[]);
+ const under=add(5,-2,5,2,-1);assert.deepEqual(roadConflicts(g,under),[]);
+ const tight=add(0,.6,10,.6);assert.ok(roadConflicts(g,tight).some(c=>c.id===edge));g.removeEdge(tight);
+ const clear=add(0,1,10,1);assert.deepEqual(roadConflicts(g,clear),[]);
+ const low=add(7,-2,7,2,.3);assert.ok(roadConflicts(g,low).some(c=>c.id===edge));g.removeEdge(low);
+ const obstacle={id:'house',xMin:4,xMax:6,yMin:.35,yMax:.7,zMin:0,zMax:.5};
+ assert.ok(roadConflicts(g,edge,{obstacles:[obstacle]}).some(c=>c.id==='house'));
+ assert.ok(!roadConflicts(g,over,{obstacles:[obstacle]}).some(c=>c.id==='house'));
+}
+{
+ const g=createRoadGraph(),a=g.addNode(point(0,0)),b=g.addNode(point(10,0)),e=g.addEdge(a,b);
+ const snapshot=g.serialize();
+ assert.throws(()=>drawLabRoad(g,point(5,-2),point(5,2),{snap:false}),/footprint conflicts/);assert.deepEqual(g.serialize(),snapshot);
+ const junction=drawLabRoad(g,point(5,0),point(5,3));assert.equal(junction.graph.serialize().edges.length,3);
+ const elevated=drawLabRoad(g,point(5,-2,1),point(5,2,1));assert.equal(elevated.graph.serialize().edges.length,2);
+ assert.throws(()=>drawLabRoad(g,point(2,3),point(8,3),{obstacles:[{id:'house',xMin:4,xMax:5,yMin:3.2,yMax:4,zMin:0,zMax:1}]}),/building/);
+ assert.deepEqual(g.serialize(),snapshot);
+}
+console.log('F3.4 clearance: road widths, same-level rejection, bridges/tunnels, buildings and atomic junction construction passed');
+
+import {makeStructureFixture,drawLabStructure} from './graph-lab-model.mjs';
+{
+ const g=makeStructureFixture(),s=g.serialize(),degree=n=>s.edges.filter(e=>e.from===n.id||e.to===n.id).length;
+ assert.equal(s.nodes.filter(n=>degree(n)===4).length,1);assert.equal(s.nodes.filter(n=>degree(n)===3).length,2);
+ assert.equal(s.edges.filter(e=>{const p=g.edgePoints(e.id);return p[0].z!==p[3].z;}).length,4);
+ assert.ok(s.edges.some(e=>g.edgePoints(e.id).every(p=>p.z===1)));assert.ok(s.edges.some(e=>g.edgePoints(e.id).every(p=>p.z===-1)));
+}
+{
+ const g=createRoadGraph(),a=g.addNode(point(0,7)),b=g.addNode(point(20,7));g.addEdge(a,b);
+ const original=g.serialize();
+ for(const structure of ['bridge','tunnel']){
+  const r=drawLabStructure(g,point(10,0),point(10,14),{structure,level:1});
+  assert.equal(r.graph.serialize().edges.length,4);assert.equal(r.graph.serialize().nodes.length,6);
+  assert.deepEqual(g.serialize(),original);
+  assert.equal(r.graph.neighbors(r.from).length,1);
+ }
+ assert.throws(()=>drawLabStructure(g,point(3,0),point(3,6),{structure:'bridge'}),/both ramps/);
+ assert.throws(()=>drawLabStructure(g,point(3,0),point(3,1,1),{structure:'ramp'}),/25%/);
+ const ramp=drawLabStructure(g,point(2,0),point(6,0,1),{structure:'ramp'});assert.equal(ramp.graph.serialize().edges.length,2);
+}
+console.log('Structure lab: fixed X/T/Y, bridges, tunnels, ramps and atomic grade checks passed');
