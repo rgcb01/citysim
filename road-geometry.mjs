@@ -226,3 +226,18 @@ export function junctionSurface(a,arms,width,z,extra=0){
   }
   return true;
  }
+
+// Rotate the world about its center, preserving heights and tile identity.
+export function cameraPoint(x,y,size,rotation=0){
+ switch((rotation%4+4)%4){case 1:return {x:size-y,y:x};case 2:return {x:size-x,y:size-y};case 3:return {x:y,y:size-x};default:return {x,y};}
+}
+export function cameraCell(x,y,size,rotation=0){
+ return cameraPoint(x,y,size-1,rotation);
+}
+export function cameraDepth(x,y,size,rotation=0){
+ const p=cameraPoint(x,y,size,rotation);return p.x+p.y;
+}
+export function cameraFrontSides(rotation=0){
+ const p=cameraPoint(1,0,0,-rotation),q=cameraPoint(0,1,0,-rotation);
+ return [[p.x,p.y],[q.x,q.y]];
+}

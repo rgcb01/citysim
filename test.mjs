@@ -2184,3 +2184,17 @@ import {commuterPool as urbanLabPool,trafficFrame as urbanLabCars,pedestrianFram
  assert.equal(approachStopLine(sample,.5).length,0);
 }
 console.log('Living city lab, real commuters, deterministic fixture and incoming stop lines passed');
+
+import {cameraPoint,cameraCell,cameraDepth,cameraFrontSides} from './road-geometry.mjs';
+{
+ for(let r=0;r<4;r++){
+  for(const [x,y] of [[0,0],[127,127],[17,83],[64,64]]){
+   const p=cameraCell(x,y,128,r);assert.deepEqual(cameraCell(p.x,p.y,128,-r),{x,y});
+   assert.ok(p.x>=0&&p.x<128&&p.y>=0&&p.y<128);
+   for(const [dx,dy] of cameraFrontSides(r))assert.equal(cameraDepth(x+dx,y+dy,128,r)-cameraDepth(x,y,128,r),1);
+  }
+  const p=cameraPoint(12.125,37.875,128,r);assert.deepEqual(cameraPoint(p.x,p.y,128,-r),{x:12.125,y:37.875});
+ }
+ assert.deepEqual(cameraPoint(64,64,128,3),{x:64,y:64});
+}
+console.log('Four camera orientations, inverse fine-grid picking and front-facing depth passed');
