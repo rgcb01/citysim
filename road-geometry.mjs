@@ -27,15 +27,16 @@ export function hull(points){
 export function junctionSurface(a,arms,width,z,extra=0){
  const w=width+extra;
  if(!arms.length)return [[a.x-w,a.y-w,z],[a.x+w,a.y-w,z],[a.x+w,a.y+w,z],[a.x-w,a.y+w,z]];
- const pts=arms.flatMap(v=>{const s=section(a,v.b,v.c,0,width,v.width,z,v.z,extra);return [s.left,s.right];});
+ const sample=v=>v.sample?v.sample(0,extra):section(a,v.b,v.c,0,width,v.width,z,v.z,extra);
+ const pts=arms.flatMap(v=>{const s=sample(v);return [s.left,s.right];});
  if(arms.length===1){
-  const s=section(a,arms[0].b,arms[0].c,0,width,arms[0].width,z,arms[0].z,extra);
+  const s=sample(arms[0]);
   const cap=Math.min(.23,w*.85);
   pts.push([s.left[0]-s.ny*cap,s.left[1]+s.nx*cap,z],[s.right[0]-s.ny*cap,s.right[1]+s.nx*cap,z]);
  }
  // Fill the inner corners between adjacent arms with bounded tangent
  // fillets. Keep dead ends and two-arm bends on their original path.
- if(arms.length<3||arms.some(v=>v.c||Math.abs(v.z-z)>1e-8))return hull(pts);
+ if(arms.length<3||arms.some(v=>v.c||v.sample||Math.abs(v.z-z)>1e-8))return hull(pts);
  const dirs=arms.map(v=>{
   const dx=v.b.x-a.x,dy=v.b.y-a.y,len=Math.hypot(dx,dy);
   return {x:dx/(len||1),y:dy/(len||1),len,angle:Math.atan2(dy,dx)};
@@ -64,7 +65,7 @@ export function junctionSurface(a,arms,width,z,extra=0){
  // Trim the two arms near their common node and insert a tangent-continuous
  // quadratic fillet. The remaining edge still meets its neighbor at .5.
  export function roadCorner(anchor,arms,width,z,edgeExtra=.06){
-  if(arms.length!==2||arms.some(v=>v.c||Math.abs(v.width-width)>1e-8))return null;
+  if(arms.length!==2||arms.some(v=>v.c||v.sample||Math.abs(v.width-width)>1e-8))return null;
   const [u,v]=arms,dx=u.b.x-anchor.x,dy=u.b.y-anchor.y,ex=v.b.x-anchor.x,ey=v.b.y-anchor.y;
   const du=Math.hypot(dx,dy),dv=Math.hypot(ex,ey);if(du<.3||dv<.3)return null;
   const dot=(dx*ex+dy*ey)/(du*dv);if(dot<-.985||dot>.92)return null;
@@ -105,6 +106,12 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const u=unit(3*(q*q*(b.x-a.x)+2*q*t*(c.x-b.x)+t*t*(d.x-c.x)),3*(q*q*(b.y-a.y)+2*q*t*(c.y-b.y)+t*t*(d.y-c.y)));
   const nx=-u.y,ny=u.x,z=z0+(z1-z0)*t,w=w0+(w1-w0)*t+extra;
   return {x,y,z,nx,ny,w,left:[x+nx*w,y+ny*w,z],right:[x-nx*w,y-ny*w,z]};
+ }
+ // The stored graph edge is oriented from the drawing node to its neighbor.
+ // Both halves use the same curve and match at t=.5 even with differing widths.
+ export function graphRoadSampler(points,w0,w1,z0,z1){
+  if(!Array.isArray(points)||points.length!==4||points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))throw Error('Invalid graph road controls');
+  return (t,extra=0)=>cubicSection(...points,t,w0,w1,z0,z1,extra);
  }
  export function roundaboutApproach(center,radius,node,outer,width,z,zOuter){
   const radial=unit(node.x-center.x,node.y-center.y),angle=Math.atan2(radial.y,radial.x);
@@ -166,7 +173,7 @@ export function junctionSurface(a,arms,width,z,extra=0){
  // Street furniture and raised medians are restricted to straight through
  // nodes, keeping junctions, tight bends and merge areas unobstructed.
  export function straightThrough(anchor,arms){
-  if(arms.length!==2||arms.some(v=>v.c||v.access||v.ring))return false;
+  if(arms.length!==2||arms.some(v=>v.c||v.sample||v.access||v.ring))return false;
   const [p,q]=arms.map(v=>({x:v.b.x-anchor.x,y:v.b.y-anchor.y}));
   const d=Math.hypot(p.x,p.y)*Math.hypot(q.x,q.y);
   return d>.5&&(p.x*q.x+p.y*q.y)/d<-.985;
