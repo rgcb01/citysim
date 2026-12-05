@@ -238,7 +238,7 @@ try{
  await roadPage.goto('http://127.0.0.1:8765/');
  await roadPage.locator('#pause').click();
  await selectBuildTool(roadPage,'citystreet');
- await roadPage.locator('#road-mode').selectOption('diagonal');
+ await roadPage.locator('[data-road-shape="diagonal"]').click();assert.equal(await roadPage.locator('#road-mode').inputValue(),'diagonal');assert.equal(await roadPage.locator('[data-road-shape="diagonal"]').getAttribute('aria-pressed'),'true');await roadPage.locator('#road-guides').uncheck();await roadPage.locator('#road-guides').check();
  const rm=await roadPage.locator('#map').boundingBox(),rx=rm.x+rm.width/2,ry=rm.y+rm.height*.45;
  await roadPage.mouse.move(rx,ry+12);await roadPage.mouse.down();await roadPage.mouse.move(rx,ry+60,{steps:8});await roadPage.mouse.up();
  await roadPage.locator('#save').click();
@@ -257,6 +257,7 @@ try{
  assert.deepEqual(fineSaved.tiles[roadEngine.id(69,64)].roadAnchor,[1,1]);
  assert.deepEqual(roadErrors,[]);
  // Raise the selected road while dragging and save the resulting deck.
+ await roadPage.locator('#road-action').selectOption('bridge');assert.equal(await roadPage.locator('#road-level').inputValue(),'1');assert.match(await roadPage.locator('#road-hud-level').textContent(),/Bridge/);await roadPage.locator('#road-action').selectOption('build');assert.equal(await roadPage.locator('#road-level').inputValue(),'0');
  await roadPage.locator('#road-mode').selectOption('grid');
  await roadPage.locator('#road-snap').selectOption('parcel');
  await selectBuildTool(roadPage,'citystreet');
