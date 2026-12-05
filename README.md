@@ -197,3 +197,6 @@ The road HUD adds opt-in continuous clicks for ground-level open roads: click a 
 
 ### F2 parallel roads (0.13.38)
 Choose Roads > Action > Parallel roads, then drag the first corridor. The second follows at a configurable 2–8 parcel centerline spacing on either side of travel. The preview shows both paths and the combined cost. Choose the same or opposite direction for directional road profiles; each carriageway retains its own routing and profile. Both roads are validated before charging and committed together. This initial version is ground-level, cardinal and parcel-centered only; curved offsets, arbitrary angles, individual profile selection and stacked parallel decks remain future work.
+
+### F2 free curve control (0.13.39)
+Free curve is a three-click ground-road tool: start, control point, destination. A dashed control polygon and the planned fine road show the bend before commit. The control point sets a quadratic Bézier curve; the road does not pass directly through the control point. The planner uses continuous local anchors and existing occupancy, cost, collision and routing validation, rejects doubling back and preserves the previous drag curve mode. Escape/right click cancels. Fine topology still uses a single road node per parcel; true arbitrary spline topology, tight loops and elevated free curves are not supported yet.

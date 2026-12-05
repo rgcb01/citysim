@@ -321,6 +321,16 @@ try{
  const pm=await pairPage.locator('#map').boundingBox(),px=pm.x+pm.width/2,py=pm.y+pm.height*.45;
  await pairPage.mouse.move(px+48,py+36);await pairPage.mouse.down();await pairPage.mouse.move(px+120,py+72,{steps:6});assert.match(await pairPage.locator('#road-hud-detail').textContent(),/Two roads/);await pairPage.mouse.up();await pairPage.locator('#save').click();
  const pairSaved=await pairPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));assert.equal(pairSaved.tiles[roadEngine.id(69,64)].kind,'road');assert.equal(pairSaved.tiles[roadEngine.id(69,67)].kind,'road');assert.equal(pairSaved.tiles[roadEngine.id(69,65)].kind,null);assert.deepEqual(pairErrors,[]);await pairPage.close();
+ const curvePage=await browser.newPage({viewport:{width:1280,height:800}}),curveErrors=[];
+ curvePage.on('pageerror',e=>curveErrors.push(e.message));await curvePage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
+ await curvePage.goto('http://127.0.0.1:8765/');await curvePage.locator('#pause').click();await selectBuildTool(curvePage,'citystreet');await curvePage.locator('[data-road-shape="freecurve"]').click();
+ const fm=await curvePage.locator('#map').boundingBox(),fx=fm.x+fm.width/2,fy=fm.y+fm.height*.45;
+ await curvePage.mouse.click(fx,fy+12);assert.match(await curvePage.locator('#road-hud-hint').textContent(),/2\/3/);
+ await curvePage.mouse.click(fx+24,fy+48);assert.match(await curvePage.locator('#road-hud-hint').textContent(),/3\/3/);
+ await curvePage.mouse.move(fx+96,fy+108);await curvePage.mouse.click(fx+96,fy+108);
+ assert.match(await curvePage.locator('#notice').textContent(),/Curve built/);await curvePage.locator('#save').click();
+ const curveSaved=await curvePage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));assert.equal(curveSaved.tiles[roadEngine.id(70,66)].kind,'road');assert.ok(curveSaved.tiles.some((t,k)=>t.kind==='road'&&Math.floor(k/128)>=65&&k%128>=65&&k%128<=69));
+ assert.deepEqual(curveErrors,[]);await curvePage.close();
  console.log('Road layout, continuous clicks, fine-grid construction and elevation keyboard drag/save passed');
  const publicLab=await browser.newPage({viewport:{width:1600,height:1000}}),publicLabErrors=[];
  publicLab.on('pageerror',e=>publicLabErrors.push(e.message));
