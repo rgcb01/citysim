@@ -154,6 +154,15 @@ export function junctionSurface(a,arms,width,z,extra=0){
   return Array.from({length:n},(_,i)=>{const l=-w+i*step,r=l+step*.56;return [point(p,l),point(p,r),point(q,r),point(q,l)];});
  }
 
+ // Stop bars belong to the incoming carriageway, behind the crossing.
+ // The sample is oriented away from the junction; incoming is negative normal.
+ export function approachStopLine(sample,distance,from=.48){
+  if(distance<.85||from<=.05||from>.5)return [];
+  const p=sample(from-.015/distance),q=sample(Math.min(.5,from+.015/distance)),w=Math.min(p.w,q.w)-.035;
+  if(w<=.05)return [];
+  const at=(s,d)=>[s.x+s.nx*d,s.y+s.ny*d,s.z+.24];
+  return [at(p,-w),at(p,-.018),at(q,-.018),at(q,-w)];
+ }
  // Street furniture and raised medians are restricted to straight through
  // nodes, keeping junctions, tight bends and merge areas unobstructed.
  export function straightThrough(anchor,arms){

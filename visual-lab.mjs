@@ -51,8 +51,17 @@ export const ASYMMETRIC_LAB_CASES=[
  {id:'v5-three',name:'30 · Three-lane one-way avenues',x:-9,y:0,zoom:2.3,notes:'Three lanes across paired avenues with reverse flows.'},
  {id:'v5-asymmetric',name:'31 · Asymmetric 2+1 avenues',x:9,y:0,zoom:2.3,notes:'Two lanes in the build direction and one lane in reverse.'}
 ];
-export function makeRoadLab(fresh,fixture=LAB_ID){
- if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
+export const URBAN_LAB_ID='roads-v6';
+export const URBAN_LAB_CASES=[
+ {id:'v6-overview',name:'32 · Living city overview',x:0,y:0,zoom:1.15,minute:450,notes:'Morning commute in a compact mixed-use city.'},
+ {id:'v6-housing',name:'33 · Residential streets',x:-8,y:0,zoom:2.3,minute:450,notes:'Low and medium density housing, sidewalks and local streets.'},
+ {id:'v6-center',name:'34 · Commercial avenue',x:4,y:0,zoom:2.3,minute:465,notes:'Shops, offices, parking forecourts and busy avenue junctions.'},
+ {id:'v6-walk',name:'35 · Pedestrian shortcut',x:-3,y:3,zoom:2.3,minute:450,notes:'Walking routes between housing, shops and parks.'},
+ {id:'v6-evening',name:'36 · Evening commute',x:0,y:0,zoom:1.15,minute:1005,notes:'Return trips on the same fixed network.'},
+ {id:'v6-night',name:'37 · Night lighting',x:0,y:0,zoom:1.15,minute:1260,notes:'Street lighting and building silhouettes after dark.'}
+];
+export function makeRoadLab(fresh,fixture=LAB_ID,prepareCity=null){
+ if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID,URBAN_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
  const s=fresh(fixture),N=s.size,c=Math.floor(N/2);
  if(N<44)throw Error('Road lab requires a map at least 44 parcels wide');
  const at=(x,y)=>s.tiles[(c+y)*N+c+x];
@@ -79,6 +88,42 @@ export function makeRoadLab(fresh,fixture=LAB_ID){
  const seq=(lo,hi,fn)=>Array.from({length:hi-lo+1},(_,i)=>fn(lo+i));
  const H=(cx,cy,y,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,x=>[x,y]),type);
  const V=(cx,cy,x,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,y=>[x,y]),type);
+ if(fixture===URBAN_LAB_ID){
+  // A connected grid anchored at the real city entrance. The central
+  // planted boulevard runs east-west; local roads provide frontage.
+  H(0,0,0,-13,13,'avenue');
+  for(let x=-13;x<=13;x++)at(x,0).roadProfile='avenue-green';
+  for(const y of [-6,6])H(0,0,y,-12,12);
+  for(const x of [-12,-6,0,6,12]){V(0,0,x,-6,-1);V(0,0,x,1,6);}
+  const building=(x,y,kind,zone=null,density=1)=>{
+   const t=at(x,y);if(t.kind)throw Error('Occupied urban lab parcel');
+   t.kind=kind;t.zone=zone;if(zone)t.zoneDensity=density;
+  };
+  // Frontage-facing residences west, employment and retail east.
+  for(const x of [-11,-10,-9,-8,-7,-5,-4,-3,-2,-1]){
+   building(x,-1,x%3===0?'budgetflats':'home','residential',x%3===0?2:1);
+   building(x,-5,x%3===0?'townhouse':'home','residential');
+  }
+  for(const x of [-11,-9,-7,-5,-2,-1])building(x,1,x%2?'home':'apartments','residential',x%2?1:2);
+  for(const x of [1,2,3,4,5,7,8,9,10,11]){
+   const kind=x%3===0?'offices':x%3===1?'supermarket':'shop';
+   building(x,-1,kind,'commercial',kind==='offices'?2:1);
+   building(x,1,x%3===0?'businesscenter':'shop','commercial',x%3===0?3:1);
+  }
+  for(const x of [7,9,11])building(x,5,x===9?'modernworkshop':'factory','industrial');
+  building(-12,-7,'power');building(-11,-7,'water');
+  building(0,-7,'power');building(1,-7,'water');
+  building(12,-7,'power');building(11,-7,'water');
+  building(7,-5,'recycle');building(8,-5,'clinic');building(9,-5,'firestation');building(10,-5,'police');
+  building(-4,2,'park');building(-2,4,'park');building(3,5,'park');
+  // Two pedestrian links across otherwise empty blocks.
+  for(let y=2;y<=5;y++)at(-3,y).kind='footpath';
+  for(let x=-2;x<=-1;x++)at(x,3).kind='footpath';
+  for(let y=2;y<=5;y++)at(3,y).kind=y===5?'park':'footpath';
+  s.pop=132;s.minute=450;
+  if(prepareCity)prepareCity(s);
+  return s;
+ }
  if(fixture===ASYMMETRIC_LAB_ID){
   const oriented=(cx,cy,y,key,sign)=>{
    H(cx,cy,y,-5,5,'avenue');

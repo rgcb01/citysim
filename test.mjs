@@ -2167,3 +2167,20 @@ import {ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES} from './visual-lab.mjs';
  assert.equal(JSON.stringify(lab),JSON.stringify(makeRoadLab(big.fresh,ASYMMETRIC_LAB_ID)));
 }
 console.log('Three-lane one-way and asymmetric directional capacity and persistence passed');
+
+import {URBAN_LAB_ID,URBAN_LAB_CASES} from './visual-lab.mjs';
+import {approachStopLine} from './road-geometry.mjs';
+import {commuterPool as urbanLabPool,trafficFrame as urbanLabCars,pedestrianFrame as urbanLabWalkers} from './traffic.mjs';
+{
+ const e=createEngine(128),prepare=s=>{e.initializeInventories(s);e.syncCitizens(s);},s=makeRoadLab(e.fresh,URBAN_LAB_ID,prepare);
+ assert.equal(URBAN_LAB_CASES.length,6);assert.equal(s.pop,132);
+ assert.ok(s.citizens.some(c=>c.job!==null&&c.route?.length>1));
+ assert.ok(s.tiles.some(v=>v.kind==='footpath'));assert.ok(s.tiles.some(v=>v.kind==='supermarket'));
+ const pool=urbanLabPool(s);assert.ok(pool.total>0);
+ assert.ok(Array.from({length:30},(_,i)=>390+i*5).some(m=>urbanLabCars(pool,m).length>0));
+ assert.deepEqual(s,makeRoadLab(e.fresh,URBAN_LAB_ID,prepare));
+ const sample=t=>section({x:0,y:0},{x:1,y:0},null,t,.27,.27,1,1);
+ const bar=approachStopLine(sample,1);assert.equal(bar.length,4);assert.ok(bar.every(p=>p[1]<0&&p[0]<=.5));
+ assert.equal(approachStopLine(sample,.5).length,0);
+}
+console.log('Living city lab, real commuters, deterministic fixture and incoming stop lines passed');
