@@ -247,6 +247,7 @@ try{
  assert(roadSaved.tiles[roadEngine.id(65,65)].roadLinks.includes('1,1'));
  assert.equal(roadSaved.tiles[roadEngine.id(66,66)].kind,'road');
  assert.deepEqual(roadErrors,[]);
+ await roadPage.locator('#road-snap').selectOption('fine8');assert.match(await roadPage.locator('#notice').textContent(),/8 × 8/);
  await roadPage.locator('#road-snap').selectOption('fine');
  await roadPage.mouse.move(rx+72,ry+45);await roadPage.mouse.down();
  await roadPage.mouse.move(rx+120,ry+69,{steps:6});await roadPage.mouse.up();

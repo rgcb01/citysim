@@ -2227,3 +2227,20 @@ import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy} fro
  assert.equal(makeRoadLab(createEngine(128).fresh,SPATIAL_LAB_ID).tiles.filter(v=>v.kind).length,0);
 }
 console.log('Spatial lab: fixed dimensions, actual terrain tessellation, quantized anchors and footprints passed');
+
+import {anchorDivisions,anchorOffset,encodeRoadAnchor} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('fine-eight');for(const v of s.tiles){v.kind=null;v.terrain='grass';v.elevation=0;}s.money=100000;
+ const a={x:5,y:7,subX:5,subY:3,divisions:8},b={x:10,y:7,subX:6,subY:3,divisions:8};
+ assert.equal(e.buildArea(s,a,b,'citystreet','diagonal').error,null);
+ const k=e.id(10,7);assert.deepEqual(s.tiles[k].roadAnchor,[6,3,8]);assert.deepEqual(roadPoint(s,k),{x:10.8125,y:7.4375});
+ assert.equal(s.tiles.length,576);assert.ok(e.roadMicroMask(s,k)>0);
+ const reloaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(reloaded.tiles[k].roadAnchor,[6,3,8]);assert.deepEqual(roadPoint(reloaded,k),roadPoint(s,k));
+ assert.equal(anchorOffset([1,1],0),.375);assert.equal(anchorDivisions([1,1]),4);assert.equal(anchorDivisions([6,3,8]),8);
+ assert.equal(validRoadAnchor([8,0,8]),false);assert.equal(validRoadAnchor([1,1,16]),false);
+ assert.deepEqual(encodeRoadAnchor(1,2),[1,2]);
+ const legacy={x:6,y:10,subX:1,subY:1},end={x:10,y:10,subX:1,subY:1};
+ assert.equal(e.buildArea(s,legacy,end,'citystreet','diagonal').error,null);
+ assert.deepEqual(s.tiles[e.id(10,10)].roadAnchor,[1,1]);
+}
+console.log('Mixed legacy and eighth-parcel anchors, persistence and unchanged simulation grid passed');

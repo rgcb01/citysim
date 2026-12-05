@@ -1,4 +1,4 @@
-import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.28';
+import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,anchorOffset,anchorDivisions,encodeRoadAnchor,ROAD_PRECISIONS,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.34';
 import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.16';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
@@ -464,15 +464,16 @@ const zones={residential:{name:"Residential",cost:5,building:"home"},commercial:
 const validCell=p=>p&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&p.x>=0&&p.y>=0&&p.x<N&&p.y<N;
 const roadModes=["grid","diagonal","curve"];
 function fineEndpoint(s,p){
- return s.tiles[id(p.x,p.y)].kind==="road"?roadPoint(s,id(p.x,p.y),N):{x:p.x+(p.subX+.5)/4,y:p.y+(p.subY+.5)/4};
+ const n=p.divisions??4;
+ return s.tiles[id(p.x,p.y)].kind==="road"?roadPoint(s,id(p.x,p.y),N):{x:p.x+(p.subX+.5)/n,y:p.y+(p.subY+.5)/n};
 }
-function isFinePoint(p){return validRoadAnchor([p?.subX,p?.subY]);}
+function isFinePoint(p){const n=p?.divisions??4;return ROAD_PRECISIONS.includes(n)&&validRoadAnchor(encodeRoadAnchor(p?.subX,p?.subY,n));}
 function fineRoadFootprint(s,from,to,mode){
  const a=fineEndpoint(s,from),b=fineEndpoint(s,to),dx=b.x-a.x,dy=b.y-a.y;
  const control=Math.abs(dx)>=Math.abs(dy)?{x:b.x,y:a.y}:{x:a.x,y:b.y};
- const steps=Math.max(1,Math.ceil(12*Math.max(Math.abs(dx),Math.abs(dy)))),groups=[];
+ const n=Math.max(from.divisions??4,to.divisions??4),steps=Math.max(1,Math.ceil(n*3*Math.max(Math.abs(dx),Math.abs(dy)))),groups=[];
  function append(x,y){
-  const mx=Math.max(0,Math.min(N*4-1,Math.floor(x*4))),my=Math.max(0,Math.min(N*4-1,Math.floor(y*4))),tx=Math.floor(mx/4),ty=Math.floor(my/4),g=groups.at(-1),sample=[mx%4,my%4];
+  const mx=Math.max(0,Math.min(N*n-1,Math.floor(x*n))),my=Math.max(0,Math.min(N*n-1,Math.floor(y*n))),tx=Math.floor(mx/n),ty=Math.floor(my/n),g=groups.at(-1),sample=encodeRoadAnchor(mx%n,my%n,n);
   if(g&&g.x===tx&&g.y===ty)g.samples.push(sample);else groups.push({x:tx,y:ty,samples:[sample]});
  }
  for(let i=0;i<=steps;i++){
@@ -1866,7 +1867,7 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
  const layers=spanLayers(s,k);if(layers.length)rows.push(["Independent road layers",layers.map(v=>(v.deck>terrainElevation(t)?"+":"")+(v.deck-terrainElevation(t))+" · "+roadTypes[v.type].name).join(" / ")]);
  if(t.kind==="park"||b?.parent==="park")rows.push(["Park access",active(s,k,roads)?"Open · connected":"Needs a street or pedestrian connection"],["Amenity",t.kind==="park"?"Park entrance":b.name]);
  if(t.kind==="footpath")rows.push(["Network","Pedestrians only"],["Walking connections",String(walkingNeighbors(s,k).length)]);
- if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road deck",String(roadDeck(t))],["Structure",buriedRoad(t)?"Tunnel / underground ramp":raisedRoad(t)?"Elevated / ramp":"Ground"],["Road class",road.name],["Lanes",roadProfile(t).lanesForward+" + "+roadProfile(t).lanesBackward],["Median",roadProfile(t).median],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / 4":"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["No frontage","Low","Medium","High"][road.density]]);
+ if(t.kind==="road"){const road=roadTypes[roadClass(t)];rows.push(["Road deck",String(roadDeck(t))],["Structure",buriedRoad(t)?"Tunnel / underground ramp":raisedRoad(t)?"Elevated / ramp":"Ground"],["Road class",road.name],["Lanes",roadProfile(t).lanesForward+" + "+roadProfile(t).lanesBackward],["Median",roadProfile(t).median],["Connected segments",String(roadNeighbors(s,k,N).length)],["Construction anchor",validRoadAnchor(t.roadAnchor)?(t.roadAnchor[0]+1)+", "+(t.roadAnchor[1]+1)+" / "+anchorDivisions(t.roadAnchor):"Parcel center"],["Road microcells",roadMicroCells(s,k).length+" / 16"],["Segment travel time",road.minutes+" city min"],["Maximum adjacent density",["No frontage","Low","Medium","High"][road.density]]);
  const connections=roadNeighbors(s,k,N).filter(j=>roadTransition(t,s.tiles[j])!=="through");
  if(connections.length)rows.push(["Highway access",connections.length+" automatic entry / exit connection"+(connections.length===1?"":"s")]);}
  if(t.terrain!=="water")for(const [key,r] of Object.entries(resources))rows.push([r.name+" richness",richness(t,key)+"%"]);

@@ -105,11 +105,17 @@ export function drivingNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.le
  const ring=roundabouts.get(k),links=roadNeighbors(state,k,N);
  return links.filter(j=>(!ring||j!==ring.previous)&&allowedRoadDirection(state,k,j,N));
 }
+// Legacy anchors [x,y] are always quarter-parcel coordinates. New
+// eighth-parcel anchors explicitly encode their resolution [x,y,8].
 export const ROAD_SUBDIVISIONS=4;
-export function validRoadAnchor(a){return Array.isArray(a)&&a.length===2&&a.every(v=>Number.isInteger(v)&&v>=0&&v<4);}
+export const ROAD_PRECISIONS=Object.freeze([4,8]);
+export function anchorDivisions(a){return a?.length===3?a[2]:ROAD_SUBDIVISIONS;}
+export function validRoadAnchor(a){if(!Array.isArray(a)||![2,3].includes(a.length))return false;const n=anchorDivisions(a);return ROAD_PRECISIONS.includes(n)&&a.slice(0,2).every(v=>Number.isInteger(v)&&v>=0&&v<n);}
+export function anchorOffset(a,axis){return validRoadAnchor(a)?(a[axis]+.5)/anchorDivisions(a):.5;}
+export function encodeRoadAnchor(x,y,n=4){return n===4?[x,y]:[x,y,n];}
 export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
  const a=state?.tiles?.[k]?.roadAnchor;
- return {x:k%N+(validRoadAnchor(a)?(a[0]+.5)/4:.5),y:Math.floor(k/N)+(validRoadAnchor(a)?(a[1]+.5)/4:.5)};
+ return {x:k%N+anchorOffset(a,0),y:Math.floor(k/N)+anchorOffset(a,1)};
 }
 // Multi-source Dijkstra, in travel minutes. Service coverage still uses
 // parcel distance; this tree is for trips only.
