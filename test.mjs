@@ -2212,7 +2212,7 @@ import {BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES} from 
 }
 console.log('Isolated building catalogue and deterministic dense rendering fixture passed');
 
-import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy} from './visual-lab.mjs';
+import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy,spatialOccupancy} from './visual-lab.mjs';
 {
  assert.equal(SPATIAL_LAB_CASES.length,4);
  const sizes=SPATIAL_DIVISIONS.map(n=>makeSpatialStudy(n));
@@ -2227,3 +2227,16 @@ import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy} fro
  assert.equal(makeRoadLab(createEngine(128).fresh,SPATIAL_LAB_ID).tiles.filter(v=>v.kind).length,0);
 }
 console.log('Spatial lab: fixed dimensions, actual terrain tessellation, quantized anchors and footprints passed');
+
+// A coarse parcel cannot distinguish two nonoverlapping uses; a fine grid can.
+{
+ const path=[[[-.95,-.6],[-.05,-.6]]],building=[{x:-1,y:-.125,w:1,d:.125}];
+ const coarse=spatialOccupancy(1,path,building,2),fine=spatialOccupancy(8,path,building,2);
+ assert.equal(coarse.conflictCells,1);assert.equal(fine.conflictCells,0);assert.equal(fine.sharedParcels,1);
+ const overlap=spatialOccupancy(8,path,[{x:-.75,y:-.75,w:.5,d:.25}],2);
+ assert.ok(overlap.conflictCells>0);assert.equal(overlap.sharedParcels,0);
+ const boundary=spatialOccupancy(4,[],[{x:-1,y:-1,w:1,d:1}],2);
+ assert.equal(boundary.buildingCells,16);assert.equal(boundary.freeCells,48);
+ for(const n of SPATIAL_DIVISIONS){const s=makeSpatialStudy(n),o=s.occupancy;assert.equal(o.freeCells+o.roadCells+o.buildingCells-o.conflictCells,s.cellCount);assert.equal(o.flags.length,s.cellCount);assert.ok(o.roadCells>0&&o.buildingCells>0);}
+}
+console.log('Spatial occupancy: conservative ribbons, footprint reservations, shared parcels and collision detection passed');

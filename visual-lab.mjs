@@ -84,6 +84,38 @@ export function spatialHeight(x,y){
  const t=Math.max(0,Math.min(1,(x-1)/6));
  return 24*t*t*(3-2*t)*(.75+.25*Math.cos(y*.43));
 }
+// Rasterize the same fixed-width road ribbons and snapped building bounds used
+// by the spatial renderer. Positive-area intersection is conservative at the
+// microcell level; boundary-only contact does not reserve a neighbouring cell.
+export const SPATIAL_ROAD_HALF_WIDTH=.36;
+export function spatialOccupancy(divisions,roads,buildings,size=16){
+ if(!SPATIAL_DIVISIONS.includes(divisions)||!Number.isInteger(size)||size<1)throw Error('Invalid spatial grid');
+ const side=size*divisions,step=1/divisions,half=size/2,flags=new Uint8Array(side*side);
+ const raster=(poly,flag)=>{
+  const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);
+  const minX=Math.max(0,Math.floor((Math.min(...xs)+half)*divisions)),maxX=Math.min(side-1,Math.ceil((Math.max(...xs)+half)*divisions)-1);
+  const minY=Math.max(0,Math.floor((Math.min(...ys)+half)*divisions)),maxY=Math.min(side-1,Math.ceil((Math.max(...ys)+half)*divisions)-1);
+  const axes=[[1,0],[0,1]];
+  for(let k=0;k<poly.length;k++){const p=poly[k],q=poly[(k+1)%poly.length],dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy);if(len>1e-10)axes.push([-dy/len,dx/len]);}
+  const ranges=axes.map(([nx,ny])=>{const values=poly.map(p=>p[0]*nx+p[1]*ny);return [nx,ny,Math.min(...values),Math.max(...values)];});
+  for(let j=minY;j<=maxY;j++)for(let i=minX;i<=maxX;i++){
+   const cx=-half+(i+.5)*step,cy=-half+(j+.5)*step;
+   if(ranges.every(([nx,ny,lo,hi])=>{const mid=cx*nx+cy*ny,r=(Math.abs(nx)+Math.abs(ny))*step/2;return Math.min(hi,mid+r)-Math.max(lo,mid-r)>1e-9;}))flags[j*side+i]|=flag;
+  }
+ };
+ for(const path of roads)for(let i=1;i<path.length;i++){
+  const p=path[i-1],q=path[i],dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy);if(len<1e-10)continue;
+  const nx=-dy/len*SPATIAL_ROAD_HALF_WIDTH,ny=dx/len*SPATIAL_ROAD_HALF_WIDTH;
+  raster([[p[0]+nx,p[1]+ny],[q[0]+nx,q[1]+ny],[q[0]-nx,q[1]-ny],[p[0]-nx,p[1]-ny]],1);
+ }
+ for(const {x,y,w,d} of buildings)if(w>0&&d>0)raster([[x,y],[x+w,y],[x+w,y+d],[x,y+d]],2);
+ const occupied=[],parcelFlags=new Uint8Array(size*size);let roadCells=0,buildingCells=0,conflictCells=0;
+ for(let k=0;k<flags.length;k++){const flag=flags[k];if(!flag)continue;occupied.push(k);if(flag&1)roadCells++;if(flag&2)buildingCells++;if(flag===3)conflictCells++;
+  const parcel=Math.floor(k%side/divisions)+Math.floor(Math.floor(k/side)/divisions)*size;parcelFlags[parcel]|=flag|(flag===3?4:0);
+ }
+ const sharedParcels=parcelFlags.filter(v=>v===3).length;
+ return {flags,occupied,roadCells,buildingCells,conflictCells,sharedParcels,freeCells:flags.length-occupied.length};
+}
 export function makeSpatialStudy(divisions=4){
  if(!SPATIAL_DIVISIONS.includes(divisions))throw Error('Unsupported spatial subdivision');
  const size=16,half=size/2,side=size*divisions,step=1/divisions;
@@ -112,7 +144,7 @@ export function makeSpatialStudy(divisions=4){
  ];
  const buildings=targets.map(v=>{const x=snapEdge(v.x),y=snapEdge(v.y);return {...v,x,y,w:Math.max(step,snapEdge(v.x+v.w)-x),d:Math.max(step,snapEdge(v.y+v.d)-y)};});
  const roadError=targetRoads.flat().reduce((sum,[x,y])=>sum+Math.hypot(snapCenter(x)-x,snapCenter(y)-y),0)/targetRoads.flat().length;
- return {divisions,size,side,step,faces,roads,buildings,roadError,cellCount:side*side,vertexCount:(side+1)**2};
+ return {divisions,size,side,step,faces,roads,buildings,roadError,cellCount:side*side,vertexCount:(side+1)**2,occupancy:spatialOccupancy(divisions,roads,buildings,size)};
 }
 // Only the latest fixture of each family belongs in the public picker.
 // Keep older immutable fixtures available for regression captures.
