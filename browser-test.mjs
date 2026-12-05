@@ -385,6 +385,11 @@ try{
  }
  assert.equal(spatialImages.size,4);await labPage.locator('#lab-grid-size').selectOption('4');await labPage.locator('#lab-grid-lines').check();await labPage.locator('#lab-grid-lines').uncheck();
  await labPage.locator('#lab-benchmark').click();await labPage.waitForFunction(()=>document.getElementById('lab-benchmark-result').textContent.includes('CPU p95'),{},{timeout:30000});
+ for(const name of ['m1-overview','m1-street','m1-avenue','m1-highway','m1-buildings']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/scale-v1/);
+  await writeFile('visual-artifacts/'+name+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
+ }
  await labPage.locator('#lab-case').selectOption('v6-overview');
  await labPage.locator('#lab-layer-buildings').uncheck();await labPage.locator('#lab-compare').click();assert.match(await labPage.locator('#lab-current-label').textContent(),/no-buildings/);await labPage.locator('#lab-close').click();
  await labPage.locator('#lab-layer-buildings').check();

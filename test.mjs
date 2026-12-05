@@ -2227,3 +2227,20 @@ import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy} fro
  assert.equal(makeRoadLab(createEngine(128).fresh,SPATIAL_LAB_ID).tiles.filter(v=>v.kind).length,0);
 }
 console.log('Spatial lab: fixed dimensions, actual terrain tessellation, quantized anchors and footprints passed');
+
+import {METRIC_LAB_ID,METRIC_LAB_CASES,METRIC_SCALE,metricRoadProfile,makeMetricStudy} from './visual-lab.mjs';
+{
+ assert.equal(METRIC_LAB_CASES.length,5);assert.equal(METRIC_SCALE.parcel,16);
+ const scene=makeMetricStudy();assert.equal(scene.extent,256);assert.deepEqual(scene,makeMetricStudy());
+ for(const [kind,width,lanes] of [['local',10,2],['avenue',18,4],['highway',28.6,6],['oneway',13,3]]){
+  const p=metricRoadProfile(kind);assert.ok(Math.abs(p.total-width)<1e-9);assert.equal(p.laneCenters.length,lanes);
+  assert.ok(Math.abs(p.bands[0].from+p.total/2)<1e-9);assert.ok(Math.abs(p.bands.at(-1).to-p.total/2)<1e-9);
+  assert.ok(p.laneCenters.every(v=>v.dir===1||v.dir===-1));
+  assert.ok(p.laneWidth>METRIC_SCALE.carWidth);
+  if(kind==='oneway')assert.ok(p.laneCenters.every(v=>v.dir===1));
+ }
+ assert.ok(metricRoadProfile('highway').total>METRIC_SCALE.parcel);
+ assert.ok(scene.buildings.every(v=>v.height===v.floors*METRIC_SCALE.storey));
+ assert.equal(makeRoadLab(createEngine(128).fresh,METRIC_LAB_ID).tiles.filter(v=>v.kind).length,0);
+}
+console.log('Metric scale reference: consistent lane bands, footprints and storey heights passed');
