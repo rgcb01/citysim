@@ -114,8 +114,48 @@ export function makeSpatialStudy(divisions=4){
  const roadError=targetRoads.flat().reduce((sum,[x,y])=>sum+Math.hypot(snapCenter(x)-x,snapCenter(y)-y),0)/targetRoads.flat().length;
  return {divisions,size,side,step,faces,roads,buildings,roadError,cellCount:side*side,vertexCount:(side+1)**2};
 }
+// Proposed metric reference, not a migration of existing simulation parcels.
+export const METRIC_LAB_ID='scale-v1';
+export const METRIC_LAB_CASES=[
+ {id:'m1-overview',name:'49 · Physical scale overview',x:0,y:0,zoom:2.1,notes:'Same 256 m square; road, vehicle and building dimensions share one scale.'},
+ {id:'m1-street',name:'50 · Local street and people',x:-2,y:-5,zoom:5,notes:'Two 3 m lanes, two 2 m sidewalks, 4.5 × 1.8 m cars and 1.75 m people.'},
+ {id:'m1-avenue',name:'51 · Avenue with median',x:-2,y:-2.75,zoom:4.5,notes:'Four lanes, planted 2 m median, sidewalks and turning space reference.'},
+ {id:'m1-highway',name:'52 · Six-lane motorway',x:-2,y:-.25,zoom:4.3,notes:'Six 3.6 m lanes, two 2 m shoulders, 3 m median. Wider than one parcel.'},
+ {id:'m1-buildings',name:'53 · Building heights and footprints',x:0,y:4,zoom:3.4,notes:'House, shop, apartments and tower; 3 m storeys and consistent scale.'}
+];
+export const METRIC_SCALE=Object.freeze({parcel:16,storey:3,person:1.75,carLength:4.5,carWidth:1.8,carHeight:1.5,urbanLane:3,highwayLane:3.6,sidewalk:2});
+export function metricRoadProfile(kind){
+ const m=METRIC_SCALE,defs={
+  local:{lanes:2,split:1,laneWidth:m.urbanLane,median:0,shoulder:0,sidewalk:m.sidewalk},
+  avenue:{lanes:4,split:2,laneWidth:m.urbanLane,median:2,shoulder:0,sidewalk:m.sidewalk},
+  highway:{lanes:6,split:3,laneWidth:m.highwayLane,median:3,shoulder:2,sidewalk:0},
+  oneway:{lanes:3,split:0,laneWidth:m.urbanLane,median:0,shoulder:0,sidewalk:m.sidewalk}
+ };
+ const p=defs[kind];if(!p)throw Error('Unknown metric road profile');
+ const total=p.lanes*p.laneWidth+p.median+2*(p.shoulder+p.sidewalk),bands=[],laneCenters=[];
+ let y=-total/2;
+ const add=(type,width,dir=0)=>{if(width<=0)return;bands.push({type,from:y,to:y+width,dir});if(type==='lane')laneCenters.push({offset:y+width/2,dir});y+=width;};
+ add('sidewalk',p.sidewalk);add('shoulder',p.shoulder);
+ for(let i=0;i<p.lanes;i++){
+  if(i===p.split)add('median',p.median);
+  add('lane',p.laneWidth,p.split&&i<p.split?-1:1);
+ }
+ add('shoulder',p.shoulder);add('sidewalk',p.sidewalk);
+ return {...p,kind,total,bands,laneCenters};
+}
+export function makeMetricStudy(){
+ const roads=[['local',-80],['avenue',-44],['highway',-4],['oneway',32]].map(([kind,y])=>({y,x:-108,length:216,...metricRoadProfile(kind)}));
+ const buildings=[
+  {kind:'House',x:-96,y:56,w:10,d:12,floors:2,color:'#bfa78f'},
+  {kind:'Shop',x:-64,y:55,w:18,d:14,floors:1,color:'#a8b9b4'},
+  {kind:'Apartments',x:-28,y:55,w:24,d:18,floors:5,color:'#b2b9c6'},
+  {kind:'Office tower',x:18,y:54,w:26,d:22,floors:12,color:'#a0b3bb'},
+  {kind:'Warehouse',x:66,y:54,w:32,d:24,floors:2,color:'#c0bba9'}
+ ].map(v=>({...v,height:v.floors*METRIC_SCALE.storey}));
+ return {extent:256,roads,buildings};
+}
 export function makeRoadLab(fresh,fixture=LAB_ID,prepareCity=null){
- if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID,URBAN_LAB_ID,BUILDING_LAB_ID,STRESS_LAB_ID,SPATIAL_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
+ if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID,URBAN_LAB_ID,BUILDING_LAB_ID,STRESS_LAB_ID,SPATIAL_LAB_ID,METRIC_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
  const s=fresh(fixture),N=s.size,c=Math.floor(N/2);
  if(N<44)throw Error('Road lab requires a map at least 44 parcels wide');
  const at=(x,y)=>s.tiles[(c+y)*N+c+x];
@@ -124,7 +164,7 @@ export function makeRoadLab(fresh,fixture=LAB_ID,prepareCity=null){
   t.kind=null;t.zone=null;t.elevation=0;t.terrain=dist>23&&((x*31+y*17)%11<4)?'forest':'grass';
  }
  s.money=1000000;s.minute=720;s.day=1;
- if(fixture===SPATIAL_LAB_ID)return s;
+ if(fixture===SPATIAL_LAB_ID||fixture===METRIC_LAB_ID)return s;
  const road=(x,y,type,deck,anchor)=>{
   const t=at(x,y);if(t.kind==='road'&&t.roadType!==type)throw Error('Conflicting fixture road types');
   t.kind='road';t.roadType=type;if(deck!==undefined)t.roadDeck=deck;if(anchor)t.roadAnchor=anchor;
