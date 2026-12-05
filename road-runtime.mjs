@@ -12,3 +12,6 @@ export function graphDrivingNeighbors(state,k){
 }
 
 export function graphMotionCurve(state,a,b){return entries.get(state)?.curves?.get(a+':'+b)||null;}
+
+export function nativeTrafficTransition(state,a,b){return entries.get(state)?.nativeTransitions?.get(a+':'+b)||null;}
+export function hasNativeTraffic(state){return !!entries.get(state)?.nativeTransitions?.size;}

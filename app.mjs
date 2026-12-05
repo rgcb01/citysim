@@ -1,9 +1,9 @@
-import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.49';
-import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.49';
-import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.49';
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.49';
-import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.49';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.49';
+import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.50';
+import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.50';
+import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.50';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.50';
+import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.50';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.50';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -545,7 +545,7 @@ function drawCar(car){
  if(ringA&&ringB&&ringA.id===ringB.id){sample=ringSample(car.from,car.to);const s=sample(alpha),a=sample(Math.min(1,alpha+.001)),b=sample(Math.max(0,alpha-.001)),d=Math.hypot(a.x-b.x,a.y-b.y)||1;car={...car,x:s.x,y:s.y,dx:(a.x-b.x)/d,dy:(a.y-b.y)/d};sample=null;}
  else if(ringA||ringB){const ring=ringA||ringB,k=ringA?car.from:car.to,j=ringA?car.to:car.from;sample=roundaboutApproach({x:ring.cx+.5,y:ring.cy+.5},ring.size===4?1:2.08,roadPoint(state,k,N),roadPoint(state,j,N),ringWidth,roadDeck(state.tiles[k])*9+1,roadDeck(state.tiles[j])*9+1);reverse=!ringA;}
  else if(roadTransition(state.tiles[car.from],state.tiles[car.to])!=='through'){const q=visualAccessFor(car.from,car.to);if(q){sample=q.sample;reverse=car.from!==q.h;}}
- if(sample){const s=sample(reverse?1-alpha:alpha),sign=reverse?-1:1;car={...car,x:s.x+s.nx*.07*sign,y:s.y+s.ny*.07*sign,dx:s.ny*sign,dy:-s.nx*sign};}
+ if(sample&&!car.nativeConnector){const s=sample(reverse?1-alpha:alpha),sign=reverse?-1:1;car={...car,x:s.x+s.nx*.07*sign,y:s.y+s.ny*.07*sign,dx:s.ny*sign,dy:-s.nx*sign};}
  if(buriedRoad(state.tiles[car.from])||buriedRoad(state.tiles[car.to]))return;
  const za=roadDeck(state.tiles[car.from])*9,zb=roadDeck(state.tiles[car.to])*9;
  const ground=za+(zb-za)*car.alpha;
@@ -788,7 +788,7 @@ function render(){
  updateRoadHUD();
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#d8e2d2';ctx.fillRect(0,0,w,h);
  if(spatialActive()){renderSpatial();return;}
- pickFaces=[];groundFaces=[];deckFaces=[];const roads=roadCache,cityStats=cityStatsCache;frameCars=labShow('traffic')&&labShow('roads')?trafficFrame(trafficPool,state.minute,N):[];const walkersByCell=new Map();for(const p of labShow('traffic')&&labShow('roads')?pedestrianFrame(trafficPool,state.minute):[]){const list=walkersByCell.get(p.cell)||[];list.push(p);walkersByCell.set(p.cell,list);}const carsByCell=new Map();for(const car of frameCars){if(!carsByCell.has(car.cell))carsByCell.set(car.cell,[]);carsByCell.get(car.cell).push(car);}
+ pickFaces=[];groundFaces=[];deckFaces=[];const roads=roadCache,cityStats=cityStatsCache;frameCars=labShow('traffic')&&labShow('roads')?trafficFrame(trafficPool,state.minute,N):[];const walkersByCell=new Map();for(const p of labShow('traffic')&&labShow('roads')?pedestrianFrame(trafficPool,state.minute):[]){const list=walkersByCell.get(p.cell)||[];list.push(p);walkersByCell.set(p.cell,list);}const carsByCell=new Map();for(const car of frameCars){if(car.nativeConnector)continue;if(!carsByCell.has(car.cell))carsByCell.set(car.cell,[]);carsByCell.get(car.cell).push(car);}
  // Clip traversal to a padded isometric viewport. Include tall buildings
  // and the frontmost parcel of merged lots even if the ground is offscreen.
  visualRings=detectRoundabouts(state,N);visualAccess=new Map();
@@ -978,7 +978,7 @@ function render(){
   const hit={cell:{x,y},points:[[c[0]-radius,c[1]-radius],[c[0]+radius,c[1]-radius],[c[0]+radius,c[1]+radius],[c[0]-radius,c[1]+radius]]};
   deckFaces.push(hit);pickFaces.push(hit);
  }
- for(const car of frameCars)if(raisedRoad(state.tiles[car.from])||raisedRoad(state.tiles[car.to]))drawCar(car);
+ for(const car of frameCars)if(car.nativeConnector||raisedRoad(state.tiles[car.from])||raisedRoad(state.tiles[car.to]))drawCar(car);
  drawGraphDiagnostic();
  // Below-ground view is a surface projection: avoids drawing tunnels over
  // unrelated lower screen parcels, and keeps the normal terrain picker.
@@ -1370,7 +1370,7 @@ function labCapture(){
   ({w,h,zoom,pan,hover,selected,brush,tool,overlay,roadLevel}=saved);state.minute=minute;resize();
  }
 }
-function labFilename(){return 'citysim-'+labFixture()+'-'+labCase.replace(/^(?:v[23456]|b1|s1|g1)-/,'')+($('lab-tunnels').checked?'-underground':'')+(rotation?'-rot'+rotation*90:'')+(spatialActive()?'-grid'+labSettings.divisions+'x'+labSettings.divisions+(labSettings.grid?'-lines':'')+(labSettings.occupancy?'-occupancy':''):'')+(['roads','buildings','traffic','vegetation'].filter(k=>!labSettings[k]).map(k=>'-no-'+k).join(''))+(labSettings.roadDetail==='simple'?'-simple-roads':'')+(labSettings.buildingDetail==='simple'?'-simple-buildings':'')+'-0.13.49.png';}
+function labFilename(){return 'citysim-'+labFixture()+'-'+labCase.replace(/^(?:v[23456]|b1|s1|g1)-/,'')+($('lab-tunnels').checked?'-underground':'')+(rotation?'-rot'+rotation*90:'')+(spatialActive()?'-grid'+labSettings.divisions+'x'+labSettings.divisions+(labSettings.grid?'-lines':'')+(labSettings.occupancy?'-occupancy':''):'')+(['roads','buildings','traffic','vegetation'].filter(k=>!labSettings[k]).map(k=>'-no-'+k).join(''))+(labSettings.roadDetail==='simple'?'-simple-roads':'')+(labSettings.buildingDetail==='simple'?'-simple-buildings':'')+'-0.13.50.png';}
 $('lab-case').replaceChildren(...labGroups.map(({id,label,cases})=>{const group=document.createElement('optgroup');group.label=showLabHistory?id:label;group.append(...cases.map(v=>new Option(showLabHistory?v.name:v.name.replace(/^\d+ · /,''),v.id)));return group;}));
 $('graph-toggle').onclick=()=>{graphDiagnostic=!graphDiagnostic;$('graph-toggle').setAttribute('aria-pressed',String(graphDiagnostic));$('graph-split').hidden=!graphDiagnostic;$('graph-connect').hidden=!graphDiagnostic;$('graph-remove').hidden=!graphDiagnostic;setGraphSplitMode(false);updateGraphDiagnostic();render();};
 $('graph-split').onclick=()=>{setGraphSplitMode(!graphSplitMode);say(graphSplitMode?'Click a road centerline to insert a persistent node':'Node split ended');render();};

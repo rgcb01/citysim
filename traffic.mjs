@@ -1,4 +1,4 @@
-import {graphDrivingNeighbors,graphMotionCurve} from './road-runtime.mjs';
+import {graphDrivingNeighbors,graphMotionCurve,nativeTrafficTransition,hasNativeTraffic} from './road-runtime.mjs';
 import {sampleMotionCurve} from './road-motion.mjs';
 // Daily routines are deterministic from the citizen identity and current assigned roads.
 export const MAX_VISIBLE_CARS=96;
@@ -21,6 +21,7 @@ export function roadTransition(from,to){
  return "through";
 }
 export function roadEdgeMinutes(state,a,b){
+ const native=nativeTrafficTransition(state,a,b);if(native)return native.minutes;
  const p=roadPoint(state,a),q=roadPoint(state,b),from=state?.tiles?.[a],to=state?.tiles?.[b];
  const mixed=roadTransition(from,to)!=="through";
  return (mixed?Math.max(roadTypes[roadClass(from)].minutes,roadTypes[roadClass(to)].minutes)+2:roadTypes[roadClass(to)].minutes)*(graphMotionCurve(state,a,b)?.length??Math.hypot(q.x-p.x,q.y-p.y));
@@ -273,7 +274,7 @@ function offset(id,salt,range){return (Math.imul(id+salt,2654435761)>>>0)%range;
 export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),routeCache=new Map(),walkCache=null){
  const work=Number.isInteger(c.job)&&c.route?.length>0,shop=Number.isInteger(c.shop)&&c.shoppingRoute?.length>0&&(c.id%3===0||!work);
  const trips=[];
- const directed=!!state?.tiles&&(roundabouts.size>0||state.tiles.some(isOneWay));
+ const directed=!!state?.tiles&&(roundabouts.size>0||state.tiles.some(isOneWay)||hasNativeTraffic(state));
  const legal=path=>path.every((k,i)=>!i||drivingNeighbors(state,path[i-1],state.size||Math.sqrt(state.tiles.length),roundabouts).includes(k));
  function legalRoute(path){
   if(!directed||legal(path))return path;
@@ -284,11 +285,13 @@ export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),r
   if(walking){const duration=walkMinutes(route,state);trips.push({purpose,mode:'walk',path:route,start:departure,end:departure+duration,points:route.map(k=>roadPoint(state,k))});return departure+duration;}
   route=legalRoute(route);if(!route)return departure;
   const duration=travelMinutes(route,state),curves=route.slice(1).map((k,i)=>accessCurve(state,route[i],k)),native=route.slice(1).map((k,i)=>graphMotionCurve(state,route[i],k)),hasNative=native.some(Boolean);
+  const connectors=route.slice(1).map((k,i)=>nativeTrafficTransition(state,route[i],k));
   const segments=highwaySegments(state,route,c.id)||(hasNative?route.slice(1).map((b,i)=>{const a=route[i],from=state.tiles[a],to=state.tiles[b];return {a,b,lane:0,startOffset:directionalLaneProfiles[roadClass(from)].offsets[0],endOffset:directionalLaneProfiles[roadClass(to)].offsets[0],minutes:roadEdgeMinutes(state,a,b)};}):null);
+  if(segments)for(let i=0;i<segments.length;i++)if(connectors[i])Object.assign(segments[i],{lane:0,startOffset:.12,endOffset:.12,highway:false,avenue:false,transition:'through',minutes:connectors[i].minutes});
   const sum=segments?.reduce((n,e)=>n+e.minutes,0)||1;
   let cursor=departure;
   const segmentEnds=segments?segments.map(e=>{e.minutes=e.minutes/sum*duration;return cursor+=e.minutes;}):null;
-  trips.push({purpose,path:route,start:departure,end:departure+duration,...(segments?{segments,segmentEnds}:{}),...(curves.some(Boolean)?{curves}:{}),...(hasNative?{native}:{}),...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
+  trips.push({purpose,path:route,start:departure,end:departure+duration,...(segments?{segments,segmentEnds}:{}),...(curves.some(Boolean)?{curves}:{}),...(hasNative?{native}:{}),...(connectors.some(Boolean)?{connectors:connectors.map(v=>v?.id??null)}:{}),...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
  const wc=walkCache??(state?.tiles?.some(t=>t.kind==='footpath')?new Map():null);
  const workWalk=wc&&work?chooseWalkingPath(state,c.home,c.job,c.route,wc):null,shopWalk=wc&&shop?chooseWalkingPath(state,c.home,c.shop,c.shoppingRoute,wc):null;
  if(work&&(workWalk||!directed||legalRoute(c.route)&&legalRoute([...c.route].reverse()))){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart,false,workWalk);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true,workWalk);}
@@ -461,7 +464,7 @@ export function routingPenalties(forecast){
 }
 export function rerouteCitizens(state,baseline,forecast){
  const rings=forecast.roundabouts||detectRoundabouts(state),returnCache=new Map(),walkCache=state.tiles?.some(t=>t.kind==='footpath')?new Map():null;
- if(!rings.size&&!state.tiles?.some(t=>isHighway(t)||isOneWay(t)))return baseline;
+ if(!rings.size&&!state.tiles?.some(t=>isHighway(t)||isOneWay(t))&&!hasNativeTraffic(state))return baseline;
  const penalties=routingPenalties(forecast);if(!penalties.size)return baseline;
  const cache=new Map(),maxTrees=128;
  function routeCost(path){let cost=0;for(let i=1;i<path.length;i++)cost+=roadEdgeMinutes(state,path[i-1],path[i])*(1+(penalties.get(path[i])||0));return cost;}
@@ -508,7 +511,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  if(trip.segmentEnds?.length){i=trip.segmentEnds.findIndex(end=>minute<end);if(i<0)i=steps-1;const start=i?trip.segmentEnds[i-1]:trip.start;alpha=Math.max(0,Math.min(1,(minute-start)/(trip.segmentEnds[i]-start)));}
  else{const t=status.progress*steps;i=Math.min(steps-1,Math.floor(t));alpha=t-i;}
  const a=path[i],b=path[i+1];
- const distance=Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)));if(distance!==1&&!(distance>=2&&distance<=MAX_GRADE_SPAN&&trip.points&&(a%N===b%N||Math.floor(a/N)===Math.floor(b/N))))return null;
+ const distance=Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)));if(!trip.connectors?.[i]&&distance!==1&&!(distance>=2&&distance<=MAX_GRADE_SPAN&&trip.points&&(a%N===b%N||Math.floor(a/N)===Math.floor(b/N))))return null;
  const ax=trip.points?.[i]?.x??a%N+.5,ay=trip.points?.[i]?.y??Math.floor(a/N)+.5,bx=trip.points?.[i+1]?.x??b%N+.5,by=trip.points?.[i+1]?.y??Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
  const e=trip.segments?.[i],wait=trip.segmentWait?.[i]||0,motion=trip.segmentMotion?.[i]||0;
  let queued=false;
@@ -522,7 +525,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const native=trip.native?.[i],p=native?sampleMotionCurve(native,alpha):curvePoint({x:ax,y:ay},{x:bx,y:by},trip.curves?.[i],alpha);
  const laneOffset=e?e.startOffset+(e.endOffset-e.startOffset)*alpha:.15;
  const length=Math.hypot(p.dx,p.dy)||1,ux=p.dx/length,uy=p.dy/length;
- return {id:c.id,from:a,to:b,alpha,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,highway:!!e?.highway,avenue:!!e?.avenue,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],...(native?{native}:{}),startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
+ return {id:c.id,from:a,to:b,alpha,nativeConnector:trip.connectors?.[i]??null,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,highway:!!e?.highway,avenue:!!e?.avenue,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],...(native?{native}:{}),startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }
 // Render a finite queue per directed segment and lane without stacking cars.
  // Overflow remains in trafficStatus and the forecast, but is not drawn.
