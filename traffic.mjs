@@ -106,7 +106,7 @@ export function drivingNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.le
  return links.filter(j=>(!ring||j!==ring.previous)&&allowedRoadDirection(state,k,j,N));
 }
 export const ROAD_SUBDIVISIONS=4;
-export function validRoadAnchor(a){return Array.isArray(a)&&a.length===2&&a.every(v=>Number.isInteger(v)&&v>=0&&v<4);}
+export function validRoadAnchor(a){return Array.isArray(a)&&a.length===2&&a.every(v=>Number.isFinite(v)&&v>=-.5&&v<=3.5);}
 export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
  const a=state?.tiles?.[k]?.roadAnchor;
  return {x:k%N+(validRoadAnchor(a)?(a[0]+.5)/4:.5),y:Math.floor(k/N)+(validRoadAnchor(a)?(a[1]+.5)/4:.5)};
