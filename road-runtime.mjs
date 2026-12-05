@@ -10,3 +10,5 @@ export function graphDrivingNeighbors(state,k){
  const entry=entries.get(state);
  return entry?entry.directed.get(k)||[]:null;
 }
+
+export function graphMotionCurve(state,a,b){return entries.get(state)?.curves?.get(a+':'+b)||null;}

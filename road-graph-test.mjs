@@ -168,3 +168,24 @@ import {planFreeAlignment,storedRoadGeometry} from './road-graph.mjs';
  const corrupted=JSON.parse(JSON.stringify(s));corrupted.roadGeometry['-1:99999']=[{x:0,y:0,z:0}];assert.ok(!Object.hasOwn(e.migrate(corrupted).roadGeometry,'-1:99999'));
 }
 console.log('Graph-first free alignments, exact subdivision, persisted controls, demolition and safe load passed');
+
+import {makeMotionCurve,sampleMotionCurve} from './road-motion.mjs';
+import {graphMotionCurve} from './road-runtime.mjs';
+import {dailyRoutine,carPosition,spaceTraffic,roadEdgeMinutes,commuterPool} from './traffic.mjs';
+{
+ const points=[{x:0,y:0},{x:.05,y:1},{x:.2,y:1},{x:1,y:1}],curve=makeMotionCurve(points),reverse=makeMotionCurve(points.slice().reverse());
+ assert.ok(curve.length>Math.SQRT2);assert.ok(Math.abs(curve.length-reverse.length)<1e-9);
+ for(const t of [0,.1,.25,.5,.75,1]){const a=sampleMotionCurve(curve,t),b=sampleMotionCurve(reverse,1-t);assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1e-9);assert.ok(Math.hypot(a.dx+b.dx,a.dy+b.dy)<1e-9);}
+ const e=createEngine(24),s=e.fresh('native-motion');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ const p=e.buildArea(s,{x:3,y:5,subX:1.5,subY:1.5},{x:13,y:5,subX:1.5,subY:1.5},'citystreet','freecurve',0,{curveControl:{x:8.5,y:13.5}});assert.equal(p.error,null);
+ syncCityRoadGraph(s,{enable:true});const edge=p.geometry[Math.floor(p.geometry.length/2)],a=edge.a,b=edge.b,motion=graphMotionCurve(s,a,b);
+ assert.ok(motion);assert.ok(roadEdgeMinutes(s,a,b)>=10*Math.hypot(edge.points[3].x-edge.points[0].x,edge.points[3].y-edge.points[0].y)-1e-8);
+ const citizen={id:1,home:1,job:2,route:[a,b]},trips=dailyRoutine(citizen,s),trip=trips[0];
+ assert.equal(trip.native[0],motion);const car=carPosition(citizen,trip.start+.8*(trip.end-trip.start),24,trips),center=sampleMotionCurve(motion,.8);
+ assert.ok(car&&car.geometry.native);assert.ok(Math.abs(Math.hypot(car.x-center.x,car.y-center.y)-.12)<1e-8);
+ assert.ok(Math.abs(car.dx*center.dy-car.dy*center.dx)<1e-8);
+ for(const q of spaceTraffic([car,{...car,id:2}])){const c=sampleMotionCurve(motion,q.alpha);assert.ok(Math.abs(Math.hypot(q.x-c.x,q.y-c.y)-.12)<1e-8);}
+ const back=trips[1];assert.equal(back.native[0],graphMotionCurve(s,b,a));const r=carPosition(citizen,back.start+.5*(back.end-back.start),24,trips);assert.ok(r);
+ s.citizens=[citizen];const pool=commuterPool(s);assert.ok(pool.routines[0].trips[0].native[0]);
+}
+console.log('Native graph traffic: arc length, reverse direction, lane offset, spacing and forecast retention passed');
