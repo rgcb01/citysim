@@ -241,3 +241,24 @@ export function cameraFrontSides(rotation=0){
  const p=cameraPoint(1,0,0,-rotation),q=cameraPoint(0,1,0,-rotation);
  return [[p.x,p.y],[q.x,q.y]];
 }
+
+// Drawing assistance uses world positions rather than occupancy cells.
+export function roadGuideSpacing(density,halfWidth=.27){
+ const depth=[1,2,3][Math.max(0,Math.min(2,Math.round(Number(density)||1)-1))];
+ return Math.ceil(2*depth+2*Math.max(0,halfWidth));
+}
+export function snapRoadDirection(start,target,{axisLock=false,angleSnap=true,tolerance=6}={}){
+ const dx=target.x-start.x,dy=target.y-start.y;
+ if(!dx&&!dy)return {...target};
+ if(axisLock)return Math.abs(dx)>=Math.abs(dy)?{x:target.x,y:start.y}:{x:start.x,y:target.y};
+ if(!angleSnap)return {...target};
+ const angle=Math.atan2(dy,dx),step=Math.PI/4,nearest=Math.round(angle/step)*step;
+ if(Math.abs(angle-nearest)>tolerance*Math.PI/180)return {...target};
+ const c=Math.cos(nearest),s=Math.sin(nearest),distance=dx*c+dy*s;
+ return {x:start.x+distance*c,y:start.y+distance*s};
+}
+export function closestRoadNode(cursor,candidates,radius=12){
+ let best=null,limit=radius*radius;
+ for(const v of candidates){const d=(cursor.x-v.px)**2+(cursor.y-v.py)**2;if(d<limit||d===limit&&(!best||v.k<best.k)){best=v;limit=d;}}
+ return best;
+}
