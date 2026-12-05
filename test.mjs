@@ -2123,3 +2123,26 @@ import {PROFILE_LAB_ID,PROFILE_LAB_CASES} from './visual-lab.mjs';
  assert.ok(labRaised(s.tiles[k(0,13)]));assert.equal(roadProfile(s.tiles[k(0,13)]).lanesForward,3);
 }
 console.log('Profile lab catalog, deterministic cameras and lane-drop fixtures passed');
+
+import {isOneWay,drivingNeighbors as oneWayNeighbors,fastestRoadTree as directedTree,fastestRoadPath as directedPath} from './traffic.mjs';
+import {DIRECTION_LAB_ID,DIRECTION_LAB_CASES} from './visual-lab.mjs';
+{
+ const e=createEngine(24),s=e.fresh('one-way');for(const v of s.tiles){v.terrain='grass';v.elevation=0;}s.money=100000;
+ const a={x:13,y:12},b={x:18,y:12},k=e.id(15,12),next=e.id(16,12);
+ assert.equal(e.buildArea(s,a,b,'citystreet','grid',0,{roadProfile:'street-oneway'}).error,null);
+ assert.ok(isOneWay(s.tiles[k]));assert.equal(roadProfile(s.tiles[k]).lanesBackward,0);
+ assert.equal(roadCapacity(s,k),6);assert.ok(oneWayNeighbors(s,k).includes(next));assert.ok(!oneWayNeighbors(s,next).includes(k));
+ assert.ok(isOneWay(e.migrate(JSON.parse(JSON.stringify(s))).tiles[k]));
+ assert.equal(e.buildArea(s,b,a,'citystreet','grid',0,{convert:true,roadProfile:'street-oneway'}).error,null);
+ assert.ok(oneWayNeighbors(s,next).includes(k));assert.ok(!oneWayNeighbors(s,k).includes(next));
+ assert.equal(e.buildArea(s,a,b,'citystreet','grid',0,{convert:true,roadProfile:'street-twoway'}).error,null);
+ assert.ok(oneWayNeighbors(s,k).includes(next)&&oneWayNeighbors(s,next).includes(k));
+ const large=createEngine(128),lab=makeRoadLab(large.fresh,DIRECTION_LAB_ID),i=(x,y)=>large.id(x+64,y+64);
+ const start=i(-12,-2),end=i(-6,-2),forward=directedPath(directedTree(lab,[start]),[end]),back=directedPath(directedTree(lab,[end]),[start]);
+ assert.ok(forward&&back&&back.length>forward.length);
+ const citizen={id:2,home:start,job:end,route:forward},trips=dailyRoutine(citizen,lab);
+ assert.deepEqual(trips[1].path,back);
+ assert.equal(DIRECTION_LAB_CASES.length,3);
+ const loop=i(6,-3),loopEnd=i(7,-3);assert.ok(oneWayNeighbors(lab,loop).includes(loopEnd));assert.ok(!oneWayNeighbors(lab,loopEnd).includes(loop));
+}
+console.log('One-way direction, conversion, saved flow and legal return detours passed');

@@ -344,6 +344,11 @@ try{
  await labPage.locator('#lab-case').selectOption('v3-medians');await labPage.locator('#lab-compare').click();assert.match(await labPage.locator('#lab-reference-label').textContent(),/pinned/);await labPage.locator('#lab-close').click();
  await labPage.locator('#lab-next').click();assert.equal(await labPage.locator('#lab-case').inputValue(),'v3-highways');
  await labPage.locator('#lab-prev').click();assert.equal(await labPage.locator('#lab-case').inputValue(),'v3-medians');
+ for(const name of ['v4-overview','v4-pair','v4-loop']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v4/);
+  await writeFile('visual-artifacts/roads-v4-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
+ }
  await labPage.locator('#lab-case').selectOption('overview');await labPage.locator('#lab-compare').click();
  assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);await labPage.locator('#lab-close').click();
  await labPage.locator('#lab-exit').click();assert.equal(await labPage.locator('#road-lab').isVisible(),false);assert.equal(await labPage.evaluate(()=>localStorage.getItem('citysim-v1')),normalSave);assert.deepEqual(labErrors,[]);await labPage.close();

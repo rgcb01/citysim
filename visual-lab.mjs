@@ -39,8 +39,14 @@ export const PROFILE_LAB_CASES=[
  {id:'v3-bridge',name:'26 · Wide elevated road',x:0,y:13,zoom:2.3,notes:'Six lanes across a water crossing.'},
  {id:'v3-blocks',name:'27 · Boulevard network',x:13,y:13,zoom:2.3,notes:'Mixed local streets and planted avenues.'}
 ];
+export const DIRECTION_LAB_ID='roads-v4';
+export const DIRECTION_LAB_CASES=[
+ {id:'v4-overview',name:'Directional roads overview',x:0,y:0,zoom:1.8,notes:'One-way streets, return loops and paired corridors.'},
+ {id:'v4-pair',name:'28 · One-way pair',x:-9,y:0,zoom:2.3,notes:'Opposite directions connected by two-way cross streets.'},
+ {id:'v4-loop',name:'29 · One-way loop',x:9,y:0,zoom:2.3,notes:'Continuous clockwise route with four corners.'}
+];
 export function makeRoadLab(fresh,fixture=LAB_ID){
- if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
+ if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
  const s=fresh(fixture),N=s.size,c=Math.floor(N/2);
  if(N<44)throw Error('Road lab requires a map at least 44 parcels wide');
  const at=(x,y)=>s.tiles[(c+y)*N+c+x];
@@ -67,6 +73,22 @@ export function makeRoadLab(fresh,fixture=LAB_ID){
  const seq=(lo,hi,fn)=>Array.from({length:hi-lo+1},(_,i)=>fn(lo+i));
  const H=(cx,cy,y,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,x=>[x,y]),type);
  const V=(cx,cy,x,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,y=>[x,y]),type);
+ if(fixture===DIRECTION_LAB_ID){
+  const one=(cx,cy,points,loop=false)=>{
+   path(cx,cy,points);
+   const dir=(a,b)=>[Math.sign(b[0]-a[0]),Math.sign(b[1]-a[1])];
+   for(let i=0;i<points.length;i++){
+    const p=points[i],prev=i?points[i-1]:loop?points.at(-1):p,next=i<points.length-1?points[i+1]:loop?points[0]:p;
+    const t=at(cx+p[0],cy+p[1]);t.roadProfile='street-oneway';
+    t.roadFlow={in:prev===p?dir(p,next):dir(prev,p),out:next===p?dir(prev,p):dir(p,next)};
+   }
+   if(loop)link(cx+points.at(-1)[0],cy+points.at(-1)[1],cx+points[0][0],cy+points[0][1]);
+  };
+  one(-9,0,seq(-4,4,x=>[x,-2]));one(-9,0,seq(-4,4,x=>[-x,2]));
+  V(-9,0,-4,-1,1);V(-9,0,4,-1,1);
+  one(9,0,[...seq(-3,3,x=>[x,-3]),...seq(-2,3,y=>[3,y]),...seq(-2,3,x=>[-x,3]),...seq(-2,2,y=>[-3,-y])].filter((p,i,arr)=>i===0||p[0]!==arr[i-1][0]||p[1]!==arr[i-1][1]),true);
+  return s;
+ }
  if(fixture===PROFILE_LAB_ID){
   const profile=(cx,cy,points,type,key)=>{path(cx,cy,points,type);for(const [x,y] of points)at(cx+x,cy+y).roadProfile=key;};
   const row=(cx,cy,y,key,type='avenue')=>profile(cx,cy,seq(-5,5,x=>[x,y]),type,key);
