@@ -2337,3 +2337,19 @@ import {makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID} from './visual-lab.mjs';
  const a=JSON.stringify(s);assert.equal(a,JSON.stringify(makePlayableRoadLab(e.fresh,e.buildArea)));
 }
 console.log('Playable lab uses production construction for real crossings, bridges, tunnels, ramps and roundabouts');
+
+import {graphRoadSampler} from './road-geometry.mjs';
+{
+ const points=[{x:0,y:0},{x:.2,y:.85},{x:.8,y:1},{x:1.5,y:1}];
+ const left=graphRoadSampler(points,.22,.36,1,1),right=graphRoadSampler([...points].reverse(),.36,.22,1,1);
+ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+ for(const t of [0,.1,.25,.5,.9,1]){
+  const a=left(t,.13),b=right(1-t,.13);close(a.x,b.x);close(a.y,b.y);close(a.w,b.w);
+  a.left.forEach((v,i)=>close(v,b.right[i]));a.right.forEach((v,i)=>close(v,b.left[i]));
+ }
+ assert.ok(left(.5).y>.5,'ribbon follows the cubic, not the chord');
+ assert.ok(simpleRibbon(sampledRibbon(left,0,.51,0,16)));assert.ok(simpleRibbon(sampledRibbon(right,0,.51,.13,16)));
+ const arms=[{b:points[3],width:.36,z:1,sample:left}];
+ assert.equal(roadCorner(points[0],arms,.22,1),null);assert.ok(junctionSurface(points[0],arms,.22,1).length>=3);
+}
+console.log('Production graph ribbon: exact midpoint seam, width interpolation, curb and junction tangent passed');
