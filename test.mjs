@@ -1448,7 +1448,7 @@ const endMicro=largeEngine.id(68,64),startMicro=largeEngine.id(64,64);
 assert.deepEqual(microCity.tiles[endMicro].roadAnchor,[1,1]);
 assert.deepEqual(roadPoint(microCity,endMicro),{x:68.375,y:64.375});
 assert.deepEqual(roadPoint(microCity,startMicro),{x:64.5,y:64.5});
-assert(largeEngine.roadMicroMask(microCity,endMicro)>0);assert(largeEngine.roadMicroMask(microCity,endMicro)<65535);
+assert(largeEngine.roadMicroMask(microCity,endMicro)>0);assert(largeEngine.roadMicroMask(microCity,endMicro)<(1n<<64n)-1n);
 assert.equal(largeEngine.buildArea(microCity,microFrom,microTo,"road","diagonal").cost,0);
 const microRoute=largeEngine.roadRoute(microCity,startMicro,endMicro),microPerson={id:1,home:startMicro,job:endMicro,route:microRoute};
 const microTrips=dailyRoutine(microPerson,microCity);assert.deepEqual(microTrips[0].points.at(-1),roadPoint(microCity,endMicro));
@@ -1466,7 +1466,7 @@ assert(largeEngine.place(conflictCity,65,65,"park"));
 assert(largeEngine.buildArea(conflictCity,{x:65,y:65},{x:65,y:65},"residential").error);
 assert.equal(largeEngine.place(conflictCity,65,66,"bulldoze"),null);
 assert.equal(ROAD_SUBDIVISIONS,4);assert.equal(validRoadAnchor([4,0]),false);
-console.log("4x4 subcell road anchors, real footprint masks, collision, traffic geometry and migration passed");
+console.log("Legacy quarter-parcel anchors, 64-bit footprint masks, collision, traffic geometry and migration passed");
 
 import {roadNeighbors as gradeNeighbors,roadDeck as deckHeight} from './traffic.mjs';
 {
@@ -2244,3 +2244,23 @@ import {anchorDivisions,anchorOffset,encodeRoadAnchor} from './traffic.mjs';
  assert.deepEqual(s.tiles[e.id(10,10)].roadAnchor,[1,1]);
 }
 console.log('Mixed legacy and eighth-parcel anchors, persistence and unchanged simulation grid passed');
+
+{
+ const e=createEngine(24),s=e.fresh('collision64');for(const v of s.tiles){v.kind=null;v.terrain='grass';v.elevation=0;}s.money=100000;
+ const k=e.id(8,8),p={x:8,y:8,subX:7,subY:7,divisions:8};
+ const preview=e.plan(s,p,p,'road','diagonal');
+ assert.equal(preview.error,null);assert.ok(preview.micro.every(v=>v.divisions===8&&typeof v.mask==='bigint'));
+ assert.equal(e.buildArea(s,p,p,'road','diagonal').error,null);
+ const mask=e.roadMicroMask(s,k);
+ assert.ok(mask&(1n<<63n));assert.equal(mask&1n,0n);
+ assert.equal(e.roadMicroMask(s,e.id(0,0)),0n);
+ const cells=e.roadMicroCells(s,k);assert.ok(cells.some(v=>v.subX===7&&v.subY===7));
+ assert.equal(cells.length,mask.toString(2).replace(/0/g,'').length);
+ assert.ok(e.roadMicroMask(s,k,4)&(1n<<15n));
+ assert.equal(e.roadMicroMask(e.migrate(JSON.parse(JSON.stringify(s))),k),mask);
+ assert.ok(e.roadMicroMask(s,e.id(9,8)));assert.ok(e.place(s,9,8,'park'));
+ assert.equal(e.place(s,8,8,'bulldoze'),null);assert.equal(e.roadMicroMask(s,e.id(9,8)),0n);
+ assert.equal(e.place(s,9,8,'park'),null);
+ assert.equal(s.tiles.length,576);
+}
+console.log('64-bit collision masks, upper-bit integrity, spillover and demolition release passed');
