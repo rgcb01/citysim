@@ -20,3 +20,6 @@ The existing parcel-based simulator remains authoritative. The new `road-graph.m
 Run `node road-graph-test.mjs` for focused tests; the existing `node test.mjs` suite imports them.
 
 F3.2 uses a synthetic 4096-edge regression to verify local candidate pruning, not a frame-time benchmark. The graph remains experimental and no game save or renderer changes are made.
+
+## F3.3 interactive laboratory
+Open `graph-lab.html` (from the same static server as CitySim). It is an independent top-down sandbox with a deterministic two-level fixture, straight and quadratic curves, continuous coordinates, width, one-way metadata, height selection, endpoint snapping and undo/reset. The endpoint transaction clones the graph and splits the targeted segments, preserving shape. No normal save access. A crossing without a shared endpoint remains disconnected, even at the same height; automatic intersection generation, clearance, routing visualization, ramps and production rendering are pending. The grid is only a visual guide. CI runs model tests and a real-browser regression. Pages publishes the laboratory files.
