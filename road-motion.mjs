@@ -12,9 +12,12 @@ export function makeMotionCurve(points){
  return {points,distances,length:distances.at(-1)};
 }
 export function sampleMotionCurve(curve,fraction){
+ if(curve.parts){let target=Math.max(0,Math.min(1,fraction))*curve.length;for(const [i,p] of curve.parts.entries()){if(target<=p.length||i===curve.parts.length-1)return sampleMotionCurve(p,target/(p.length||1));target-=p.length;}}
  const {points,distances,length}=curve,target=Math.max(0,Math.min(1,fraction))*length;
  let lo=0,hi=distances.length-1;
  while(hi-lo>1){const mid=(lo+hi)>>1;if(distances[mid]<target)lo=mid;else hi=mid;}
  const t=(lo+(target-distances[lo])/(distances[hi]-distances[lo]||1))/(distances.length-1);
  return cubicMotionPoint(points,t);
 }
+
+export function makeMotionChain(parts){return {parts,length:parts.reduce((n,p)=>n+p.length,0)};}
