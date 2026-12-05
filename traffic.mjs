@@ -146,21 +146,39 @@ export const directionalLaneProfiles={
  avenue:{offsets:[.245,.12],capacity:3},
  highway:{offsets:[.25,.09],capacity:5}
 };
+// Presets extend the legacy road class without changing its connectivity.
+export const roadProfilePresets=Object.freeze({
+ 'avenue-open':{family:'avenue',name:'4 lanes · no median',lanes:2,median:'none'},
+ 'avenue-painted':{family:'avenue',name:'4 lanes · painted median',lanes:2,median:'painted'},
+ 'avenue-concrete':{family:'avenue',name:'4 lanes · concrete median',lanes:2,median:'physical'},
+ 'avenue-green':{family:'avenue',name:'4 lanes · planted median',lanes:2,median:'green'},
+ 'highway-four':{family:'highway',name:'4 lanes · painted divider',lanes:2,median:'painted'},
+ 'highway-six':{family:'highway',name:'6 lanes · painted divider',lanes:3,median:'painted'}
+});
+export function validRoadProfile(kind,key){return typeof key==='string'&&Object.hasOwn(roadProfilePresets,key)&&roadProfilePresets[key].family===kind;}
+export function roadProfile(tile){
+ const family=roadClass(tile),key=validRoadProfile(family,tile?.roadProfile)?tile.roadProfile:null;
+ const preset=key?roadProfilePresets[key]:null,base=directionalLaneProfiles[family];
+ const lanes=preset?.lanes??base.offsets.length;
+ return {key,family,lanesForward:lanes,lanesBackward:lanes,median:preset?.median??(family==='avenue'?'green':family==='highway'?'painted':'none'),sidewalk:['street','avenue','citystreet'].includes(family)?'urban':'none',offsets:lanes===3?[.34,.20,.07]:base.offsets,laneCapacity:base.capacity};
+}
 export function highwaySegments(state,path,citizenId){
  if(!state?.tiles||!path.some(k=>isHighway(state.tiles[k])||roadClass(state.tiles[k])==='avenue'))return null;
  const edges=path.slice(1).map((k,i)=>{
   const a=path[i],from=state.tiles[a],to=state.tiles[k],transition=roadTransition(from,to);
   const fromClass=roadClass(from),toClass=roadClass(to),highway=isHighway(from)&&isHighway(to),avenue=fromClass==='avenue'&&toClass==='avenue';
-  return {a,b:k,transition,highway,avenue,fromClass,toClass,minutes:roadEdgeMinutes(state,a,k)};
+  return {a,b:k,transition,highway,avenue,fromClass,toClass,fromProfile:roadProfile(from),toProfile:roadProfile(to),minutes:roadEdgeMinutes(state,a,k)};
  });
  for(const [i,e] of edges.entries()){
   const wide=e.highway||e.avenue;
   const approach=edges[i-1],departure=edges[i+1];
   const compatible=v=>!v||v.fromClass===e.fromClass&&v.toClass===e.toClass;
-  e.lane=wide&&compatible(approach)&&compatible(departure)&&citizenId%2===0?1:0;
-  e.offset=wide?directionalLaneProfiles[e.fromClass].offsets[e.lane]:directionalLaneProfiles[e.toClass].offsets[0];
+  const laneCount=Math.min(e.fromProfile.lanesForward,e.toProfile.lanesForward),offsets=laneCount===3?e.fromProfile.offsets:directionalLaneProfiles[e.fromClass].offsets;
+  const sameWidth=e.fromProfile.lanesForward===e.toProfile.lanesForward&&(!approach||approach.fromProfile.lanesForward===laneCount)&&(!departure||departure.toProfile.lanesForward===laneCount);
+  e.lane=wide&&sameWidth&&compatible(approach)&&compatible(departure)?(laneCount===2?(citizenId%2===0?1:0):citizenId%laneCount):0;
+  e.offset=wide?offsets[e.lane]:directionalLaneProfiles[e.toClass].offsets[0];
   if(e.transition!=="through")e.capacity=2;
-  else if(wide)e.capacity=directionalLaneProfiles[e.fromClass].capacity;
+  else if(wide)e.capacity=e.fromProfile.laneCapacity;
  }
  for(const [i,e] of edges.entries()){
   // Use the preceding edge's terminal offset at a shared node, so lane
@@ -257,7 +275,7 @@ export const TRAFFIC_BUCKET=15;
 export function roadCapacity(state,k,N=state.size||Math.sqrt(state.tiles?.length||576)){
  if(state.tiles?.[k]?.kind!=="road")return 3;
  const exits=roadNeighbors(state,k,N).length;
- const type=roadTypes[roadClass(state.tiles[k])];return exits>=3?type.intersection:type.capacity;
+ const tile=state.tiles[k],type=roadTypes[roadClass(tile)],profile=roadProfile(tile),scale=profile.lanesForward/directionalLaneProfiles[roadClass(tile)].offsets.length;return Math.round((exits>=3?type.intersection:type.capacity)*scale);
 }
 // Junctions are derived from the road graph, never separate build tools.
 export function approachAxis(from,to,N){return Math.abs(from%N-to%N)>=Math.abs(Math.floor(from/N)-Math.floor(to/N))?0:1;}

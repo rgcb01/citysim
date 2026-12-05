@@ -2090,3 +2090,22 @@ console.log('Four-lane avenue directional capacity and continuous lane transitio
  for(const [from,to] of [[0,.52],[.49,1]])assert.ok(simpleRibbon(sampledRibbon(round,from,to,.065)));
 }
 console.log('Wider carriageways and constant-radius sidewalk-safe corners passed');
+
+import {roadProfile,validRoadProfile} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('road-profiles');for(const v of s.tiles){v.terrain='grass';v.elevation=0;}s.money=100000;
+ const from={x:13,y:12},to={x:19,y:12},k=e.id(16,12);
+ assert.equal(e.buildArea(s,from,to,'highway','grid',0,{roadProfile:'highway-six'}).error,null);
+ assert.equal(roadProfile(s.tiles[k]).lanesForward,3);assert.equal(roadCapacity(s,k),30);
+ const path=[14,15,16,17,18].map(x=>e.id(x,12));
+ for(let lane=0;lane<3;lane++)assert.ok(highwaySegments(s,path,lane).every(v=>v.lane===lane&&v.capacity===5));
+ assert.equal(e.plan(s,from,to,'highway','grid',0,{roadProfile:'avenue-green'}).error,'Invalid road profile');
+ assert.equal(e.buildArea(s,from,to,'highway','grid',0,{convert:true,roadProfile:'highway-four'}).error,null);
+ assert.equal(roadProfile(s.tiles[k]).lanesForward,2);assert.equal(roadCapacity(s,k),20);
+ const left={x:13,y:15},right={x:19,y:15},j=e.id(16,15);
+ assert.equal(e.buildArea(s,left,right,'avenue','grid',0,{roadProfile:'avenue-concrete'}).error,null);
+ assert.equal(roadProfile(s.tiles[j]).median,'physical');
+ assert.equal(roadProfile(e.migrate(JSON.parse(JSON.stringify(s))).tiles[j]).median,'physical');
+ assert.ok(validRoadProfile('avenue','avenue-open'));
+}
+console.log('Selectable road profiles, six-lane highway capacity, conversion and save migration passed');
