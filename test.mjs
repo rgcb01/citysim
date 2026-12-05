@@ -2447,3 +2447,23 @@ import {spatialApproachDelay} from './traffic.mjs';
  assert.equal(timed.minutes,a.minutes+1);
 }
 console.log('Traffic fixture, stop/yield control, overhead mounts and timed route estimates passed');
+
+import {spatialDefaultSpeed,setSpatialSpeedLimit,spatialSpeedSigns} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]),p=planSpatialRoad(empty,{x:-2.9375,y:-.9375},{x:2.0625,y:-.9375},false,false,'avenue-4');
+ assert.equal(p.error,null);const original=p.graph.segments.get(p.edge.id);
+ assert.equal(original.speedLimit,60);assert.equal(spatialDefaultSpeed('highway-6','street-2'),40);
+ const edit=setSpatialSpeedLimit(p.graph,p.edge.id,30);
+ assert.equal(edit.error,null);assert.equal(p.graph.segments.get(p.edge.id).speedLimit,60);
+ assert.equal(spatialControlledRoute(edit.graph,original.a,original.b).minutes,2*original.minutes);
+ assert.equal(setSpatialSpeedLimit(edit.graph,p.edge.id,80).graph,edit.graph);
+ assert.equal(setSpatialSpeedLimit(edit.graph,p.edge.id,25).graph,edit.graph);
+ const signs=spatialSpeedSigns(edit.graph.segments.get(p.edge.id));
+ assert.equal(signs.length,2);assert.ok(signs.every(v=>v.limit===30));assert.ok(signs[0].y>original.start.y&&signs[1].y<original.start.y);
+ const cross=planSpatialRoad(edit.graph,{x:.0625,y:-1.6875},{x:.0625,y:1.6875},false,true,'local');
+ assert.equal(cross.error,null);assert.equal([...cross.graph.segments.values()].filter(e=>e.profile==='avenue-4'&&e.speedLimit===30).length,2);
+ assert.equal(setSpatialSpeedLimit(edit.graph,p.edge.id).graph.segments.get(p.edge.id).speedLimit,60);
+ const arc=planSpatialArc(empty,{x:-.9375,y:.0625},{x:1.0625,y:.0625},2,1,true,'street-2');
+ assert.equal(spatialSpeedSigns(arc.graph.segments.get(arc.edge.id)).length,1);
+}
+console.log('Default and custom speed limits, travel time weights, split preservation and sign positions passed');

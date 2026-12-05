@@ -164,6 +164,12 @@ export const spatialRoadProfiles=Object.freeze({
  'highway-4':{type:'highway',name:'Highway · 4 lanes',lanesForward:2,lanesBackward:2,median:'painted',laneWidth:.19,shoulder:.09,medianWidth:.04},
  'highway-6':{type:'highway',name:'Highway · 6 lanes',lanesForward:3,lanesBackward:3,median:'painted',laneWidth:.19,shoulder:.09,medianWidth:.04}
 });
+// Fictional city speed policy; the map uses a compressed gameplay clock.
+export const spatialSpeedDefaults=Object.freeze({road:30,street:40,citystreet:40,avenue:60,highway:100});
+export function spatialDefaultSpeed(profile,endProfile=null){
+ const a=spatialRoadProfiles[profile],b=endProfile?spatialRoadProfiles[endProfile]:a;
+ return a&&b?Math.min(spatialSpeedDefaults[a.type],spatialSpeedDefaults[b.type]):null;
+}
 const spatialDefaultProfile={road:'local',street:'street-2',citystreet:'street-2',avenue:'avenue-4',highway:'highway-4'};
 export function spatialProfileGeometry(key,forward=true,backward=true){
  const p=spatialRoadProfiles[key];if(!p||!forward&&!backward)return null;
@@ -221,8 +227,11 @@ export function createSpatialRoadGraph(nodes,edges){
   if(length<1e-9)throw Error('Zero-length spatial road segment');
   const endGeometry=edge.endProfile?spatialProfileGeometry(edge.endProfile,forward,backward):null;
   if(edge.endProfile&&(!endGeometry||arcGeometry||edge.endProfile===profileKey||length<spatialTransitionMinLength(profile,endGeometry)-1e-9))throw Error('Invalid road transition');
-  const minutes=length*(endGeometry?Math.max(roadTypes[type].minutes,roadTypes[endGeometry.type].minutes):roadTypes[type].minutes);
-  const segment={id,a,b,start,end,deckStart:start.deck,deckEnd:end.deck,type,forward,backward,length,minutes,profile:profileKey,geometry:profile,...(endGeometry?{endProfile:edge.endProfile,endGeometry}:{}),...(arcGeometry?{arc:{radius:arcGeometry.radius,bend:arcGeometry.bend},arcGeometry}:{})};
+  const defaultSpeed=spatialDefaultSpeed(profileKey,edge.endProfile),speedLimit=edge.speedLimit??defaultSpeed;
+  if(!Number.isInteger(speedLimit)||speedLimit<10||speedLimit>defaultSpeed||speedLimit%10)throw Error('Invalid spatial speed limit');
+  // Retain baseline gameplay travel times, scaling only for posted restrictions.
+  const minutes=length*(endGeometry?Math.max(roadTypes[type].minutes,roadTypes[endGeometry.type].minutes):roadTypes[type].minutes)*defaultSpeed/speedLimit;
+  const segment={id,a,b,start,end,deckStart:start.deck,deckEnd:end.deck,type,forward,backward,length,minutes,profile:profileKey,geometry:profile,defaultSpeed,speedLimit,...(endGeometry?{endProfile:edge.endProfile,endGeometry}:{}),...(arcGeometry?{arc:{radius:arcGeometry.radius,bend:arcGeometry.bend},arcGeometry}:{})};
   segments.set(id,segment);
   if(forward)adjacency.get(a).push({to:b,id,minutes});
   if(backward)adjacency.get(b).push({to:a,id,minutes});
@@ -465,7 +474,7 @@ export function planSpatialJunctionRoad(graph,from,to,oneWay=false,profileKey='l
   for(let i=1;i<points.length;i++){
    const p=points[i-1].p,q=points[i].p;
    if(Math.hypot(p.x-q.x,p.y-q.y)<.25-EPS)return fail('Junctions too close');
-   edges.push({id:e.id+'~'+i,a:p.id,b:q.id,type:e.type,profile:e.profile,forward:e.forward,backward:e.backward});
+   edges.push({id:e.id+'~'+i,a:p.id,b:q.id,type:e.type,profile:e.profile,speedLimit:e.speedLimit,forward:e.forward,backward:e.backward});
   }
  }
  newCuts.sort((a,b)=>a.u-b.u);
@@ -498,6 +507,27 @@ export function planSpatialTransition(graph,from,to,profileKey,endKey,oneWay=fal
  const nodes=[...graph.nodes.values()];for(const p of [a,b])if(!graph.nodes.has(idFor(p)))nodes.push({...p,id:idFor(p)});
  const edge={id:'e:'+ai+'>'+bi,a:ai,b:bi,type:start.type,profile:profileKey,endProfile:endKey,forward:true,backward:!oneWay};
  return {error:null,a,b,edge,graph:createSpatialRoadGraph(nodes,[...graph.segments.values(),edge])};
+}
+// Edit existing segment policy without altering geometry or other edges.
+export function setSpatialSpeedLimit(graph,id,value=null){
+ const e=graph.segments.get(id),fail=error=>({error,graph});
+ if(!e)return fail('Select a road segment');
+ const limit=value??e.defaultSpeed;
+ if(!Number.isInteger(limit)||limit<10||limit>e.defaultSpeed||limit%10)return fail('Limit must be 10–'+e.defaultSpeed+' km/h in steps of 10');
+ if(limit===e.speedLimit)return {error:null,graph};
+ const edges=[...graph.segments.values()].map(v=>v.id===id?{...v,speedLimit:limit}:v);
+ return {error:null,graph:createSpatialRoadGraph([...graph.nodes.values()],edges)};
+}
+// Sign positions follow actual curved centerlines and the lane direction.
+export function spatialSpeedSigns(edge){
+ if(edge.length<1.2)return [];
+ const points=spatialEdgePoints(edge),signs=[];
+ for(const direction of [1,-1]){
+  if(direction===1?!edge.forward:!edge.backward)continue;
+  const u=direction===1?.22:.78,at=u*(points.length-1),i=Math.min(points.length-2,Math.floor(at)),t=at-i,p=points[i],q=points[i+1],dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy),w=spatialSection(edge,u).halfWidth+.07;
+  signs.push({x:p.x+dx*t-dy/len*w*direction,y:p.y+dy*t+dx/len*w*direction,limit:edge.speedLimit,direction});
+ }
+ return signs;
 }
 export function removeSpatialRoad(graph,id){
  if(!graph.segments.has(id))return graph;
