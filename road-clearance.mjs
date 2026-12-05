@@ -48,7 +48,7 @@ function rectangleDistance(p,b){
  const corners=[{x:b.xMin,y:b.yMin},{x:b.xMax,y:b.yMin},{x:b.xMax,y:b.yMax},{x:b.xMin,y:b.yMax}];
  return Math.min(...corners.map((a,i)=>segmentDistance(p.a,p.b,a,corners[(i+1)%4])));
 }
-export function roadConflicts(graph,edgeId,{obstacles=[],clearance=ROAD_CLEARANCE}={}){
+export function roadConflicts(graph,edgeId,{obstacles=[],clearance=ROAD_CLEARANCE,junctionDistances=null}={}){
  const data=graph.serialize(),edge=data.edges.find(e=>e.id===edgeId);
  if(!edge||!Number.isFinite(clearance)||clearance<0)throw Error('Invalid clearance query');
  const points=graph.edgePoints(edgeId),r=radius(edge),box=bounds(points,r),parts=pieces(points),conflicts=[];
@@ -61,10 +61,23 @@ export function roadConflicts(graph,edgeId,{obstacles=[],clearance=ROAD_CLEARANC
   const same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<EPS;
   if(points.every((p,i)=>same(p,otherPoints[i]))||points.every((p,i)=>same(p,otherPoints[3-i]))){conflicts.push({type:'road',id:other.id});continue;}
   const segments=pieces(otherPoints),junctionLimit=2.5*(r+s);
+  // Optional bounded distances through the existing graph allow a native
+  // connector to meet a subdivided road. Distances are upper bounds on
+  // actual path length, not Euclidean distance or unrelated road proximity.
+  const connectedNear=(p,q)=>{
+   if(!junctionDistances)return false;
+   const limit=r+s+.25;
+   for(const [node,path] of [[edge.from,p.from],[edge.to,p.to]]){
+    if(path>limit)continue;
+    const map=junctionDistances.get(node);if(!map)continue;
+    if(q.from+(map.get(other.from)??Infinity)<=limit||q.to+(map.get(other.to)??Infinity)<=limit)return true;
+   }
+   return false;
+  };
   const pb=parts.map(p=>pieceBounds(p,r)),qb=segments.map(q=>pieceBounds(q,s));
   let hit=null;
   outer:for(const [i,p] of parts.entries())for(const [j,q] of segments.entries()){
-   if(intervalGap(p.zMin,p.zMax,q.zMin,q.zMax)>=clearance-EPS||nearJunction(edge,other,p,q,junctionLimit))continue;
+   if(intervalGap(p.zMin,p.zMax,q.zMin,q.zMax)>=clearance-EPS||nearJunction(edge,other,p,q,junctionLimit)||connectedNear(p,q))continue;
    if(!overlap(pb[i],qb[j]))continue;
    if(segmentDistance(p.a,p.b,q.a,q.b)<r+s+p.error+q.error-EPS){hit={type:'road',id:other.id};break outer;}
   }
