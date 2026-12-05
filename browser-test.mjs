@@ -368,6 +368,21 @@ try{
   await writeFile('visual-artifacts/roads-v6-rot'+angle+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
  }
  await labPage.locator('#lab-camera').click();assert.equal(await labPage.locator('#camera-angle').textContent(),'0°');
+ for(const name of ['b1-overview','b1-homes','b1-commerce','b1-industry','b1-services','s1-overview','s1-close']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/buildings-v1|stress-v1/);
+  await writeFile('visual-artifacts/'+name+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
+ }
+ await labPage.locator('#lab-case').selectOption('v6-overview');
+ await labPage.locator('#lab-visual-options summary').click();
+ await labPage.locator('#lab-scale').selectOption('0.5');await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+ assert.deepEqual(await labPage.locator('#lab-current').evaluate(img=>[img.naturalWidth,img.naturalHeight]),[800,500]);await labPage.locator('#lab-close').click();
+ await labPage.locator('#lab-layer-buildings').uncheck();await labPage.locator('#lab-compare').click();assert.match(await labPage.locator('#lab-current-label').textContent(),/no-buildings/);await labPage.locator('#lab-close').click();
+ await labPage.locator('#lab-layer-buildings').check();await labPage.locator('#lab-scale').selectOption('1');
+ await labPage.locator('#lab-building-detail').selectOption('simple');await labPage.locator('#lab-compare').click();assert.match(await labPage.locator('#lab-current-label').textContent(),/simple-buildings/);await labPage.locator('#lab-close').click();
+ await labPage.locator('#lab-building-detail').selectOption('full');
+ await labPage.locator('#lab-benchmark').click();await labPage.waitForFunction(()=>document.getElementById('lab-benchmark-result').textContent.includes('CPU p95'),{},{timeout:30000});
+ await labPage.locator('#lab-visual-options summary').click();
  await labPage.locator('#lab-case').selectOption('overview');await labPage.locator('#lab-compare').click();
  assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);await labPage.locator('#lab-close').click();
  await labPage.locator('#lab-exit').click();assert.equal(await labPage.locator('#road-lab').isVisible(),false);assert.equal(await labPage.evaluate(()=>localStorage.getItem('citysim-v1')),normalSave);assert.deepEqual(labErrors,[]);await labPage.close();

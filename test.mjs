@@ -2198,3 +2198,16 @@ import {cameraPoint,cameraCell,cameraDepth,cameraFrontSides} from './road-geomet
  assert.deepEqual(cameraPoint(64,64,128,3),{x:64,y:64});
 }
 console.log('Four camera orientations, inverse fine-grid picking and front-facing depth passed');
+
+import {BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES} from './visual-lab.mjs';
+{
+ const e=createEngine(128),gallery=makeRoadLab(e.fresh,BUILDING_LAB_ID),stress=makeRoadLab(e.fresh,STRESS_LAB_ID);
+ assert.equal(BUILDING_LAB_CASES.length,5);assert.equal(STRESS_LAB_CASES.length,2);
+ const assets=gallery.tiles.filter(v=>v.kind);
+ assert.equal(assets.length,36);assert.ok(assets.every(v=>e.catalog[v.kind]&&v.kind!=='road'));
+ assert.ok(stress.tiles.filter(v=>e.catalog[v.kind]?.urban).length>700);
+ assert.ok(stress.tiles.filter(v=>v.kind==='road').length>600);
+ assert.deepEqual(gallery,makeRoadLab(e.fresh,BUILDING_LAB_ID));
+ assert.deepEqual(stress,makeRoadLab(e.fresh,STRESS_LAB_ID));
+}
+console.log('Isolated building catalogue and deterministic dense rendering fixture passed');
