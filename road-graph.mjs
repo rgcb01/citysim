@@ -201,29 +201,69 @@ export function graphFromLegacy(state,N=state.size||Math.sqrt(state.tiles.length
  return graph;
 }
 
-// Runtime graph is the source of permitted vehicle transitions for enabled
-// cities. Geometry is still imported from the parcel construction engine.
+// Persistent graph identity is independent of the compatibility parcel key.
+// The current importer still supplies physical connectivity; bindings are
+// an explicit adapter, never encoded into the node or segment identity.
+export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
+ const size=state.size||Math.sqrt(state.tiles.length),old=state.roadTopology;
+ const prior=old?.version===1&&old.size===size&&Number.isSafeInteger(old.nextId)&&old.nextId>0&&old.nextId<Number.MAX_SAFE_INTEGER-1000000?old:null;
+ let nextId=prior?.nextId??1;
+ const graph=createRoadGraph(),anchors={},links={},used=new Set(),data=legacy.serialize();
+ const valid=(value,prefix)=>typeof value==='string'&&new RegExp('^'+prefix+':[1-9][0-9]*$').test(value)&&Number.isSafeInteger(Number(value.slice(3)))&&Number(value.slice(3))<nextId;
+ const priorNodes=new Set(Array.isArray(prior?.graph?.nodes)?prior.graph.nodes.map(n=>n?.id):[]);
+ const priorEdges=new Map(Array.isArray(prior?.graph?.edges)?prior.graph.edges.filter(e=>e&&typeof e.id==='string').map(e=>[e.id,e]):[]);
+ const allocate=(prefix,candidate)=>{
+  if(valid(candidate,prefix)&&!used.has(candidate)){used.add(candidate);return candidate;}
+  let id;do{id=prefix+':'+nextId++;}while(used.has(id));used.add(id);return id;
+ };
+ const nodeBinding=new Map(),tileBinding=new Map();
+ for(const n of data.nodes){
+  const k=Number(n.id.slice(5)),candidate=prior?.anchors?.[k],id=allocate('rn',priorNodes.has(candidate)?candidate:null);
+  anchors[k]=id;nodeBinding.set(n.id,id);tileBinding.set(id,k);graph.addNode(n,id);
+ }
+ for(const e of data.edges){
+  const a=Number(e.from.slice(5)),b=Number(e.to.slice(5)),key=geometryKey(a,b),from=nodeBinding.get(e.from),to=nodeBinding.get(e.to);
+  const candidate=prior?.links?.[key],previous=priorEdges.get(candidate);
+  const id=allocate('re',previous&&previous.from===from&&previous.to===to?candidate:null);
+  links[key]=id;graph.addEdge(from,to,{...e,id});
+ }
+ state.roadTopology={version:1,size,nextId,anchors,links,graph:graph.serialize()};
+ return {graph,tileBinding,anchors,links};
+}
+// Node-ID route primitive also supports multiple independent nodes within
+// one parcel; callers need no knowledge of tile indexes.
+export function graphNodeRoute(graph,from,to){
+ const nodes=new Set(graph.serialize().nodes.map(n=>n.id));if(!nodes.has(from)||!nodes.has(to))return null;
+ const prev=new Map([[from,null]]),queue=[from];
+ for(let i=0;i<queue.length;i++){
+  const k=queue[i];if(k===to){const path=[];for(let j=k;j!==null;j=prev.get(j))path.push(j);return path.reverse();}
+  for(const v of graph.neighbors(k))if(!prev.has(v.node)){prev.set(v.node,k);queue.push(v.node);}
+ }
+ return null;
+}
+
+// The persistent identities and current graph are shared by the real game
+// and lab. Physical construction still reconciles from compatibility tiles.
 export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
  if(rebuild||!roadRuntime(state))pruneRoadGeometry(state);
  if(enable)enableGraphRouting(state);
- if(!graphRoutingEnabled(state))return null;
+ if(!graphRoutingEnabled(state)){
+  if(state.roadTopology!==undefined)reconcileRoadTopology(state);
+  return null;
+ }
  if(!rebuild&&roadRuntime(state))return roadRuntime(state).graph;
- const g=graphFromLegacy(state),N=state.size||Math.sqrt(state.tiles.length),directed=new Map();
+ const {graph:g,tileBinding,anchors,links}=reconcileRoadTopology(state),N=state.size||Math.sqrt(state.tiles.length),directed=new Map();
  for(const n of g.serialize().nodes){
-  const k=Number(n.id.slice(5)),allowed=new Set(g.neighbors(n.id).map(v=>Number(v.node.slice(5))));
-  // Preserve existing deterministic route tie order without permitting any
-  // transitions not present in the new graph.
+  const k=tileBinding.get(n.id),allowed=new Set(g.neighbors(n.id).map(v=>tileBinding.get(v.node)));
   directed.set(k,roadNeighbors(state,k,N).filter(j=>allowed.has(j)));
  }
- // Only native curved edges need arc-length tables; legacy straight,
- // roundabout and access geometry retain their existing handling.
  const curves=new Map(),rings=detectRoundabouts(state,N);
  for(const e of g.serialize().edges){
-  const a=Number(e.from.slice(5)),b=Number(e.to.slice(5));
+  const a=tileBinding.get(e.from),b=tileBinding.get(e.to);
   if(rings.has(a)||rings.has(b))continue;
   const native=storedRoadGeometry(state,a,b,N);if(!native)continue;
   const points=g.edgePoints(e.id);if(e.forward)curves.set(a+':'+b,makeMotionCurve(points));if(e.backward)curves.set(b+':'+a,makeMotionCurve(points.slice().reverse()));
  }
- setRoadRuntime(state,{graph:g,directed,curves});return g;
+ setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links});return g;
 }
 export function beginRoadMutation(state){if(graphRoutingEnabled(state))invalidateGraphRouting(state);}
