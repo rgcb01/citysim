@@ -309,7 +309,7 @@ export function spatialPedestrianCrossings(graph,controls=spatialJunctionControl
    const edge=graph.segments.get(arm.edge),p=arm.geometry;
    if(!['street','citystreet','avenue'].includes(p.type)||edge.arc||edge.endGeometry||edge.deckStart!==0||edge.deckEnd!==0)continue;
    const distance=apron+.13,depth=.16;
-   if(distance+depth+.18>edge.length*.5)continue;
+   if(distance+depth+.14>edge.length*.5)continue;
    const painted=p.median==='painted'||p.median==='none';
    const bands=painted?[[-p.asphaltHalfWidth,p.asphaltHalfWidth]]:[[-p.asphaltHalfWidth,p.divider],[p.divider+p.medianWidth,p.asphaltHalfWidth]];
    const side=arm.first?1:-1;
