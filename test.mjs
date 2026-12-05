@@ -2467,3 +2467,19 @@ import {spatialDefaultSpeed,setSpatialSpeedLimit,spatialSpeedSigns} from './traf
  assert.equal(spatialSpeedSigns(arc.graph.segments.get(arc.edge.id)).length,1);
 }
 console.log('Default and custom speed limits, travel time weights, split preservation and sign positions passed');
+
+import {makeHighwayGuideStudy} from './visual-lab.mjs';
+import {spatialHighwayGuides} from './traffic.mjs';
+{
+ const graph=makeHighwayGuideStudy(),signs=spatialHighwayGuides(graph);
+ assert.equal(signs.length,2);
+ const exit=signs.find(v=>v.kind==='exit'),entry=signs.find(v=>v.kind==='entry');
+ assert.equal(exit.edge,'h1');assert.equal(exit.mount,'gantry');assert.equal(exit.continuation,true);
+ assert.deepEqual(exit.targets,['off']);assert.ok(exit.x<graph.nodes.get('exit').x);
+ assert.equal(entry.edge,'on');assert.equal(entry.mount,'post');assert.deepEqual(entry.targets,['h3']);
+ assert.ok(spatialRoadRoute(graph,'west','townExit'));
+ assert.equal(spatialRoadRoute(graph,'townExit','west'),null);
+ assert.equal(spatialHighwayGuides(removeSpatialRoad(graph,'off')).some(v=>v.kind==='exit'),false);
+ assert.equal(spatialHighwayGuides(removeSpatialRoad(graph,'on')).some(v=>v.kind==='entry'),false);
+}
+console.log('Directional highway guide signs, legal ramp links and removal passed');

@@ -1,4 +1,4 @@
-import {createSpatialRoadGraph,spatialRoadRoute} from './traffic.mjs?v=0.13.45';
+import {createSpatialRoadGraph,spatialRoadRoute} from './traffic.mjs?v=0.13.46';
 // Immutable, hand-authored regression fixture. Layout ID and camera framing
 // are part of the screenshot contract: don't change v1 without a new ID.
 export const LAB_ID='roads-v1';
@@ -103,6 +103,13 @@ export function makeIndependentRoadStudy(){
 export function makeTrafficControlStudy(){
  const nodes=[{id:'w',x:-3.7,y:0},{id:'c',x:-1.3,y:0},{id:'n',x:-1.3,y:-1.8},{id:'s',x:-1.3,y:2.6},{id:'t',x:1.3,y:0},{id:'e',x:3.7,y:0},{id:'minor',x:1.3,y:-1.8},{id:'y0',x:1.2,y:2.2},{id:'y1',x:3.7,y:2.2},{id:'y2',x:2.8,y:2.2},{id:'y3',x:2.8,y:.9}];
  const edges=[{id:'west',a:'w',b:'c',type:'avenue',profile:'avenue-4'},{id:'main',a:'c',b:'t',type:'avenue',profile:'avenue-4'},{id:'east',a:'t',b:'e',type:'avenue',profile:'avenue-4'},{id:'north',a:'c',b:'n',type:'citystreet'},{id:'south',a:'s',b:'c',type:'citystreet',backward:false},{id:'minor',a:'minor',b:'t',type:'road'},{id:'yieldWest',a:'y0',b:'y2',type:'citystreet'},{id:'yieldEast',a:'y2',b:'y1',type:'citystreet'},{id:'yieldNorth',a:'y3',b:'y2',type:'road'}];
+ return createSpatialRoadGraph(nodes,edges);
+}
+// A directed motorway with one exit and one entry. Signs are generated
+// from topology; this fixture does not imply full ramp physics.
+export function makeHighwayGuideStudy(){
+ const nodes=[{id:'west',x:-3.7,y:0},{id:'exit',x:-1.25,y:0},{id:'entry',x:1.25,y:0},{id:'east',x:3.7,y:0},{id:'townExit',x:.15,y:2.3},{id:'townEntry',x:-.15,y:-1.85}];
+ const edges=[{id:'h1',a:'west',b:'exit',type:'highway',profile:'highway-4',backward:false},{id:'h2',a:'exit',b:'entry',type:'highway',profile:'highway-4',backward:false},{id:'h3',a:'entry',b:'east',type:'highway',profile:'highway-4',backward:false},{id:'off',a:'exit',b:'townExit',type:'citystreet',profile:'street-2',backward:false},{id:'on',a:'townEntry',b:'entry',type:'citystreet',profile:'street-2',backward:false}];
  return createSpatialRoadGraph(nodes,edges);
 }
 export function makeSpatialStudy(divisions=4){

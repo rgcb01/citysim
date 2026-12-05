@@ -529,6 +529,33 @@ export function spatialSpeedSigns(edge){
  }
  return signs;
 }
+// Guide signs describe actual legal directed highway connections.
+// Generic route labels are deterministic, not invented district names.
+export function spatialHighwayGuides(graph){
+ const incident=new Map([...graph.nodes.keys()].map(id=>[id,[]]));
+ for(const e of graph.segments.values())for(const id of [e.a,e.b])incident.get(id).push(spatialApproach(e,id));
+ const result=[];
+ for(const [id,arms] of incident){
+  const node=graph.nodes.get(id),high=arm=>arm.geometry.type==='highway',motorway=arms.filter(high),local=arms.filter(v=>!high(v));
+  if(!motorway.length||!local.length)continue;
+  for(const arm of arms){
+   if(!arm.incoming)continue;
+   const edge=graph.segments.get(arm.edge);
+   if(edge.length<1.0)continue;
+   const exits=arms.filter(v=>v.edge!==arm.edge&&v.outgoing&&high(v)!==high(arm)&&spatialMovementAllowed({arms:arms.map(a=>({...a,laneMoves:[['left','straight','right']]}))},arm.edge,v.edge));
+   if(!exits.length)continue;
+   const kind=high(arm)?'exit':'entry',continuation=high(arm)&&motorway.some(v=>v.edge!==arm.edge&&v.outgoing&&(-arm.ux*v.ux-arm.uy*v.uy)>.707);
+   const dist=Math.min(edge.length*.55,Math.max(.55,arm.geometry.halfWidth+.25)),points=spatialEdgePoints(edge),ordered=arm.first?points:[...points].reverse();
+   // Walk the polyline backwards from the junction to locate the sign.
+   let remain=dist,p=ordered[0],ux=arm.ux,uy=arm.uy;
+   for(let i=1;i<ordered.length;i++){const q=ordered[i],r=ordered[i-1],len=Math.hypot(q.x-r.x,q.y-r.y);if(len<1e-9)continue;ux=(q.x-r.x)/len;uy=(q.y-r.y)/len;const u=Math.min(1,remain/len);p={x:r.x+(q.x-r.x)*u,y:r.y+(q.y-r.y)*u};if(remain<=len)break;remain-=len;}
+   const branch=exits.slice().sort((a,b)=>a.edge.localeCompare(b.edge))[0],cross=-arm.ux*branch.uy+arm.uy*branch.ux,dot=-arm.ux*branch.ux-arm.uy*branch.uy;
+   const turn=dot>.707?'straight':cross<0?'left':'right';
+   result.push({id:id+':'+arm.edge,node:id,edge:arm.edge,kind,continuation,turn,targets:exits.map(v=>v.edge).sort(),x:p.x,y:p.y,ux,uy,halfWidth:arm.geometry.halfWidth,lanes:arm.lanes,mount:kind==='exit'&&arm.lanes>=2?'gantry':'post'});
+  }
+ }
+ return result.sort((a,b)=>a.id.localeCompare(b.id));
+}
 export function removeSpatialRoad(graph,id){
  if(!graph.segments.has(id))return graph;
  const edges=[...graph.segments.values()].filter(e=>e.id!==id);
