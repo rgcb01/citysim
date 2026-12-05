@@ -16,22 +16,15 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>localStorage.setItem('citysim-v1','sentinel'));
   await page.goto('http://127.0.0.1:8765/graph-lab.html');
-  await page.locator('#counts').waitFor();assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
-  const clickWorld=async(x,y)=>{const p=await page.locator('#map').evaluate((el,[x,y])=>{const p=new DOMPoint(x,y).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};},[x,y]);await page.mouse.click(p.x,p.y);};
-  await clickWorld(14,8);await clickWorld(19,16);
-  assert.match(await page.locator('#status').textContent(),/Road built/);assert.match(await page.locator('#counts').textContent(),/6 nodes · 4 segments/);
-  await page.locator('#undo').click();assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
-  await page.locator('[data-mode=curve]').click();await clickWorld(2,15);await clickWorld(7,17);await clickWorld(11,15);
-  assert.match(await page.locator('#counts').textContent(),/6 nodes · 3 segments/);
-  await page.locator('#height').selectOption('2');await page.locator('[data-mode=straight]').click();await clickWorld(14,8);await clickWorld(19,16);assert.match(await page.locator('#counts').textContent(),/8 nodes · 4 segments/);
-  await page.locator('#reset').click();assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
-  await page.locator('#height').selectOption('0');await clickWorld(10,3);await clickWorld(10,13);assert.match(await page.locator('#status').textContent(),/footprint conflicts/);assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
-  await page.keyboard.press('Escape');await clickWorld(.5,2);await clickWorld(4,2);assert.match(await page.locator('#status').textContent(),/building/);assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
-  await page.keyboard.press('Escape');await page.locator('#height').selectOption('1');await clickWorld(.5,2);await clickWorld(4,2);assert.match(await page.locator('#status').textContent(),/Road built/);
-  await page.locator('#scenario').selectOption('structures');assert.match(await page.locator('#counts').textContent(),/15 segments/);
-  await page.locator('#scenario').selectOption('basic');await page.locator('[data-mode=bridge]').click();await clickWorld(22,1);await clickWorld(22,17);assert.match(await page.locator('#status').textContent(),/Road built/);assert.match(await page.locator('#counts').textContent(),/8 nodes · 5 segments/);
+  await page.waitForURL('**/?lab=structures');await page.locator('#road-lab').waitFor({state:'visible'});
+  assert.equal(await page.locator('#lab-case').inputValue(),'p1-overview');assert.equal(await page.locator('#map').evaluate(el=>el.tagName),'CANVAS');
+  await page.locator('#graph-toggle').click();assert.match(await page.locator('#graph-info').textContent(),/nodes · .*segments · legacy projection/);
+  await page.locator('#graph-toggle').click();await page.locator('#lab-case').selectOption('p1-tunnel');await page.locator('#lab-tunnels').check();
+  await page.locator('#lab-reset').click();assert.equal(await page.locator('#lab-case').inputValue(),'p1-tunnel');
+  await page.locator('#lab-exit').click();assert.equal(await page.locator('#road-lab').isVisible(),false);
+  await page.locator('#graph-toggle').click();assert.match(await page.locator('#graph-info').textContent(),/legacy projection/);
   assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),'sentinel');assert.deepEqual(errors,[]);await page.close();
-  console.log('Continuous graph lab: real browser construction, snapping, undo, reset and save isolation passed');
+  console.log('Public lab URL opens the real CitySim canvas, shared graph diagnostics and isolated fixture');
  }
  for(const viewport of [{width:1280,height:800},{width:820,height:700}]){
   const page=await browser.newPage({viewport});
@@ -359,10 +352,10 @@ try{
  await publicLab.goto('http://127.0.0.1:8765/');
  await publicLab.locator('#lab-open').click();
  assert.equal(await publicLab.locator('#lab-case').inputValue(),'v6-overview');
- assert.deepEqual(await publicLab.locator('#lab-case optgroup').evaluateAll(groups=>groups.map(g=>g.label)),['Roads · living city','Buildings','Performance','Spatial resolution']);
- assert.equal(await publicLab.locator('#lab-case option').count(),17);
- assert.match(await publicLab.locator('#lab-case-info').textContent(),/^1 \/ 17/);
- await publicLab.locator('#lab-prev').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'g1-terrain');
+ assert.deepEqual(await publicLab.locator('#lab-case optgroup').evaluateAll(groups=>groups.map(g=>g.label)),['Roads · living city','Buildings','Performance','Spatial resolution','Roads · playable structures']);
+ assert.equal(await publicLab.locator('#lab-case option').count(),22);
+ assert.match(await publicLab.locator('#lab-case-info').textContent(),/^1 \/ 22/);
+ await publicLab.locator('#lab-prev').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'p1-roundabout');
  await publicLab.locator('#lab-next').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'v6-overview');
  await publicLab.locator('#lab-next').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'v6-housing');
  await publicLab.locator('#lab-exit').click();assert.deepEqual(publicLabErrors,[]);await publicLab.close();
