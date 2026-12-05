@@ -180,6 +180,55 @@ export function spatialRoadRoute(graph,start,end){
  const nodes=[end],segments=[];for(let at=end;at!==start;){const p=previous.get(at);segments.push(p.edge);at=p.from;nodes.push(at);}
  return {nodes:nodes.reverse(),segments:segments.reverse(),minutes:distance.get(end)};
 }
+// Narrow-road editor: immutable graph transactions, explicit endpoint snapping,
+// and conservative swept-width clearance for distinct ground-level edges.
+export const SPATIAL_EDIT_HALF_WIDTH=.19;
+export function spatialPointDistance(p,a,b){
+ const dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy,t=d?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/d)):0;
+ return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);
+}
+function spatialSegmentDistance(a,b,c,d){
+ const cross=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+ if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)return 0;
+ return Math.min(spatialPointDistance(a,c,d),spatialPointDistance(b,c,d),spatialPointDistance(c,a,b),spatialPointDistance(d,a,b));
+}
+export function spatialEditorPoint(graph,p){
+ if(!p||![p.x,p.y].every(Number.isFinite))return null;
+ const nearest=[...graph.nodes.values()].map(n=>({n,d:Math.hypot(n.x-p.x,n.y-p.y)})).filter(v=>v.d<=.115).sort((a,b)=>a.d-b.d||a.n.id.localeCompare(b.n.id))[0];
+ if(nearest)return {...nearest.n};
+ return {x:(Math.floor(p.x*8)+.5)/8,y:(Math.floor(p.y*8)+.5)/8,deck:0};
+}
+export function planSpatialRoad(graph,from,to,oneWay=false){
+ const a=spatialEditorPoint(graph,from),b=spatialEditorPoint(graph,to);
+ const fail=error=>({error,a,b,graph});
+ if(!a||!b||[a,b].some(p=>p.x< -4||p.x>=4||p.y< -2||p.y>=3))return fail('Outside the test area');
+ if(Math.hypot(a.x-b.x,a.y-b.y)<.25)return fail('Drag a longer segment');
+ const nodes=[...graph.nodes.values()],edges=[...graph.segments.values()];
+ const idFor=p=>p.id??'n:'+p.x+','+p.y+','+p.deck;
+ const ai=idFor(a),bi=idFor(b);
+ for(const edge of edges){
+  if((edge.a===ai&&edge.b===bi)||(edge.a===bi&&edge.b===ai))return fail('Segment already exists');
+  const shared=edge.a===ai||edge.b===ai?a:edge.a===bi||edge.b===bi?b:null;
+  if(shared){
+   const other=edge.a===shared.id?edge.end:edge.start,next=shared===a?b:a;
+   const ux=other.x-shared.x,uy=other.y-shared.y,vx=next.x-shared.x,vy=next.y-shared.y;
+   const cosine=(ux*vx+uy*vy)/(Math.hypot(ux,uy)*Math.hypot(vx,vy));
+   if(cosine>.5)return fail('Junction angle too narrow');
+   continue;
+  }
+  if(spatialSegmentDistance(a,b,edge.start,edge.end)<2*SPATIAL_EDIT_HALF_WIDTH-1e-9)return fail('Road overlap: connect at an existing node');
+ }
+ for(const p of [a,b])if(!graph.nodes.has(idFor(p)))nodes.push({...p,id:idFor(p)});
+ const edge={id:'e:'+ai+'>'+bi,a:ai,b:bi,type:'road',forward:true,backward:!oneWay};
+ edges.push(edge);
+ return {error:null,a,b,edge,graph:createSpatialRoadGraph(nodes,edges)};
+}
+export function removeSpatialRoad(graph,id){
+ if(!graph.segments.has(id))return graph;
+ const edges=[...graph.segments.values()].filter(e=>e.id!==id);
+ const used=new Set(edges.flatMap(e=>[e.a,e.b]));
+ return createSpatialRoadGraph([...graph.nodes.values()].filter(n=>used.has(n.id)),edges);
+}
 // Adapter for regression comparisons; the current live graph stays intact.
 export function spatialGraphFromCity(state){
  const N=state.size||Math.sqrt(state.tiles.length),nodes=[],edges=[],seen=new Set(),rings=detectRoundabouts(state,N),legal=new Map();

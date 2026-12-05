@@ -2307,3 +2307,25 @@ import {makeIndependentRoadStudy} from './visual-lab.mjs';
  assert.ok(spatialRoadRoute(adapted,start,end));assert.equal(spatialRoadRoute(adapted,end,start),null);
 }
 console.log('Geometry-first graph prototype, independent same-parcel nodes and explicit directed routes passed');
+
+import {planSpatialRoad,removeSpatialRoad,spatialEditorPoint} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]);
+ const p=planSpatialRoad(empty,{x:-2.9,y:-.8},{x:2.1,y:-.8},true);
+ assert.equal(p.error,null);assert.equal(empty.nodes.size,0);
+ const q=planSpatialRoad(p.graph,{x:-2.9,y:-.3},{x:2.1,y:-.3},true);
+ assert.equal(q.error,null);assert.equal(q.graph.segments.size,2);
+ assert.equal(spatialRoadRoute(q.graph,p.edge.a,q.edge.b),null);
+ const overlap=planSpatialRoad(q.graph,{x:0,y:-1.8},{x:0,y:1.8});
+ assert.ok(overlap.error);assert.equal(overlap.graph,q.graph);
+ const connector=planSpatialRoad(q.graph,p.b,q.b);
+ assert.equal(connector.error,null);
+ assert.ok(spatialRoadRoute(connector.graph,p.edge.a,q.edge.b));
+ assert.equal(spatialRoadRoute(connector.graph,q.edge.b,p.edge.a),null);
+ const demolished=removeSpatialRoad(connector.graph,connector.edge.id);
+ assert.equal(spatialRoadRoute(demolished,p.edge.a,q.edge.b),null);
+ assert.equal(removeSpatialRoad(demolished,p.edge.id).nodes.size,2);
+ assert.equal(spatialEditorPoint(empty,{x:-.1,y:.1}).x,-.0625);
+ assert.ok(planSpatialRoad(empty,{x:5,y:0},{x:6,y:0}).error);
+}
+console.log('Independent road editor transactions, clearance, direction, routing and demolition passed');
