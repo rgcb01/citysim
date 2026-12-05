@@ -2109,3 +2109,17 @@ import {roadProfile,validRoadProfile} from './traffic.mjs';
  assert.ok(validRoadProfile('avenue','avenue-open'));
 }
 console.log('Selectable road profiles, six-lane highway capacity, conversion and save migration passed');
+
+import {PROFILE_LAB_ID,PROFILE_LAB_CASES} from './visual-lab.mjs';
+{
+ const e=createEngine(128),s=makeRoadLab(e.fresh,PROFILE_LAB_ID),k=(x,y)=>e.id(x+64,y+64);
+ assert.equal(PROFILE_LAB_CASES.length,10);
+ assert.equal(JSON.stringify(s),JSON.stringify(makeRoadLab(e.fresh,PROFILE_LAB_ID)));
+ for(const [y,key] of [[-17,'avenue-open'],[-14,'avenue-painted'],[-11,'avenue-concrete'],[-8,'avenue-green']])assert.equal(s.tiles[k(0,y)].roadProfile,key);
+ assert.equal(roadProfile(s.tiles[k(13,-15)]).lanesForward,2);
+ assert.equal(roadProfile(s.tiles[k(13,-11)]).lanesForward,3);
+ assert.ok(labNeighbors(s,k(-14,0)).includes(k(-13,0)));
+ assert.equal(roadProfile(s.tiles[k(-14,0)]).lanesForward,3);assert.equal(roadProfile(s.tiles[k(-13,0)]).lanesForward,2);
+ assert.ok(labRaised(s.tiles[k(0,13)]));assert.equal(roadProfile(s.tiles[k(0,13)]).lanesForward,3);
+}
+console.log('Profile lab catalog, deterministic cameras and lane-drop fixtures passed');

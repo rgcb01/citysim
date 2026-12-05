@@ -26,8 +26,21 @@ export const ADVANCED_LAB_CASES=[
  {id:'v2-tunnel',name:'17 · Twin tunnel mouths',x:0,y:13,zoom:1.8},
  {id:'v2-blocks',name:'18 · Urban blocks',x:13,y:13,zoom:1.8}
 ];
+export const PROFILE_LAB_ID='roads-v3';
+export const PROFILE_LAB_CASES=[
+ {id:'v3-overview',name:'All road profiles',x:0,y:0,zoom:.78,notes:'Compare carriageways, medians, lane changes and junctions.'},
+ {id:'v3-local',name:'19 · Local road comparison',x:-13,y:-13,zoom:2.3,notes:'Gravel, ordinary street and main street, parallel.'},
+ {id:'v3-medians',name:'20 · Four avenue medians',x:0,y:-13,zoom:2.3,notes:'No median, painted divider, concrete and planted divider.'},
+ {id:'v3-highways',name:'21 · Four vs six lanes',x:13,y:-13,zoom:2.3,notes:'Compare lane markings on two straight motorways.'},
+ {id:'v3-transition',name:'22 · Lane drop 6 to 4',x:-13,y:0,zoom:2.3,notes:'Six lanes become four on one connected highway.'},
+ {id:'v3-cross',name:'23 · Boulevard junction',x:0,y:0,zoom:2.3,notes:'Planted avenue crosses a concrete-median avenue.'},
+ {id:'v3-curve',name:'24 · Six-lane bends',x:13,y:0,zoom:2.3,notes:'Lane stripes must follow the curve.'},
+ {id:'v3-access',name:'25 · Six-lane access',x:-13,y:13,zoom:2.3,notes:'Motorway connected to two street approaches.'},
+ {id:'v3-bridge',name:'26 · Wide elevated road',x:0,y:13,zoom:2.3,notes:'Six lanes across a water crossing.'},
+ {id:'v3-blocks',name:'27 · Boulevard network',x:13,y:13,zoom:2.3,notes:'Mixed local streets and planted avenues.'}
+];
 export function makeRoadLab(fresh,fixture=LAB_ID){
- if(fixture!==LAB_ID&&fixture!==ADVANCED_LAB_ID)throw Error('Unknown road lab fixture');
+ if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
  const s=fresh(fixture),N=s.size,c=Math.floor(N/2);
  if(N<44)throw Error('Road lab requires a map at least 44 parcels wide');
  const at=(x,y)=>s.tiles[(c+y)*N+c+x];
@@ -54,6 +67,28 @@ export function makeRoadLab(fresh,fixture=LAB_ID){
  const seq=(lo,hi,fn)=>Array.from({length:hi-lo+1},(_,i)=>fn(lo+i));
  const H=(cx,cy,y,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,x=>[x,y]),type);
  const V=(cx,cy,x,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,y=>[x,y]),type);
+ if(fixture===PROFILE_LAB_ID){
+  const profile=(cx,cy,points,type,key)=>{path(cx,cy,points,type);for(const [x,y] of points)at(cx+x,cy+y).roadProfile=key;};
+  const row=(cx,cy,y,key,type='avenue')=>profile(cx,cy,seq(-5,5,x=>[x,y]),type,key);
+  H(-13,-13,-3,-5,5,'road');H(-13,-13,0,-5,5,'citystreet');H(-13,-13,3,-5,5,'street');
+  ['avenue-open','avenue-painted','avenue-concrete','avenue-green'].forEach((key,i)=>row(0,-13,-4+i*3,key));
+  row(13,-13,-2,'highway-four','highway');row(13,-13,2,'highway-six','highway');
+  profile(-13,0,seq(-5,5,x=>[x,0]),'highway','highway-six');
+  for(let x=0;x<=5;x++)at(-13+x,0).roadProfile='highway-four';
+  row(0,0,0,'avenue-green');
+  profile(0,0,seq(-5,5,y=>[0,y]),'avenue','avenue-concrete');at(0,0).roadProfile='avenue-green';
+  profile(13,0,[[-5,-3],[-4,-3],[-3,-3],[-2,-2],[-1,-1],[0,0],[1,0],[2,0],[3,1],[4,2],[5,3]],'highway','highway-six');
+  row(-13,13,0,'highway-six','highway');
+  path(-13,13,[[-5,4],[-4,3],[-3,2],[-3,1]]);link(-16,14,-16,13);
+  path(-13,13,[[5,-4],[4,-3],[3,-2],[3,-1]]);link(-10,12,-10,13);
+  for(let y=8;y<=18;y++)for(let x=-1;x<=1;x++)at(x,y).terrain='water';
+  profile(0,13,seq(-5,5,x=>[x,0,Math.min(3,5-Math.abs(x))]),'highway','highway-six');
+  row(13,13,-3,'avenue-green');row(13,13,3,'avenue-painted');
+  for(const x of [-3,0,3]){
+   V(13,13,x,-5,-4);V(13,13,x,-2,2);V(13,13,x,4,5);
+  }
+  return s;
+ }
  if(fixture===ADVANCED_LAB_ID){
   // 10: a diagonal crosses an orthogonal road at a shared node.
   H(-13,-13,0,-5,5);path(-13,-13,seq(-4,4,i=>[i,i]));
