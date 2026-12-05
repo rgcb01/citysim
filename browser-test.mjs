@@ -28,6 +28,8 @@ try{
   await page.locator('#height').selectOption('0');await clickWorld(10,3);await clickWorld(10,13);assert.match(await page.locator('#status').textContent(),/footprint conflicts/);assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
   await page.keyboard.press('Escape');await clickWorld(.5,2);await clickWorld(4,2);assert.match(await page.locator('#status').textContent(),/building/);assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
   await page.keyboard.press('Escape');await page.locator('#height').selectOption('1');await clickWorld(.5,2);await clickWorld(4,2);assert.match(await page.locator('#status').textContent(),/Road built/);
+  await page.locator('#scenario').selectOption('structures');assert.match(await page.locator('#counts').textContent(),/15 segments/);
+  await page.locator('#scenario').selectOption('basic');await page.locator('[data-mode=bridge]').click();await clickWorld(22,1);await clickWorld(22,17);assert.match(await page.locator('#status').textContent(),/Road built/);assert.match(await page.locator('#counts').textContent(),/8 nodes · 5 segments/);
   assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),'sentinel');assert.deepEqual(errors,[]);await page.close();
   console.log('Continuous graph lab: real browser construction, snapping, undo, reset and save isolation passed');
  }
