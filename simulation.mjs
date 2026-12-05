@@ -467,10 +467,11 @@ function fineEndpoint(s,p){
  return s.tiles[id(p.x,p.y)].kind==="road"?roadPoint(s,id(p.x,p.y),N):{x:p.x+(p.subX+.5)/4,y:p.y+(p.subY+.5)/4};
 }
 function isFinePoint(p){return validRoadAnchor([p?.subX,p?.subY]);}
-function fineRoadFootprint(s,from,to,mode){
+function fineRoadFootprint(s,from,to,mode,customControl=null){
  const a=fineEndpoint(s,from),b=fineEndpoint(s,to),dx=b.x-a.x,dy=b.y-a.y;
- const control=Math.abs(dx)>=Math.abs(dy)?{x:b.x,y:a.y}:{x:a.x,y:b.y};
- const steps=Math.max(1,Math.ceil(12*Math.max(Math.abs(dx),Math.abs(dy)))),groups=[];
+ const control=customControl|| (Math.abs(dx)>=Math.abs(dy)?{x:b.x,y:a.y}:{x:a.x,y:b.y});
+ const extent=customControl?Math.hypot(control.x-a.x,control.y-a.y)+Math.hypot(b.x-control.x,b.y-control.y):Math.max(Math.abs(dx),Math.abs(dy));
+ const steps=Math.max(1,Math.ceil(12*extent)),groups=[];
  function append(x,y){
   const mx=Math.max(0,Math.min(N*4-1,Math.floor(x*4))),my=Math.max(0,Math.min(N*4-1,Math.floor(y*4))),tx=Math.floor(mx/4),ty=Math.floor(my/4),g=groups.at(-1),sample=[Math.max(-.5,Math.min(3.5,(x-tx)*4-.5)),Math.max(-.5,Math.min(3.5,(y-ty)*4-.5))];
   if(g&&g.x===tx&&g.y===ty)g.samples.push(sample);else groups.push({x:tx,y:ty,samples:[sample]});
@@ -907,6 +908,11 @@ function basePlan(s,from,to,kind,mode="grid",level=0,options=null){
  if(kind==="district")return districtPlan(s,from,to,options);
  if(isRoadTool(kind)&&options?.convert===true)return roadConversionPlan(s,from,to,kind);
  const closed=isRoadTool(kind)&&["rectangle","roundabout"].includes(mode);
+ const freeCurve=isRoadTool(kind)&&mode==='freecurve';
+ if(freeCurve){const c=options?.curveControl;if(level!==0||options?.bridge||!validCell(from)||!validCell(to)||!isFinePoint(from)||!isFinePoint(to)||!c||!Number.isFinite(c.x)||!Number.isFinite(c.y)||c.x<0||c.y<0||c.x>=N||c.y>=N||separatedRoad(s.tiles[id(from.x,from.y)]))return {cells:[],changes:[],cost:0,error:'Free curve needs three ground points'};
+  const a=fineEndpoint(s,from),b=fineEndpoint(s,to),dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,along=(c.x-a.x)*dx+(c.y-a.y)*dy;
+  if(len<4||along<0||along>len)return {cells:[],changes:[],cost:0,error:'Choose a longer curve without doubling back'};
+ }
  if(closed&&(level!==0||options?.bridge===true))return {cells:[],changes:[],cost:0,error:"Closed road shapes require ground level"};
  if(closed&&orientedProfile(options?.roadProfile))return {cells:[],changes:[],cost:0,error:"Choose a two-way profile for closed shapes"};
  if(closed&&mode==="roundabout"&&kind==="highway")return {cells:[],changes:[],cost:0,error:"Use a street for roundabouts"};
@@ -916,7 +922,8 @@ function basePlan(s,from,to,kind,mode="grid",level=0,options=null){
  if(isRoadTool(kind)&&validCell(from)&&validCell(to)&&(options?.bridge===true||level!==0||separatedRoad(s.tiles[id(from.x,from.y)])))return elevatedPlan(s,from,to,kind,mode,level,options?.bridge===true);
  if(kind==="flatten")return ["retainWall","removeWall"].includes(options?.terrainMode)?retainingPlan(s,from,to,options):options?.terrainMode?terrainBrushPlan(s,from,to,options):flattenPlan(s,from,to);
  const fine=!closed&&isRoadTool(kind)&&validCell(from)&&validCell(to)&&isFinePoint(from)&&isFinePoint(to);
- const cells=closed?closedRoadCells(from,to,mode):fine?fineRoadFootprint(s,from,to,roadModes.includes(mode)?mode:"grid"):footprint(from,to,kind,mode);
+ const cells=closed?closedRoadCells(from,to,mode):fine?fineRoadFootprint(s,from,to,freeCurve?"curve":roadModes.includes(mode)?mode:"grid",freeCurve?options.curveControl:null):footprint(from,to,kind,mode);
+ if(freeCurve&&new Set(cells.map(c=>id(c.x,c.y))).size!==cells.length)return {cells,changes:[],cost:0,error:"Curve doubles back into a parcel"};
  if(!cells.length||(!zones[kind]&&!isRoadTool(kind)))return {cells,cost:0,changes:[],error:closed?'Drag a larger shape within the map':'Invalid construction'};
  const roundabout=closed&&mode==='roundabout';
  if(roundabout){
