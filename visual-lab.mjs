@@ -72,8 +72,50 @@ export const STRESS_LAB_CASES=[
  {id:'s1-overview',name:'43 · Dense city render stress',x:0,y:0,zoom:.72,notes:'Large static grid with dense buildings; rendering only, not population simulation.'},
  {id:'s1-close',name:'44 · Dense city close-up',x:0,y:0,zoom:2.3,notes:'Compare detail and resolution at street level.'}
 ];
+export const SPATIAL_LAB_ID='spatial-v1';
+export const SPATIAL_LAB_CASES=[
+ {id:'g1-overview',name:'45 · Spatial resolution overview',x:0,y:0,zoom:2.05,notes:'Same world dimensions, road width and terrain profile at every grid resolution.'},
+ {id:'g1-roads',name:'46 · Road anchor precision',x:-3,y:-2,zoom:3.15,notes:'Identical target control points snapped to the selected microgrid.'},
+ {id:'g1-buildings',name:'47 · Building footprint precision',x:-3,y:3,zoom:3.15,notes:'Identical target footprint bounds snapped to the selected microgrid.'},
+ {id:'g1-terrain',name:'48 · Terrain mesh precision',x:4,y:0,zoom:3.15,notes:'Sample the same continuous hill using finer or coarser low-poly triangles.'}
+];
+export const SPATIAL_DIVISIONS=[1,2,4,8];
+export function spatialHeight(x,y){
+ const t=Math.max(0,Math.min(1,(x-1)/6));
+ return 24*t*t*(3-2*t)*(.75+.25*Math.cos(y*.43));
+}
+export function makeSpatialStudy(divisions=4){
+ if(!SPATIAL_DIVISIONS.includes(divisions))throw Error('Unsupported spatial subdivision');
+ const size=16,half=size/2,side=size*divisions,step=1/divisions;
+ const point=(x,y)=>[x,y,spatialHeight(x,y)];
+ const faces=[];
+ for(let j=0;j<side;j++)for(let i=0;i<side;i++){
+  const x=-half+i*step,y=-half+j*step;
+  const a=point(x,y),b=point(x+step,y),c=point(x+step,y+step),d=point(x,y+step);
+  faces.push([a,b,c],[a,c,d]);
+ }
+ const snapCenter=v=>(Math.floor(v*divisions)+.5)/divisions;
+ const snapEdge=v=>Math.round(v*divisions)/divisions;
+ const targetRoads=[
+  [[-7.35,-4.15],[-5.64,-4.10],[-4.18,-3.68],[-3.12,-2.73],[-1.72,-1.20],[.27,-.48]],
+  [[-6.38,-1.13],[-4.96,-1.17],[-3.58,-1.18],[-1.84,-1.20],[.28,-1.21]]
+ ];
+ const roads=targetRoads.map(points=>points.map(([x,y])=>[snapCenter(x),snapCenter(y)]).filter((p,i,arr)=>!i||p[0]!==arr[i-1][0]||p[1]!==arr[i-1][1]));
+ const targets=[
+  {x:-7.35,y:1.20,w:1.55,d:1.28,height:16,color:'#bba68c'},
+  {x:-5.25,y:1.13,w:1.42,d:1.65,height:26,color:'#a3b9b4'},
+  {x:-3.22,y:1.42,w:1.63,d:1.30,height:40,color:'#a4b2c1'},
+  {x:-1.03,y:1.38,w:1.24,d:1.70,height:20,color:'#c6b49e'},
+  {x:-7.18,y:4.08,w:1.82,d:1.44,height:21,color:'#c5b19b'},
+  {x:-4.92,y:4.22,w:1.70,d:1.36,height:32,color:'#9db3ae'},
+  {x:-2.83,y:4.17,w:2.08,d:1.76,height:48,color:'#a2b1bd'}
+ ];
+ const buildings=targets.map(v=>{const x=snapEdge(v.x),y=snapEdge(v.y);return {...v,x,y,w:Math.max(step,snapEdge(v.x+v.w)-x),d:Math.max(step,snapEdge(v.y+v.d)-y)};});
+ const roadError=targetRoads.flat().reduce((sum,[x,y])=>sum+Math.hypot(snapCenter(x)-x,snapCenter(y)-y),0)/targetRoads.flat().length;
+ return {divisions,size,side,step,faces,roads,buildings,roadError,cellCount:side*side,vertexCount:(side+1)**2};
+}
 export function makeRoadLab(fresh,fixture=LAB_ID,prepareCity=null){
- if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID,URBAN_LAB_ID,BUILDING_LAB_ID,STRESS_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
+ if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID,URBAN_LAB_ID,BUILDING_LAB_ID,STRESS_LAB_ID,SPATIAL_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
  const s=fresh(fixture),N=s.size,c=Math.floor(N/2);
  if(N<44)throw Error('Road lab requires a map at least 44 parcels wide');
  const at=(x,y)=>s.tiles[(c+y)*N+c+x];
@@ -82,6 +124,7 @@ export function makeRoadLab(fresh,fixture=LAB_ID,prepareCity=null){
   t.kind=null;t.zone=null;t.elevation=0;t.terrain=dist>23&&((x*31+y*17)%11<4)?'forest':'grass';
  }
  s.money=1000000;s.minute=720;s.day=1;
+ if(fixture===SPATIAL_LAB_ID)return s;
  const road=(x,y,type,deck,anchor)=>{
   const t=at(x,y);if(t.kind==='road'&&t.roadType!==type)throw Error('Conflicting fixture road types');
   t.kind='road';t.roadType=type;if(deck!==undefined)t.roadDeck=deck;if(anchor)t.roadAnchor=anchor;

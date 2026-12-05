@@ -2211,3 +2211,19 @@ import {BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES} from 
  assert.deepEqual(stress,makeRoadLab(e.fresh,STRESS_LAB_ID));
 }
 console.log('Isolated building catalogue and deterministic dense rendering fixture passed');
+
+import {SPATIAL_LAB_ID,SPATIAL_LAB_CASES,SPATIAL_DIVISIONS,makeSpatialStudy} from './visual-lab.mjs';
+{
+ assert.equal(SPATIAL_LAB_CASES.length,4);
+ const sizes=SPATIAL_DIVISIONS.map(n=>makeSpatialStudy(n));
+ for(const s of sizes){
+  assert.equal(s.size,16);assert.equal(s.cellCount,256*s.divisions**2);
+  assert.equal(s.faces.length,2*s.cellCount);assert.equal(s.vertexCount,(16*s.divisions+1)**2);
+  assert.ok(s.buildings.every(b=>b.w>=s.step&&b.d>=s.step&&Math.abs(b.x*s.divisions-Math.round(b.x*s.divisions))<1e-8));
+  assert.ok(s.roads.every(path=>path.every(p=>p.every(v=>Math.abs((v*s.divisions-.5)-Math.round(v*s.divisions-.5))<1e-8))));
+  assert.deepEqual(s,makeSpatialStudy(s.divisions));
+ }
+ assert.ok(sizes.at(-1).roadError<sizes[0].roadError);
+ assert.equal(makeRoadLab(createEngine(128).fresh,SPATIAL_LAB_ID).tiles.filter(v=>v.kind).length,0);
+}
+console.log('Spatial lab: fixed dimensions, actual terrain tessellation, quantized anchors and footprints passed');
