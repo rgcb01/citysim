@@ -208,3 +208,32 @@ import {curveFootprintMask} from './road-clearance.mjs';
  const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(e.roadMicroMask(loaded,spill.k),e.roadMicroMask(s,spill.k));
 }
 console.log('Graph footprint: curved swept width, monotonic reservations, atomic building rejection and reload passed');
+
+import {cubicCrossings,connectGraphCrossings,inspectAlignmentCrossings} from './road-intersections.mjs';
+{
+ const straight=(a,b)=>[a,point(a.x+(b.x-a.x)/3,a.y+(b.y-a.y)/3,a.z+(b.z-a.z)/3),point(a.x+2*(b.x-a.x)/3,a.y+2*(b.y-a.y)/3,a.z+2*(b.z-a.z)/3),b];
+ const a=straight(point(0,2),point(10,2)),b=straight(point(5,0),point(5,4));
+ const h=cubicCrossings(a,b);assert.equal(h.length,1);assert.equal(h[0].type,'junction');close(h[0].point,point(5,2));
+ assert.equal(cubicCrossings(a,b.map(p=>({...p,z:1})))[0].type,'separated');
+ assert.equal(cubicCrossings(a,b.map(p=>({...p,z:.3})))[0].type,'clearance');
+ assert.equal(cubicCrossings(a,straight(point(0,3),point(10,3))).length,0);
+ const bend=[point(0,0),point(0,6),point(10,6),point(10,0)];
+ const hits=cubicCrossings(bend,a);assert.equal(hits.length,2);for(const hit of hits)assert.ok(Math.abs(hit.point.y-2)<1e-7);
+ const g=createRoadGraph(),add=(points,opts={})=>g.addEdge(g.addNode(points[0]),g.addNode(points[3]),{controls:points.slice(1,3),...opts});
+ const curved=add(bend,{kind:'avenue',width:.7,backward:false}),crossing=add(a),over=add(straight(point(5,0,1),point(5,6,1)));
+ const before=g.serialize(),r=connectGraphCrossings(g,curved);assert.deepEqual(g.serialize(),before);assert.equal(r.junctions.length,2);assert.equal(r.graph.serialize().edges.length,7);
+ for(const j of r.junctions){assert.equal(r.graph.serialize().edges.filter(e=>e.from===j||e.to===j).length,4);assert.equal(r.graph.neighbors(j).length,3);}
+ assert.ok(r.graph.serialize().edges.some(e=>e.id===over));assert.ok(r.graph.serialize().edges.filter(e=>e.kind==='avenue').every(e=>e.width===.7&&!e.backward));
+ const low=add(straight(point(5,0,.3),point(5,6,.3)));const snapshot=g.serialize();assert.throws(()=>connectGraphCrossings(g,curved),/clearance/);assert.deepEqual(g.serialize(),snapshot);
+}
+{
+ const e=createEngine(24),s=e.fresh('crossing-compat');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:8,y:3},{x:8,y:8},'citystreet').error,null);
+ const from={x:3,y:5,subX:1.5,subY:2.7},to={x:13,y:5,subX:1.5,subY:2.7},o={curveControl:{x:8.5,y:5.8}};
+ const snapshot=JSON.stringify(s),p=e.plan(s,from,to,'citystreet','freecurve',0,o);
+ assert.match(p.error,/explicit junction/);assert.ok(p.crossings.some(c=>c.type==='junction'));assert.equal(JSON.stringify(s),snapshot);
+ assert.match(e.buildArea(s,from,to,'citystreet','freecurve',0,o).error,/explicit junction/);assert.equal(JSON.stringify(s),snapshot);
+ const a=planFreeAlignment(point(3.5,5.8,1),point(13.5,5.8,1),point(8.5,5.8,1),24);
+ assert.ok(inspectAlignmentCrossings(s,a.pieces,24).every(c=>c.type==='separated'));assert.ok(inspectAlignmentCrossings(s,a.pieces,24).length);
+}
+console.log('Graph intersections: transverse cubic crossings, shared split nodes, preserved direction, grade separation and production atomic rejection passed');

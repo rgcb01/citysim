@@ -1,3 +1,4 @@
+import {inspectAlignmentCrossings} from './road-intersections.mjs';
 import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry} from './road-graph.mjs?v=0.13.45';
 import {curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
@@ -980,6 +981,10 @@ function basePlan(s,from,to,kind,mode="grid",level=0,options=null){
   links.push({k,j,key,reverse});
  }
  const anchors=fine?cells.filter(c=>c.anchor).map(c=>({k:id(c.x,c.y),anchor:c.anchor})):[],micro=[];
+ let crossings=[];
+ if(!error&&alignment&&cells.every(c=>terrainElevation(s.tiles[id(c.x,c.y)])/3===alignment.pieces[0]?.points[0].z)){
+  try{crossings=inspectAlignmentCrossings(s,alignment.pieces,N);if(crossings.some(c=>c.type==='clearance'))error='Crossing needs more vertical clearance';else if(crossings.some(c=>c.type==='junction'))error='Crossing needs an explicit junction · snap to an existing road node';}catch(err){error='Cannot validate crossing: '+err.message;}
+ }
  if(!error&&isRoadTool(kind)){
   const affected=new Set();
   for(const p of cells)for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const x=p.x+dx,y=p.y+dy;if(validCell({x,y}))affected.add(id(x,y));}
@@ -1009,7 +1014,7 @@ function basePlan(s,from,to,kind,mode="grid",level=0,options=null){
   if(!root||root.size!==cells.length||cells.some(c=>rings.get(id(c.x,c.y))?.id!==root.id))error='Roundabout conflicts with existing roads or approaches';
  }
  if(!error&&cost>s.money)error="Not enough funds";
- return {cells,cost,changes,links,anchors,micro,fine,error,gradeEdges,ramps,closed,roundabout,...(alignment?{geometry:alignment.pieces}:{})};
+ return {cells,cost,changes,links,anchors,micro,fine,error,gradeEdges,ramps,closed,roundabout,...(alignment?{geometry:alignment.pieces,crossings}:{})};
 }
 // A parallel pair is two independently routed corridors, committed as one
 // transaction. At this stage only centered, cardinal ground paths are supported.
