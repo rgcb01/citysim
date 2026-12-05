@@ -1,4 +1,4 @@
-import {createSpatialRoadGraph,spatialRoadRoute} from './traffic.mjs?v=0.13.46';
+import {createSpatialRoadGraph,spatialRoadRoute} from './traffic.mjs?v=0.13.47';
 // Immutable, hand-authored regression fixture. Layout ID and camera framing
 // are part of the screenshot contract: don't change v1 without a new ID.
 export const LAB_ID='roads-v1';
@@ -79,7 +79,7 @@ export const SPATIAL_LAB_CASES=[
  {id:'g1-roads',name:'46 · Road anchor precision',x:-3,y:-2,zoom:3.15,notes:'Identical target control points snapped to the selected microgrid.'},
  {id:'g1-buildings',name:'47 · Building footprint precision',x:-3,y:3,zoom:3.15,notes:'Identical target footprint bounds snapped to the selected microgrid.'},
  {id:'g1-terrain',name:'48 · Terrain mesh precision',x:4,y:0,zoom:3.15,notes:'Sample the same continuous hill using finer or coarser low-poly triangles.'},
- {id:'g1-network',name:'Independent road construction (prototype)',x:0,y:0,zoom:5,notes:'Build or remove independent narrow roads with 8 × 8 snapping. Variable-width profiles, gradual transitions, circular arcs, automatic junctions and editable speed limits.'}
+ {id:'g1-network',name:'Independent road construction (prototype)',x:0,y:0,zoom:5,notes:'Build or remove independent narrow roads with 8 × 8 snapping. Variable-width profiles, automatic junctions, speed limits, highway guides and pedestrian signal phases.'}
 ];
 export const SPATIAL_DIVISIONS=[1,2,4,8];
 export function spatialHeight(x,y){

@@ -2442,7 +2442,7 @@ import {spatialApproachDelay} from './traffic.mjs';
  assert.equal(yieldControl.arms.find(v=>v.edge==='yieldNorth').control,'yield');
  assert.equal(spatialApproachDelay(stop,'minor',0),1);
  assert.equal(spatialApproachDelay(yieldControl,'yieldNorth',0),.5);
- assert.equal(spatialApproachDelay(c,'west',0),0);assert.equal(spatialApproachDelay(c,'west',6),6);
+ assert.equal(spatialApproachDelay(c,'west',0),0);assert.equal(spatialApproachDelay(c,'west',6),10);
  const a=spatialControlledRoute(graph,'minor','e'),timed=spatialControlledRoute(graph,'minor','e',0);
  assert.equal(timed.minutes,a.minutes+1);
 }
@@ -2483,3 +2483,19 @@ import {spatialHighwayGuides} from './traffic.mjs';
  assert.equal(spatialHighwayGuides(removeSpatialRoad(graph,'on')).some(v=>v.kind==='entry'),false);
 }
 console.log('Directional highway guide signs, legal ramp links and removal passed');
+
+import {spatialSignalPhase,spatialPedestrianPhase,spatialSignalWait,spatialPedestrianCrossings} from './traffic.mjs';
+{
+ const graph=makeTrafficControlStudy(),controls=spatialJunctionControls(graph),c=controls.get('c'),crossings=spatialPedestrianCrossings(graph,controls),signalCrossings=crossings.filter(v=>v.signal);
+ assert.equal(signalCrossings.length,4);
+ assert.ok(signalCrossings.every(v=>v.posts.length===2&&v.stripes.length>0&&v.stopDistance>v.distance));
+ for(let i=0;i<64;i+=.25){
+  if(spatialPedestrianPhase(c,i)==='walk'){assert.equal(spatialSignalPhase(c,i),-1);assert.ok(spatialSignalWait(c,0,i)>0&&spatialSignalWait(c,1,i)>0);}
+  if(spatialSignalPhase(c,i)!==-1)assert.equal(spatialPedestrianPhase(c,i),'stop');
+ }
+ assert.equal(spatialPedestrianPhase(c,12),'walk');assert.equal(spatialPedestrianPhase(c,15),'stop');
+ assert.equal(spatialSignalPhase(c,16),0);
+ assert.equal(spatialPedestrianCrossings(makeHighwayGuideStudy()).length,0);
+ assert.equal(spatialPedestrianCrossings(removeSpatialRoad(graph,'north')).filter(v=>v.signal).length,0);
+}
+console.log('Crosswalk geometry, pedestrian-exclusive signal cycle, stop distances and highway exclusion passed');

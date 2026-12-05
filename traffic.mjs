@@ -284,10 +284,50 @@ export function spatialJunctionControls(graph){
 }
 // A movement is legal only if the exit is reachable from at least one
 // marked incoming lane. U-turns at controlled junctions are excluded.
+// A separate 16-minute compressed cycle for the spatial prototype:
+ // two vehicle phases, clearance intervals, then an exclusive walk phase.
+export function spatialSignalPhase(control,minute){
+ const p=((minute+(control.offset||0))%16+16)%16;
+ return p<5?0:p<6?-1:p<11?1:-1;
+}
+export function spatialPedestrianPhase(control,minute){
+ const p=((minute+(control.offset||0))%16+16)%16;
+ return p>=12&&p<15?'walk':'stop';
+}
+export function spatialSignalWait(control,axis,minute){
+ const p=((minute+(control.offset||0))%16+16)%16,start=axis===0?0:6;
+ return p>=start&&p<start+5?0:(start-p+16)%16;
+}
+// Crosswalks are derived only at ground-level urban junctions. Exclude
+// motorways, curves, tapers and approaches too short for a safe apron.
+export function spatialPedestrianCrossings(graph,controls=spatialJunctionControls(graph)){
+ const crossings=[];
+ for(const [id,control] of controls){
+  if(control.node.deck!==0||control.arms.some(a=>a.geometry.type==='highway'))continue;
+  const apron=Math.max(.35,...control.arms.map(a=>a.geometry.halfWidth));
+  for(const arm of control.arms){
+   const edge=graph.segments.get(arm.edge),p=arm.geometry;
+   if(!['street','citystreet','avenue'].includes(p.type)||edge.arc||edge.endGeometry||edge.deckStart!==0||edge.deckEnd!==0)continue;
+   const distance=apron+.13,depth=.16;
+   if(distance+depth+.18>edge.length*.5)continue;
+   const painted=p.median==='painted'||p.median==='none';
+   const bands=painted?[[-p.asphaltHalfWidth,p.asphaltHalfWidth]]:[[-p.asphaltHalfWidth,p.divider],[p.divider+p.medianWidth,p.asphaltHalfWidth]];
+   const side=arm.first?1:-1;
+   const stripes=[];
+   for(const [lo,hi] of bands)for(let w=lo+.025;w+.035<=hi-.015;w+=.075){
+    const point=(d,o)=>({x:control.node.x+arm.ux*d-arm.uy*o*side,y:control.node.y+arm.uy*d+arm.ux*o*side});
+    stripes.push([point(distance,w),point(distance,w+.035),point(distance+depth,w+.035),point(distance+depth,w)]);
+   }
+   const posts=control.kind==='signal'?[-1,1].map(sign=>({x:control.node.x+arm.ux*(distance+.06)-arm.uy*sign*(p.halfWidth+.07),y:control.node.y+arm.uy*(distance+.06)+arm.ux*sign*(p.halfWidth+.07)})):[];
+   crossings.push({id:id+':'+arm.edge,node:id,edge:arm.edge,signal:control.kind==='signal',distance,stopDistance:distance+depth+.10,stripes,posts});
+  }
+ }
+ return crossings;
+}
 export function spatialApproachDelay(control,edge,minute){
  const arm=control?.arms.find(v=>v.edge===edge&&v.incoming);
  if(!arm)return 0;
- if(arm.control==='signal')return signalWait(control,arm.axis,minute);
+ if(arm.control==='signal')return spatialSignalWait(control,arm.axis,minute);
  return arm.control==='stop'?1:arm.control==='yield'?.5:0;
 }
 export function spatialMovementAllowed(control,from,to){
