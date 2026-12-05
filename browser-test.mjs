@@ -395,7 +395,9 @@ try{
   assert.deepEqual(await labPage.locator('#lab-current').evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1600,1000]);assert.match(await labPage.locator('#lab-current-label').textContent(),new RegExp('grid'+n+'x'+n));
   await writeFile('visual-artifacts/spatial-grid'+n+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
  }
- assert.equal(spatialImages.size,4);await labPage.locator('#lab-grid-size').selectOption('4');await labPage.locator('#lab-grid-lines').check();await labPage.locator('#lab-grid-lines').uncheck();
+ assert.equal(spatialImages.size,4);await labPage.locator('#lab-grid-size').selectOption('4');
+ await labPage.locator('#lab-occupancy').check();assert.equal(await labPage.locator('#lab-occupancy-legend').isVisible(),true);assert.match(await labPage.locator('#lab-resolution-info').textContent(),/conflicting cells/);
+ await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());assert.match(await labPage.locator('#lab-current-label').textContent(),/grid4x4-occupancy/);assert.equal(spatialImages.has(await labPage.locator('#lab-current').getAttribute('src')),false);await labPage.locator('#lab-close').click();await labPage.locator('#lab-occupancy').uncheck();await labPage.locator('#lab-grid-lines').check();await labPage.locator('#lab-grid-lines').uncheck();
  await labPage.locator('#lab-benchmark').click();await labPage.waitForFunction(()=>document.getElementById('lab-benchmark-result').textContent.includes('CPU p95'),{},{timeout:30000});
  await labPage.locator('#lab-case').selectOption('v6-overview');
  await labPage.locator('#lab-layer-buildings').uncheck();await labPage.locator('#lab-compare').click();assert.match(await labPage.locator('#lab-current-label').textContent(),/no-buildings/);await labPage.locator('#lab-close').click();
