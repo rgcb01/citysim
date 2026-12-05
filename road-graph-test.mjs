@@ -144,7 +144,7 @@ import {roadRuntime} from './road-runtime.mjs';
  for(let i=0;i<s.tiles.length;i++)assert.deepEqual(drivingNeighbors(s,i,24),legacyDrivingNeighbors(s,i,24,new Map()));
  const before=JSON.stringify(s);assert.ok(e.buildArea(s,{x:-1,y:0},{x:2,y:0},'citystreet').error);assert.equal(JSON.stringify(s),before);
  assert.equal(e.place(s,17,12,'bulldoze'),null);assert.ok(!drivingNeighbors(s,e.id(16,12),24).includes(e.id(17,12)));
- assert.ok(!roadRuntime(s).graph.serialize().nodes.some(n=>n.id==='tile:'+e.id(17,12)));
+ assert.equal(roadRuntime(s).anchors[e.id(17,12)],undefined);
  const restored=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(roadRuntime(restored),null);syncCityRoadGraph(restored,{enable:true});
  assert.deepEqual(roadRuntime(restored).graph.serialize(),roadRuntime(s).graph.serialize());
 }
@@ -162,7 +162,7 @@ import {planFreeAlignment,storedRoadGeometry} from './road-graph.mjs';
  assert.deepEqual(p.geometry,original.pieces);
  syncCityRoadGraph(s,{enable:true});assert.equal(e.buildArea(s,a,b,'citystreet','freecurve',0,options).error,null);
  assert.equal(Object.keys(s.roadGeometry).length,p.geometry.length);
- for(const edge of p.geometry){const exact=storedRoadGeometry(s,edge.a,edge.b,24);assert.deepEqual(exact,edge.points);const id='legacy:'+Math.min(edge.a,edge.b)+'-'+Math.max(edge.a,edge.b);const actual=roadRuntime(s).graph.edgePoints(id),expected=edge.a<edge.b?exact:exact.slice().reverse();actual.forEach((v,i)=>assert.ok(Math.hypot(v.x-expected[i].x,v.y-expected[i].y,v.z-expected[i].z)<1e-6));}
+ for(const edge of p.geometry){const exact=storedRoadGeometry(s,edge.a,edge.b,24);assert.deepEqual(exact,edge.points);const id=roadRuntime(s).links[Math.min(edge.a,edge.b)+':'+Math.max(edge.a,edge.b)];const actual=roadRuntime(s).graph.edgePoints(id),expected=edge.a<edge.b?exact:exact.slice().reverse();actual.forEach((v,i)=>assert.ok(Math.hypot(v.x-expected[i].x,v.y-expected[i].y,v.z-expected[i].z)<1e-6));}
  const reloaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(reloaded.roadGeometry,s.roadGeometry);
  const first=p.geometry[0],k=first.a;assert.equal(e.place(reloaded,k%24,Math.floor(k/24),'bulldoze'),null);assert.equal(storedRoadGeometry(reloaded,first.a,first.b,24),null);assert.ok(!Object.hasOwn(reloaded.roadGeometry||{},Math.min(first.a,first.b)+':'+Math.max(first.a,first.b)));
  const corrupted=JSON.parse(JSON.stringify(s));corrupted.roadGeometry['-1:99999']=[{x:0,y:0,z:0}];assert.ok(!Object.hasOwn(e.migrate(corrupted).roadGeometry,'-1:99999'));
@@ -237,3 +237,29 @@ import {cubicCrossings,connectGraphCrossings,inspectAlignmentCrossings} from './
  assert.ok(inspectAlignmentCrossings(s,a.pieces,24).every(c=>c.type==='separated'));assert.ok(inspectAlignmentCrossings(s,a.pieces,24).length);
 }
 console.log('Graph intersections: transverse cubic crossings, shared split nodes, preserved direction, grade separation and production atomic rejection passed');
+
+import {graphNodeRoute} from './road-graph.mjs';
+{
+ const e=createEngine(24),s=e.fresh('stable-node-identity');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ s.tiles[e.id(12,12)].kind='road';syncCityRoadGraph(s,{enable:true});
+ const k=e.id(12,12),j=e.id(13,12),l=e.id(14,12),root=s.roadTopology.anchors[k];
+ assert.match(root,/^rn:\d+$/);assert.equal(e.buildArea(s,{x:12,y:12},{x:14,y:12},'citystreet').error,null);
+ const runtime=roadRuntime(s),a=runtime.anchors[j],b=runtime.anchors[l],edge=runtime.links[k+':'+j];
+ assert.equal(runtime.anchors[k],root);assert.match(edge,/^re:\d+$/);
+ assert.deepEqual(graphNodeRoute(runtime.graph,root,b),[root,a,b]);
+ const save=JSON.stringify(s),restored=e.migrate(JSON.parse(save));syncCityRoadGraph(restored,{enable:true});
+ assert.deepEqual(restored.roadTopology,s.roadTopology);assert.deepEqual(roadRuntime(restored).graph.serialize(),runtime.graph.serialize());
+ assert.equal(e.place(s,14,12,'bulldoze'),null);assert.equal(s.roadTopology.anchors[l],undefined);assert.equal(s.roadTopology.anchors[j],a);assert.equal(s.roadTopology.links[k+':'+j],edge);
+ assert.equal(e.buildArea(s,{x:13,y:12},{x:14,y:12},'citystreet').error,null);assert.notEqual(s.roadTopology.anchors[l],b);
+ assert.equal(s.roadTopology.anchors[k],root);assert.equal(s.roadTopology.links[k+':'+j],edge);
+ const bad=JSON.parse(JSON.stringify(s));bad.roadTopology.anchors[j]=bad.roadTopology.anchors[k];const fixed=e.migrate(bad);syncCityRoadGraph(fixed,{enable:true});
+ assert.notEqual(fixed.roadTopology.anchors[j],fixed.roadTopology.anchors[k]);assert.equal(new Set(fixed.roadTopology.graph.nodes.map(n=>n.id)).size,fixed.roadTopology.graph.nodes.length);
+}
+{
+ const g=createRoadGraph(),a=g.addNode(point(2.1,2.1)),b=g.addNode(point(2.8,2.8)),c=g.addNode(point(2.1,2.8)),d=g.addNode(point(2.8,2.1));
+ const one=g.addEdge(a,b,{backward:false}),two=g.addEdge(c,d);
+ assert.deepEqual(graphNodeRoute(g,a,b),[a,b]);assert.equal(graphNodeRoute(g,b,a),null);assert.equal(graphNodeRoute(g,a,c),null);
+ const split=connectGraphCrossings(g,one),j=split.junctions[0],loaded=createRoadGraph(JSON.parse(JSON.stringify(split.graph.serialize())));
+ assert.equal(split.junctions.length,1);assert.deepEqual(graphNodeRoute(loaded,a,d),[a,j,d]);assert.equal(graphNodeRoute(loaded,b,c),null);
+}
+console.log('Stable road identities: mutation, reload, non-reuse, corrupt binding repair and independent node routes passed');
