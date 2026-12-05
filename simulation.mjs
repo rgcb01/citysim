@@ -1,4 +1,6 @@
-import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry} from './road-graph.mjs?v=0.13.42';
+import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry} from './road-graph.mjs?v=0.13.45';
+import {curveFootprintMask} from './road-clearance.mjs';
+import {roadHalfWidth} from './road-geometry.mjs';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
 import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.16';
 export function createEngine(N=128){
@@ -490,7 +492,7 @@ function fineRoadFootprint(s,from,to,mode,customControl=null){
 // Conservative 16-bit occupancy from the geometry and width of nearby fine
 // road segments. Legacy centered roads preserve existing building rules.
 function roadMicroMask(s,k){
- const x=k%N,y=Math.floor(k/N),segments=[],seen=new Set(),radius={road:.105,street:.16,avenue:.23,citystreet:.105,highway:.23};
+ const x=k%N,y=Math.floor(k/N),segments=[],seen=new Set(),radius={road:.105,street:.16,avenue:.23,citystreet:.105,highway:.23};let nativeMask=0;
  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
   const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N||ny>=N)continue;
   const j=id(nx,ny),t=s.tiles[j];if(t.kind!=="road")continue;
@@ -499,11 +501,15 @@ function roadMicroMask(s,k){
   for(const l of roadNeighbors(s,j,N)){
    if(!validRoadAnchor(t.roadAnchor)&&!validRoadAnchor(s.tiles[l].roadAnchor))continue;
    const key=Math.min(j,l)+":"+Math.max(j,l);if(seen.has(key))continue;seen.add(key);
-   segments.push({a,b:roadPoint(s,l,N),r:Math.max(radius[roadClass(t)],radius[roadClass(s.tiles[l])])});
+   const curve=storedRoadGeometry(s,j,l,N);
+   if(curve){
+    const width=v=>roadHalfWidth[roadClass(v)]+(['street','citystreet','avenue'].includes(roadClass(v))?.13:.06);
+    nativeMask|=curveFootprintMask(curve,x,y,Math.max(width(t),width(s.tiles[l])));
+   }else segments.push({a,b:roadPoint(s,l,N),r:Math.max(radius[roadClass(t)],radius[roadClass(s.tiles[l])])});
   }
  }
- if(!segments.length)return 0;
- let mask=0;
+ if(!segments.length)return nativeMask;
+ let mask=nativeMask;
  for(let sy=0;sy<4;sy++)for(let sx=0;sx<4;sx++){
   const px=x+(sx+.5)/4,py=y+(sy+.5)/4;
   if(segments.some(({a,b,r})=>{
@@ -984,6 +990,9 @@ function basePlan(s,from,to,kind,mode="grid",level=0,options=null){
    for(const {a,b,dx,dy} of gradeEdges){edit(a);edit(b);addGradeEdge(shadow.tiles,a,b,dx,dy);}
    for(const {k,anchor} of anchors)edit(k).roadAnchor=anchor;
    for(const {k,j,key,reverse} of links){const a=edit(k),b=edit(j);a.roadLinks=[...new Set([...(a.roadLinks||[]),key])];b.roadLinks=[...new Set([...(b.roadLinks||[]),reverse])];}
+   // Use the same geometry that will be persisted after a successful build.
+   // Clone the dictionary before committing to avoid modifying the live save.
+   if(alignment){shadow.roadGeometry={...s.roadGeometry};commitRoadGeometry(shadow,alignment.pieces);}
    for(const k of affected){
     const mask=roadMicroMask(shadow,k);if(!mask)continue;const t=shadow.tiles[k];
     if(t.kind!=="road"&&(t.kind||urbanRoot(shadow,k)!==null||t.terrain==="water")){error="Road width overlaps a building or water";break;}
