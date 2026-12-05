@@ -79,7 +79,7 @@ import {makeGraphFixture,drawLabRoad,snapLabPoint} from './graph-lab-model.mjs';
  const elevated=snapLabPoint(g,point(14,8,1));assert.equal(elevated.hit.edge,before.edges[1].id);
  assert.equal(snapLabPoint(g,point(14,8,2)).hit,null);
  const a=cubicRoadPoint(g.edgePoints(ground.id),.2),b=cubicRoadPoint(g.edgePoints(ground.id),.8);
- const pair=drawLabRoad(g,a,b,{control:point(15,15)});assert.equal(pair.graph.serialize().edges.length,5);
+ const pair=drawLabRoad(g,a,b,{control:point(15,22)});assert.equal(pair.graph.serialize().edges.length,5);
  assert.equal(pair.graph.neighbors(pair.from).length,3);assert.equal(pair.graph.neighbors(pair.to).length,3);
  assert.throws(()=>drawLabRoad(g,p,p));assert.deepEqual(g.serialize(),before);
 }
