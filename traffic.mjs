@@ -249,7 +249,7 @@ export function spatialJunctionControls(graph){
    for(const other of arms){
     if(other.edge===arm.edge||!other.outgoing)continue;
     const dx=-arm.ux,dy=-arm.uy,dot=dx*other.ux+dy*other.uy,cross=dx*other.uy-dy*other.ux;
-    const turn=dot>.707?'straight':dot<-.707?'uturn':cross>0?'left':'right';
+    const turn=dot>.707?'straight':dot<-.707?'uturn':cross<0?'left':'right';
     if(turn!=='uturn')moves.add(turn);
    }
    const ordered=['left','straight','right'].filter(v=>moves.has(v));
@@ -278,7 +278,7 @@ export function spatialMovementAllowed(control,from,to){
  const a=control.arms.find(v=>v.edge===from&&v.incoming),b=control.arms.find(v=>v.edge===to&&v.outgoing);
  if(!a||!b||a===b)return false;
  const dot=-a.ux*b.ux-a.uy*b.uy,cross=-a.ux*b.uy+a.uy*b.ux;
- const turn=dot>.707?'straight':dot<-.707?'uturn':cross>0?'left':'right';
+ const turn=dot>.707?'straight':dot<-.707?'uturn':cross<0?'left':'right';
  return a.laneMoves.some(m=>m.includes(turn));
 }
 // Stable IDs and explicit directional edges allow independent nodes in a

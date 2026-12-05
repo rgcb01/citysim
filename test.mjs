@@ -2424,7 +2424,7 @@ import {spatialJunctionControls,spatialMovementAllowed,spatialControlledRoute} f
  const graph=createSpatialRoadGraph(nodes,edges),control=spatialJunctionControls(graph).get('c');
  assert.equal(control.kind,'signal');assert.equal(control.major,0);
  const west=control.arms.find(v=>v.edge==='west');
- assert.equal(west.laneMoves.length,2);assert.ok(west.laneMoves.some(v=>v.includes('straight')));assert.ok(west.laneMoves.some(v=>v.includes('right')));
+ assert.equal(west.laneMoves.length,2);assert.ok(west.laneMoves.some(v=>v.includes('straight')));assert.ok(west.laneMoves.some(v=>v.includes('left')));
  assert.equal(spatialMovementAllowed(control,'west','north'),true);assert.equal(spatialMovementAllowed(control,'west','south'),false);assert.equal(spatialMovementAllowed(control,'west','west'),false);
  assert.ok(spatialControlledRoute(graph,'w','n'));assert.equal(spatialControlledRoute(graph,'n','w'),null);
  const tee=createSpatialRoadGraph(nodes,edges.slice(0,3));assert.equal(spatialJunctionControls(tee).get('c').kind,'priority');

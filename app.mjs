@@ -691,7 +691,7 @@ function renderIndependentRoadStudy(){
  }
  if(labFull('roadDetail'))for(const control of spatialJunctionControls(graph).values()){
   const {node,arms,kind,major}=control;const phase=signalPhase(control,state.minute);
-  for(const arm of arms){if(!arm.incoming||!arm.lanes)continue;const {ux,uy,geometry:p}=arm,edge=graph.segments.get(arm.edge),dist=Math.min(edge.length*.40,Math.max(.35,...arms.map(v=>v.geometry.halfWidth))+.12),side=arm.first?-1:1;
+  for(const arm of arms){if(!arm.incoming||!arm.lanes)continue;const {ux,uy,geometry:p}=arm,edge=graph.segments.get(arm.edge),dist=Math.min(edge.length*.40,Math.max(.35,...arms.map(v=>v.geometry.halfWidth))+.12),side=arm.first?1:-1;
    const point=(d,w,z=2)=>at(node.x+ux*d-uy*w,node.y+uy*d+ux*w,z);
    const laneOffset=i=>side*(arm.first?p.divider-(i+.5)*p.laneWidth:p.divider+p.medianWidth+(i+.5)*p.laneWidth);
    const yieldSign=kind==='priority'&&arm.axis!==major;
