@@ -244,7 +244,9 @@ export function spatialJunctionControls(graph){
   const axes=[0,0];for(const arm of arms){arm.axis=Math.abs(arm.ux)>=Math.abs(arm.uy)?0:1;axes[arm.axis]+=score(arm);}
   const major=axes[1]>axes[0]?1:0,kind=arms.some(v=>graph.segments.get(v.edge).type==='highway')?'priority':arms.length>=4&&Math.max(...arms.map(score))>=6?'signal':'priority';
   for(const arm of arms){
-   if(!arm.incoming){arm.laneMoves=[];continue;}
+   arm.control=kind==='signal'?'signal':arm.axis===major?'none':graph.segments.get(arm.edge).type==='road'&&arms.some(v=>v.axis===major&&score(v)>=12)&&!arms.some(v=>graph.segments.get(v.edge).type==='highway')?'stop':'yield';
+   arm.mount=arm.control==='signal'&&arm.lanes>=2?'overhead':'post';
+   if(!arm.incoming){arm.control='none';arm.laneMoves=[];continue;}
    const moves=new Set();
    for(const other of arms){
     if(other.edge===arm.edge||!other.outgoing)continue;
@@ -273,6 +275,12 @@ export function spatialJunctionControls(graph){
 }
 // A movement is legal only if the exit is reachable from at least one
 // marked incoming lane. U-turns at controlled junctions are excluded.
+export function spatialApproachDelay(control,edge,minute){
+ const arm=control?.arms.find(v=>v.edge===edge&&v.incoming);
+ if(!arm)return 0;
+ if(arm.control==='signal')return signalWait(control,arm.axis,minute);
+ return arm.control==='stop'?1:arm.control==='yield'?.5:0;
+}
 export function spatialMovementAllowed(control,from,to){
  if(!control)return true;
  const a=control.arms.find(v=>v.edge===from&&v.incoming),b=control.arms.find(v=>v.edge===to&&v.outgoing);
@@ -298,7 +306,7 @@ export function spatialRoadRoute(graph,start,end){
  const nodes=[end],segments=[];for(let at=end;at!==start;){const p=previous.get(at);segments.push(p.edge);at=p.from;nodes.push(at);}
  return {nodes:nodes.reverse(),segments:segments.reverse(),minutes:distance.get(end)};
 }
-export function spatialControlledRoute(graph,start,end){
+export function spatialControlledRoute(graph,start,end,departure=null){
  if(!graph.nodes.has(start)||!graph.nodes.has(end))return null;
  const controls=spatialJunctionControls(graph),key=(n,e)=>JSON.stringify([n,e]),first=key(start,null),distance=new Map([[first,0]]),prev=new Map(),queue=[{node:start,edge:null,k:first,d:0}];
  let goal=null;
@@ -307,7 +315,7 @@ export function spatialControlledRoute(graph,start,end){
   if(cur.node===end){goal=cur;break;}
   for(const v of graph.adjacency.get(cur.node)){
    if(cur.edge&&!spatialMovementAllowed(controls.get(cur.node),cur.edge,v.id))continue;
-   const k=key(v.to,v.id),d=cur.d+v.minutes;if(d>=(distance.get(k)??Infinity))continue;
+   const k=key(v.to,v.id),d=cur.d+v.minutes+(cur.edge&&Number.isFinite(departure)?spatialApproachDelay(controls.get(cur.node),cur.edge,departure+cur.d):0);if(d>=(distance.get(k)??Infinity))continue;
    distance.set(k,d);prev.set(k,cur);queue.push({node:v.to,edge:v.id,k,d});
   }
  }

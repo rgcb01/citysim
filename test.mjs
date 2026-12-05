@@ -2430,3 +2430,20 @@ import {spatialJunctionControls,spatialMovementAllowed,spatialControlledRoute} f
  const tee=createSpatialRoadGraph(nodes,edges.slice(0,3));assert.equal(spatialJunctionControls(tee).get('c').kind,'priority');
 }
 console.log('Spatial junction controls, legal lane movements and directed routing passed');
+
+import {makeTrafficControlStudy} from './visual-lab.mjs';
+import {spatialApproachDelay} from './traffic.mjs';
+{
+ const graph=makeTrafficControlStudy(),controls=spatialJunctionControls(graph);
+ assert.equal(controls.size,3);
+ const c=controls.get('c'),stop=controls.get('t'),yieldControl=controls.get('y2');
+ assert.equal(c.kind,'signal');assert.equal(c.arms.find(v=>v.edge==='west').mount,'overhead');
+ assert.equal(stop.arms.find(v=>v.edge==='minor').control,'stop');
+ assert.equal(yieldControl.arms.find(v=>v.edge==='yieldNorth').control,'yield');
+ assert.equal(spatialApproachDelay(stop,'minor',0),1);
+ assert.equal(spatialApproachDelay(yieldControl,'yieldNorth',0),.5);
+ assert.equal(spatialApproachDelay(c,'west',0),0);assert.equal(spatialApproachDelay(c,'west',6),6);
+ const a=spatialControlledRoute(graph,'minor','e'),timed=spatialControlledRoute(graph,'minor','e',0);
+ assert.equal(timed.minutes,a.minutes+1);
+}
+console.log('Traffic fixture, stop/yield control, overhead mounts and timed route estimates passed');

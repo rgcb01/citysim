@@ -1,4 +1,4 @@
-import {createSpatialRoadGraph,spatialRoadRoute} from './traffic.mjs?v=0.13.43';
+import {createSpatialRoadGraph,spatialRoadRoute} from './traffic.mjs?v=0.13.44';
 // Immutable, hand-authored regression fixture. Layout ID and camera framing
 // are part of the screenshot contract: don't change v1 without a new ID.
 export const LAB_ID='roads-v1';
@@ -98,6 +98,12 @@ export function makeIndependentRoadStudy(){
  edges.push({id:'turn',a:'a4',b:'b4',type:'road',backward:false});
  const graph=createSpatialRoadGraph(nodes,edges);
  return {graph,route:spatialRoadRoute(graph,'a0','b0')};
+}
+// Repeatable signage fixture: avenue crossing, minor stop and yield approaches.
+export function makeTrafficControlStudy(){
+ const nodes=[{id:'w',x:-3.7,y:0},{id:'c',x:-1.3,y:0},{id:'n',x:-1.3,y:-1.8},{id:'s',x:-1.3,y:2.6},{id:'t',x:1.3,y:0},{id:'e',x:3.7,y:0},{id:'minor',x:1.3,y:-1.8},{id:'y0',x:1.2,y:2.2},{id:'y1',x:3.7,y:2.2},{id:'y2',x:2.8,y:2.2},{id:'y3',x:2.8,y:.9}];
+ const edges=[{id:'west',a:'w',b:'c',type:'avenue',profile:'avenue-4'},{id:'main',a:'c',b:'t',type:'avenue',profile:'avenue-4'},{id:'east',a:'t',b:'e',type:'avenue',profile:'avenue-4'},{id:'north',a:'c',b:'n',type:'citystreet'},{id:'south',a:'s',b:'c',type:'citystreet',backward:false},{id:'minor',a:'minor',b:'t',type:'road'},{id:'yieldWest',a:'y0',b:'y2',type:'citystreet'},{id:'yieldEast',a:'y2',b:'y1',type:'citystreet'},{id:'yieldNorth',a:'y3',b:'y2',type:'road'}];
+ return createSpatialRoadGraph(nodes,edges);
 }
 export function makeSpatialStudy(divisions=4){
  if(!SPATIAL_DIVISIONS.includes(divisions))throw Error('Unsupported spatial subdivision');
