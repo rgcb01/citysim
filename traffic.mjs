@@ -137,22 +137,36 @@ export function curvePoint(a,b,c,t){
  return {x:q*q*a.x+2*q*t*c.x+t*t*b.x,y:q*q*a.y+2*q*t*c.y+t*t*b.y,dx:2*(q*(c.x-a.x)+t*(b.x-c.x)),dy:2*(q*(c.y-a.y)+t*(b.y-c.y))};
 }
 const travelMinutes=(path,state)=>Math.min(90,Math.max(8,path.slice(1).reduce((n,k,i)=>n+roadEdgeMinutes(state,path[i],k),0)));
-// Two highway lanes per direction. Access uses the outer lane.
+// Lane 0 is the outside lane, lane 1 the inside lane. Avenues now
+// use real directional lanes too; retain the public highwaySegments API.
+export const directionalLaneProfiles={
+ road:{offsets:[.085],capacity:1.5},
+ street:{offsets:[.13],capacity:3},
+ citystreet:{offsets:[.12],capacity:3},
+ avenue:{offsets:[.245,.12],capacity:3},
+ highway:{offsets:[.25,.09],capacity:5}
+};
 export function highwaySegments(state,path,citizenId){
- if(!state?.tiles||!path.some(k=>isHighway(state.tiles[k])))return null;
+ if(!state?.tiles||!path.some(k=>isHighway(state.tiles[k])||roadClass(state.tiles[k])==='avenue'))return null;
  const edges=path.slice(1).map((k,i)=>{
   const a=path[i],from=state.tiles[a],to=state.tiles[k],transition=roadTransition(from,to);
-  return {a,b:k,transition,highway:isHighway(from)&&isHighway(to),minutes:roadEdgeMinutes(state,a,k)};
+  const fromClass=roadClass(from),toClass=roadClass(to),highway=isHighway(from)&&isHighway(to),avenue=fromClass==='avenue'&&toClass==='avenue';
+  return {a,b:k,transition,highway,avenue,fromClass,toClass,minutes:roadEdgeMinutes(state,a,k)};
  });
  for(const [i,e] of edges.entries()){
-  e.lane=e.highway&&edges[i-1]?.transition!=="entry"&&edges[i+1]?.transition!=="exit"&&citizenId%2===0?1:0;
-  e.offset=e.highway?(e.lane===1?.09:.25):.15;
+  const wide=e.highway||e.avenue;
+  const approach=edges[i-1],departure=edges[i+1];
+  const compatible=v=>!v||v.fromClass===e.fromClass&&v.toClass===e.toClass;
+  e.lane=wide&&compatible(approach)&&compatible(departure)&&citizenId%2===0?1:0;
+  e.offset=wide?directionalLaneProfiles[e.fromClass].offsets[e.lane]:directionalLaneProfiles[e.toClass].offsets[0];
   if(e.transition!=="through")e.capacity=2;
-  else if(e.highway)e.capacity=5;
+  else if(wide)e.capacity=directionalLaneProfiles[e.fromClass].capacity;
  }
  for(const [i,e] of edges.entries()){
-  e.startOffset=e.transition==="exit"?.25:e.transition==="entry"?.15:edges[i-1]?.transition==="entry"?.25:edges[i-1]?.highway&&e.highway?edges[i-1].offset:e.offset;
+  // Use the preceding edge's terminal offset at a shared node, so lane
+  // changes and road-width transitions do not teleport the car sideways.
   e.endOffset=e.transition==="entry"?.25:e.transition==="exit"?.15:e.offset;
+  e.startOffset=e.transition==="exit"?.25:e.transition==="entry"?.15:edges[i-1]?.endOffset??directionalLaneProfiles[e.fromClass].offsets[e.lane]??directionalLaneProfiles[e.fromClass].offsets[0];
  }
  return edges;
 }
@@ -272,7 +286,7 @@ export function signalWait(control,axis,minute){
 function bucketKey(k,m){return k+":"+Math.floor(m/TRAFFIC_BUCKET);}
 const laneKey=(e,bin)=>e.a+">"+e.b+":"+e.lane+":"+bin;
 export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?.length||576),roundabouts=detectRoundabouts(state,N)){
- const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),mergeWait=new Map(),spillback=new Map(),approachLoad=new Map(),controls=new Map(),peaks=new Map(),ringLoad=new Map();
+ const load=new Map(),capacity=new Map(),laneLoad=new Map(),mainline=new Map(),arrivals=new Map(),exits=new Map(),mergeWait=new Map(),exitWait=new Map(),spillback=new Map(),approachLoad=new Map(),controls=new Map(),peaks=new Map(),ringLoad=new Map();
  for(let k=0;k<(state.tiles?.length||0);k++)if(state.tiles[k].kind==='road')capacity.set(k,roadCapacity(state,k,N));
  for(const r of routines)for(const trip of r.trips){
   if(trip.mode==='walk')continue;
@@ -281,7 +295,14 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
    const k=trip.path[i+1],begin=i===0?trip.start:trip.segmentEnds?.[i-1]??trip.start+i*dt,end=trip.segmentEnds?.[i]??begin+dt,e=trip.segments?.[i];
    if(!capacity.has(k))capacity.set(k,roadCapacity(state,k,N));
    if(e?.transition==="entry"){
-    const list=arrivals.get(k)||[];list.push({trip,index:i,time:end,id:r.citizen?.id??0});arrivals.set(k,list);
+    // Reserve the receiving directional outer lane, not the whole junction.
+    const next=trip.segments?.[i+1],target=next?.highway?{...next,lane:0}:null;
+    const key=target?k+">"+target.b:String(k),list=arrivals.get(key)||[];
+    list.push({trip,index:i,time:end,id:r.citizen?.id??0,k,target});arrivals.set(key,list);
+   }
+   if(e?.transition==="exit"){
+    const key=e.a+">"+e.b,list=exits.get(key)||[];
+    list.push({trip,index:i,time:begin,id:r.citizen?.id??0});exits.set(key,list);
    }
    for(let bin=Math.floor(begin/TRAFFIC_BUCKET);bin<Math.ceil(end/TRAFFIC_BUCKET);bin++){
     const overlap=Math.max(0,Math.min(end,(bin+1)*TRAFFIC_BUCKET)-Math.max(begin,bin*TRAFFIC_BUCKET));
@@ -297,11 +318,11 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
  // Reserve merge slots in arrival order across all approaches to a highway node.
  // Mainline traffic has priority; a saturated outer lane slows ramp discharge.
  // This is a bounded forecast, not a frame-dependent microscopic simulation.
- for(const [k,list] of arrivals){
+ for(const list of arrivals.values()){
   list.sort((a,b)=>a.time-b.time||a.id-b.id||a.index-b.index);
   let next=0;
   for(const item of list){
-   const occupancy=(mainline.get(bucketKey(k,item.time))||0)/5;
+   const occupancy=(item.target?(laneLoad.get(laneKey(item.target,Math.floor(item.time/TRAFFIC_BUCKET)))||0):(mainline.get(bucketKey(item.k,item.time))||0))/5;
    const headway=1.5+Math.min(6,Math.max(0,occupancy)*3);
    const release=Math.max(item.time,next)+(occupancy>=1?Math.min(6,occupancy*2):0);
    next=release+headway;
@@ -316,10 +337,24 @@ export function forecastLoad(state,routines,N=state.size||Math.sqrt(state.tiles?
    }
   }
  }
+ // Each directional exit ramp has its own discharge queue. Congestion
+ // backs up onto the approaching highway without stopping the other direction.
+ for(const list of exits.values()){
+  list.sort((a,b)=>a.time-b.time||a.id-b.id||a.index-b.index);
+  let next=0;
+  for(const item of list){
+   const release=Math.max(item.time,next),delay=release-item.time;next=release+2;
+   const waits=exitWait.get(item.trip)||new Map();waits.set(item.index,delay);exitWait.set(item.trip,waits);
+   for(let back=0;back<Math.min(4,Math.floor(delay/6));back++){
+    const upstream=item.trip.path[item.index-back];if(upstream===undefined)break;
+    const key=bucketKey(upstream,item.time);spillback.set(key,Math.max(spillback.get(key)||0,Math.min(2,delay/(12*(back+1)))));
+   }
+  }
+ }
  for(const k of capacity.keys()){
   const ring=roundabouts.get(k),c=ring?{kind:'roundabout',...ring}:intersectionControl(state,k,peaks.get(k)||0,N);if(c)controls.set(k,c);
  }
- return {load,capacity,laneLoad,mainline,mergeWait,spillback,controls,approachLoad,N,roundabouts,ringLoad};
+ return {load,capacity,laneLoad,mainline,mergeWait,exitWait,spillback,controls,approachLoad,N,roundabouts,ringLoad};
 }
 function retimeTrip(trip,start,forecast){
  const steps=trip.path.length-1,free=trip.end-trip.start;
@@ -332,7 +367,7 @@ function retimeTrip(trip,start,forecast){
   const spill=forecast.spillback.get(bucketKey(k,minute))||0;
   const factor=1+Math.min(1.5,Math.max(0,Math.max(ratio,laneRatio)-1)*.65+spill*.35);
   const motion=(e?.minutes??dt)*factor,control=forecast.controls.get(k);
-  let wait=forecast.mergeWait.get(trip)?.get(i)||0;
+  let wait=(forecast.mergeWait.get(trip)?.get(i)||0)+(forecast.exitWait.get(trip)?.get(i)||0);
   if(control&&i<steps-1){
    const axis=approachAxis(trip.path[i],k,forecast.N),arrival=minute+motion*.8;
    if(control.kind==="roundabout"){
@@ -434,7 +469,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const p=curvePoint({x:ax,y:ay},{x:bx,y:by},trip.curves?.[i],alpha);
  const laneOffset=e?e.startOffset+(e.endOffset-e.startOffset)*alpha:.15;
  const length=Math.hypot(p.dx,p.dy)||1,ux=p.dx/length,uy=p.dy/length;
- return {id:c.id,from:a,to:b,alpha,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,highway:!!e?.highway,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
+ return {id:c.id,from:a,to:b,alpha,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,highway:!!e?.highway,avenue:!!e?.avenue,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }
 // Render a finite queue per directed segment and lane without stacking cars.
  // Overflow remains in trafficStatus and the forecast, but is not drawn.

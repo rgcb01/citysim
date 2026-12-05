@@ -11,7 +11,7 @@ export function section(a,b,c,t,w0,w1,z0,z1,extra=0){
  return {x,y,z,nx,ny,w,left:[x+nx*w,y+ny*w,z],right:[x-nx*w,y-ny*w,z]};
 }
 export function ribbonHalf(a,b,c,w0,w1,z0,z1,extra=0,from=0,to=.5){
- const n=c?8:1,left=[],right=[];
+ const n=c?16:1,left=[],right=[];
  for(let i=0;i<=n;i++){
   const s=section(a,b,c,from+(to-from)*i/n,w0,w1,z0,z1,extra);left.push(s.left);right.push(s.right);
  }
@@ -33,7 +33,32 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const cap=Math.min(.18,w*.8);
   pts.push([s.left[0]-s.ny*cap,s.left[1]+s.nx*cap,z],[s.right[0]-s.ny*cap,s.right[1]+s.nx*cap,z]);
  }
- return hull(pts);
+ // Fill the inner corners between adjacent arms with bounded tangent
+ // fillets. Keep dead ends and two-arm bends on their original path.
+ if(arms.length<3||arms.some(v=>v.c||Math.abs(v.z-z)>1e-8))return hull(pts);
+ const dirs=arms.map(v=>{
+  const dx=v.b.x-a.x,dy=v.b.y-a.y,len=Math.hypot(dx,dy);
+  return {x:dx/(len||1),y:dy/(len||1),len,angle:Math.atan2(dy,dx)};
+ }).sort((u,v)=>u.angle-v.angle);
+ if(dirs.some(v=>v.len<.25))return hull(pts);
+ const rim=[];
+ for(let i=0;i<dirs.length;i++){
+  const u=dirs[i],v=dirs[(i+1)%dirs.length],det=u.x*v.y-u.y*v.x;
+  const p=[a.x-u.y*w,a.y+u.x*w,z],q=[a.x+v.y*w,a.y-v.x*w,z];
+  if(det<=1e-6){rim.push(p,q);continue;}
+  const dx=q[0]-p[0],dy=q[1]-p[1];
+  const s=(dx*v.y-dy*v.x)/det,t=(dx*u.y-dy*u.x)/det;
+  const cap=Math.min(.12,.48*u.len-s,.48*v.len-t);
+  // Tight or short approaches cannot fit a fillet without invading
+  // the adjacent tile; retain their original bevel instead.
+  if(s<0||t<0||cap<=.005){rim.push(p,q);continue;}
+  const c=[p[0]+s*u.x,p[1]+s*u.y,z];
+  for(let j=0;j<=8;j++){
+   const f=j/8,b=1-f;
+   rim.push([c[0]+cap*(b*b*u.x+f*f*v.x),c[1]+cap*(b*b*u.y+f*f*v.y),z]);
+  }
+ }
+ return rim;
 }
 
  // Trim the two arms near their common node and insert a tangent-continuous
@@ -43,7 +68,11 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const [u,v]=arms,dx=u.b.x-anchor.x,dy=u.b.y-anchor.y,ex=v.b.x-anchor.x,ey=v.b.y-anchor.y;
   const du=Math.hypot(dx,dy),dv=Math.hypot(ex,ey);if(du<.3||dv<.3)return null;
   const dot=(dx*ex+dy*ey)/(du*dv);if(dot<-.985||dot>.92)return null;
-  const radius=Math.min(.43,du*.44,dv*.44),from=[radius/du,radius/dv];
+  const radius=Math.min(.47,du*.47,dv*.47),from=[radius/du,radius/dv];
+  // Offset ribbons fold over themselves when the inside radius is
+  // smaller than their half-width (including the curb).
+  const minRadius=radius*(1-dot)/Math.sqrt(2*(1+dot));
+  if(minRadius<width+.06)return null;
   const p=section(anchor,u.b,null,from[0],width,width,z,u.z),q=section(anchor,v.b,null,from[1],width,width,z,v.z);
   return {a:{x:p.x,y:p.y},b:{x:q.x,y:q.y},c:anchor,z0:p.z,z1:q.z,zc:z,width,from};
  }
@@ -79,11 +108,17 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const d=Math.hypot(outer.x-node.x,outer.y-node.y);
   // Approach follows its original edge at the outer end and opens into
   // the ring with a modest tangential deflection, not a separate lane.
-  const bend=angle+.09,inner={x:center.x+radius*Math.cos(bend),y:center.y+radius*Math.sin(bend)};
-  const out=unit(outer.x-node.x,outer.y-node.y),inward=unit(node.x-outer.x,node.y-outer.y);
-  const control1={x:inner.x+radial.x*.16-radial.y*.20,y:inner.y+radial.y*.16+radial.x*.20};
-  const control2={x:outer.x+inward.x*Math.min(.35,d*.35),y:outer.y+inward.y*Math.min(.35,d*.35)};
-  return (t,extra=0)=>cubicSection(inner,control1,control2,outer,t,width*1.12,width,z,zOuter,extra);
+  const bend=angle+Math.min(.4,.35/radius),inner={x:center.x+radius*Math.cos(bend),y:center.y+radius*Math.sin(bend)};
+  const inward=unit(node.x-outer.x,node.y-outer.y),lead=Math.min(.72,d*.58);
+  // Exact tangent to the ring at the shared centerline point.
+  const control1={x:inner.x+Math.sin(bend)*lead,y:inner.y-Math.cos(bend)*lead};
+  const control2={x:outer.x+inward.x*Math.min(.40,d*.27),y:outer.y+inward.y*Math.min(.40,d*.27)};
+  const tangent=(t,extra=0)=>cubicSection(inner,control1,control2,outer,t,width*1.12,width,z,zOuter,extra);
+  // The nominal radial fixture can sustain a tangent join. Odd or short
+  // approaches may not: use a conservative deflected radial ribbon then.
+  if(simpleRibbon(sampledRibbon(tangent,0,.52,.065))&&simpleRibbon(sampledRibbon(tangent,.49,1,.065)))return tangent;
+  const p={x:center.x+radius*radial.x,y:center.y+radius*radial.y};
+  return (t,extra=0)=>section(p,outer,null,t,width*1.12,width,z,zOuter,extra);
  }
  export function highwayAccessGeometry(h,s,direction,zh,zs){
   const dir=unit(direction.x,direction.y),out=unit(s.x-h.x,s.y-h.y);
@@ -93,4 +128,89 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const c1={x:start.x+dir.x*Math.min(.62,length*.65),y:start.y+dir.y*Math.min(.62,length*.65)};
   const c2={x:s.x-out.x*Math.min(.32,length*.3),y:s.y-out.y*Math.min(.32,length*.3)};
   return (t,extra=0)=>cubicSection(start,c1,c2,s,t,.15,.22,zh,zs,extra);
+ }
+
+ // A visual auxiliary shoulder at a highway connection. It does not add
+ // graph edges or traffic capacity. The taper stays within the local node.
+ export function accessTaper(anchor,sample,half,extra=0){
+  const s=sample(0),dx=s.ny,dy=-s.nx,side=(s.x-anchor.x)*s.nx+(s.y-anchor.y)*s.ny>=0?1:-1;
+  const at=(u,offset)=>[anchor.x+dx*u+s.nx*side*offset,anchor.y+dy*u+s.ny*side*offset,s.z];
+  const inner=half-.035+extra;
+  const outer=(u,w)=>at(u,half+w+extra);
+  const points=[at(-.46,inner),at(.46,inner),outer(.46,0),outer(.22,.09),outer(-.09,.15),outer(-.30,.08),outer(-.46,0)];
+  return {points,mark:(u)=>at(u,half-.025)};
+ }
+ // Crosswalk rectangles follow the actual road section and are clipped to
+ // the available asphalt. Return world-space polygons, not pixel stripes.
+ export function zebraCrossing(sample,distance,from=.39){
+  if(distance<.85||from<=0||from>=.5)return [];
+  const lo=Math.max(0,from-.045/distance),hi=Math.min(.5,from+.045/distance),p=sample(lo),q=sample(hi);
+  const w=Math.min(p.w,q.w)-.035;if(w<=0)return [];
+  const n=Math.max(3,Math.floor(2*w/.065)),step=2*w/n;
+  const point=(s,d)=>[s.x+s.nx*d,s.y+s.ny*d,s.z+.22];
+  return Array.from({length:n},(_,i)=>{const l=-w+i*step,r=l+step*.56;return [point(p,l),point(p,r),point(q,r),point(q,l)];});
+ }
+
+ // Street furniture and raised medians are restricted to straight through
+ // nodes, keeping junctions, tight bends and merge areas unobstructed.
+ export function straightThrough(anchor,arms){
+  if(arms.length!==2||arms.some(v=>v.c||v.access||v.ring))return false;
+  const [p,q]=arms.map(v=>({x:v.b.x-anchor.x,y:v.b.y-anchor.y}));
+  const d=Math.hypot(p.x,p.y)*Math.hypot(q.x,q.y);
+  return d>.5&&(p.x*q.x+p.y*q.y)/d<-.985;
+ }
+ export function medianHalf(sample,width,taper=false){
+  const left=[],right=[];
+  for(let i=0;i<=8;i++){
+   const t=i/16,s=sample(t),w=width*(taper?Math.min(1,(.5-t)/.22):1);
+   left.push([s.x+s.nx*w,s.y+s.ny*w,s.z+.25]);
+   right.push([s.x-s.nx*w,s.y-s.ny*w,s.z+.25]);
+  }
+  return [...right,...left.reverse()];
+ }
+
+ // World-space material details. The seed belongs to the road parcel,
+ // rather than the camera or animation clock.
+ export function roadGrain(sample,from,to,seed,count=14){
+  const rand=i=>(Math.imul((seed+1)^Math.imul(i+1,0x9e3779b1),0x85ebca6b)>>>0)/4294967296;
+  return Array.from({length:count},(_,i)=>{
+   const t=from+(to-from)*(.06+.88*rand(i*3)),s=sample(t),d=(rand(i*3+1)*2-1)*Math.max(0,s.w-.035);
+   return {x:s.x+s.nx*d,y:s.y+s.ny*d,z:s.z+.12,light:rand(i*3+2)>.52};
+  });
+ }
+ // The low side of a ground-level ramp needs a shoulder supporting the
+ // inclined road until the adjacent terrain step. Avoid duplicate walls.
+ export function slopeSkirts(sample,ground,from=0,to=.5,extra=.085){
+  const out=[];
+  for(const sign of [-1,1]){
+   const p=sample(from),q=sample(to);
+   if(q.z<=p.z+1e-8||q.z-ground<1)return out;
+   const at=(s,z)=>[s.x+s.nx*(s.w+extra)*sign,s.y+s.ny*(s.w+extra)*sign,z];
+   out.push([at(p,ground),at(q,ground),at(q,q.z),at(p,p.z)]);
+  }
+  return out;
+ }
+ // Ray casting works for concave road ribbons and rounded junctions.
+ // Include the boundary, but reject collapsed (zero-area) faces.
+ export function containsRoadPoint(points,x,y){
+  if(points.length<3)return false;
+  let area=0,inside=false,boundary=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+   const [ax,ay]=points[j],[bx,by]=points[i],dx=bx-ax,dy=by-ay;
+   area+=ax*by-bx*ay;
+   const cross=dx*(y-ay)-dy*(x-ax);
+   if(Math.abs(cross)<.001&&x>=Math.min(ax,bx)-.001&&x<=Math.max(ax,bx)+.001&&y>=Math.min(ay,by)-.001&&y<=Math.max(ay,by)+.001)boundary=true;
+   if((ay>y)!==(by>y)&&x<ax+(y-ay)*dx/dy)inside=!inside;
+  }
+  return Math.abs(area)>.01&&(boundary||inside);
+ }
+
+ export function simpleRibbon(poly){
+  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  for(let i=0;i<poly.length;i++)for(let j=i+2;j<poly.length;j++){
+   if(i===0&&j===poly.length-1)continue;
+   const a=poly[i],b=poly[(i+1)%poly.length],c=poly[j],d=poly[(j+1)%poly.length];
+   if(cross(a,b,c)*cross(a,b,d)<-1e-14&&cross(c,d,a)*cross(c,d,b)<-1e-14)return false;
+  }
+  return true;
  }

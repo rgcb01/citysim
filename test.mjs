@@ -1591,10 +1591,13 @@ import {spaceTraffic} from './traffic.mjs';
  // Demand from outer-lane mainline traffic raises merge headway.
  const through={id:3,home:main[0],job:main.at(-1),route:main},base=dailyRoutine(through,s)[0];
  // Construct synthetic approach-aligned mainline demand for the target tile.
- const entryNode=path[1],incoming={a:path[2],b:entryNode,lane:0,highway:true,transition:'through',capacity:5,minutes:10};
- const mainTrip={path:[path[2],entryNode],start:trip.start,end:trip.segmentEnds[0]+1,segments:[incoming],segmentEnds:[trip.segmentEnds[0]+1]};
+ const entryNode=path[1],incoming={a:entryNode,b:path[2],lane:0,highway:true,transition:'through',capacity:5,minutes:10};
+ const mainTrip={path:[entryNode,path[2]],start:trip.start,end:trip.segmentEnds[0]+1,segments:[incoming],segmentEnds:[trip.segmentEnds[0]+1]};
  const busy=laneForecast(s,[first,second,...Array.from({length:30},(_,i)=>({citizen:{id:i+100},trips:[mainTrip]}))]);
  assert.ok(busy.mergeWait.get(trip).get(0)>0);
+ const opposite={...mainTrip,path:[path[2],entryNode],segments:[{...incoming,a:path[2],b:entryNode}]};
+ const opposing=laneForecast(s,[first,...Array.from({length:30},(_,i)=>({citizen:{id:i+100},trips:[opposite]}))]);
+ assert.equal(opposing.mergeWait.get(trip).get(0),0);
  const car=carPosition(c,trip.start+(trip.segmentEnds[0]-trip.start)*.9,24,[trip]);assert.ok(car);
  const spaced=spaceTraffic([car,{...car,id:2},{...car,id:3},{...car,id:4}]);assert.ok(spaced.length<4);assert.ok(spaced.every((v,i)=>!i||spaced[i-1].alpha-v.alpha>=.39));
 }
@@ -1942,3 +1945,130 @@ import {circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,ang
  assert.deepEqual(left[24],right[0]);assert.deepEqual(left[25],right.at(-1));
 }
 console.log('Roundabout arc seams, deflected access and tangent highway ramp geometry passed');
+
+{
+ const a={x:0,y:0},w=.22;
+ const arms=[[1,0],[0,1],[-1,0],[0,-1]].map(([x,y])=>({b:{x,y},c:null,width:w,z:1}));
+ for(const layout of [arms,arms.slice(0,3),[arms[2],arms[0],arms[3],arms[1]]]){
+  const poly=junctionSurface(a,layout,w,1);
+  assert.ok(poly.length>4&&poly.flat().every(Number.isFinite));
+  const area=poly.reduce((sum,p,i)=>sum+p[0]*poly[(i+1)%poly.length][1]-p[1]*poly[(i+1)%poly.length][0],0);
+  assert.ok(area>0);
+  assert.ok(poly.some(p=>p[0]>w&&p[1]>w),'filled rounded corner');
+  assert.ok(poly.every(p=>Math.abs(p[0])<=.48&&Math.abs(p[1])<=.48),'bounded fillet');
+ }
+ assert.deepEqual(junctionSurface(a,arms,w,1),junctionSurface(a,[...arms].reverse(),w,1));
+ const tight=[arms[0],{...arms[1],b:{x:1,y:.5}}];
+ assert.equal(roadCorner(a,tight,w,1),null);
+ const approach=roundaboutApproach(a,1,{x:1,y:0},{x:2,y:0},w,1,1);
+ const start=approach(0),end=approach(1);
+ assert.ok(Math.abs(start.x*start.ny-start.y*start.nx)<1e-9,'ring tangent');
+ assert.ok(Math.abs(end.nx)<1e-9,'outgoing arm tangent');
+}
+console.log('Bounded rounded junctions, narrow-bend guard and tangent roundabout joins passed');
+
+import {accessTaper,zebraCrossing} from './road-geometry.mjs';
+{
+ const a={x:0,y:0},w=.36;
+ for(const sign of [-1,1]){
+  const ramp=highwayAccessGeometry(a,{x:0,y:sign},{x:1,y:0},1,1),shape=accessTaper(a,ramp,w);
+  assert.ok(shape.points.flat().every(Number.isFinite));
+  assert.ok(shape.points.every(p=>Math.abs(p[0])<=.47&&p[1]*sign>=w-.036));
+  assert.ok(shape.points.some(p=>p[1]*sign>w+.12));
+  const curb=accessTaper(a,ramp,w,.06);
+  assert.ok(Math.abs(Math.abs(curb.points[3][1])-Math.abs(shape.points[3][1])-.06)<1e-9);
+ }
+ const sample=t=>section(a,{x:1,y:0},null,t,.22,.22,1,1);
+ const crosswalk=zebraCrossing(sample,1);
+ assert.ok(crosswalk.length>=3);
+ assert.ok(crosswalk.flat().every(p=>p[0]>=.34&&p[0]<=.44&&Math.abs(p[1])<=.185001));
+ assert.deepEqual(zebraCrossing(sample,.5),[]);
+}
+console.log('Highway auxiliary taper bounds and asphalt-clipped zebra crossings passed');
+
+import {ADVANCED_LAB_ID,ADVANCED_LAB_CASES} from './visual-lab.mjs';
+{
+ const e=createEngine(128),s=makeRoadLab(e.fresh,ADVANCED_LAB_ID),k=(x,y)=>e.id(64+x,64+y);
+ assert.equal(s.seed,ADVANCED_LAB_ID);assert.equal(ADVANCED_LAB_CASES.length,10);
+ assert.equal(JSON.stringify(s),JSON.stringify(makeRoadLab(e.fresh,ADVANCED_LAB_ID)));
+ assert.equal(labNeighbors(s,k(-13,-13)).length,4);
+ assert.equal(labNeighbors(s,k(0,-13)).length,3);
+ assert.ok(labNeighbors(s,k(-14,-3)).includes(k(-13,-3)));
+ assert.ok(labNeighbors(s,k(-17,0)).includes(k(-16,1)));
+ assert.ok(!labNeighbors(s,k(-13,0)).includes(k(-14,0)));
+ assert.ok(labNeighbors(s,k(-14,0)).includes(k(-12,0)));
+ assert.ok(labRaised(s.tiles[k(-13,11)]));assert.equal(s.tiles[k(-13,11)].terrain,'water');
+ assert.ok(labBuried(s.tiles[k(0,11)]));
+ assert.equal(labNeighbors(s,k(13,13)).length,4);
+ assert.throws(()=>makeRoadLab(e.fresh,'unknown'));
+}
+console.log('Advanced road lab determinism, oblique/Y junctions, interchange, bridge and tunnel fixtures passed');
+
+import {straightThrough,medianHalf} from './road-geometry.mjs';
+{
+ const a={x:0,y:0},u={b:{x:1,y:0}},v={b:{x:-1,y:0}};
+ assert.ok(straightThrough(a,[u,v]));assert.ok(!straightThrough(a,[u,v,{b:{x:0,y:1}}]));
+ assert.ok(!straightThrough(a,[u,{b:{x:0,y:1}}]));assert.ok(!straightThrough(a,[u,{...v,access:true}]));
+ const sample=t=>section(a,u.b,null,t,.31,.31,1,1),flat=medianHalf(sample,.055),taper=medianHalf(sample,.055,true);
+ assert.ok(flat.flat().every(Number.isFinite));assert.ok(flat.every(p=>Math.abs(p[1])<=.055001));
+ assert.deepEqual(taper[8],taper[9]);assert.equal(taper[8][0],.5);
+ assert.equal(Math.abs(flat[8][1]),.055);
+}
+console.log('Straight-through furniture eligibility and bounded median tapers passed');
+
+import {roadGrain,slopeSkirts,containsRoadPoint} from './road-geometry.mjs';
+{
+ const a={x:0,y:0},b={x:1,y:0},sample=t=>section(a,b,null,t,.22,.22,1,10);
+ const grain=roadGrain(sample,0,.5,13);
+ assert.deepEqual(grain,roadGrain(sample,0,.5,13));assert.notDeepEqual(grain,roadGrain(sample,0,.5,14));
+ assert.ok(grain.every(p=>p.x>0&&p.x<.5&&Math.abs(p.y)<=.185001&&Math.abs(p.z-(1+9*p.x+.12))<1e-8));
+ const skirts=slopeSkirts(sample,0);assert.equal(skirts.length,2);
+ assert.ok(skirts.every(p=>p[0][2]===0&&p[1][2]===0&&p[2][2]===5.5));
+ assert.deepEqual(slopeSkirts(t=>section(a,b,null,t,.22,.22,10,1),9),[]);
+ const concave=[[0,0],[4,0],[4,1],[1,1],[1,4],[0,4]];
+ assert.ok(containsRoadPoint(concave,.5,3));assert.ok(containsRoadPoint(concave,3,.5));
+ assert.ok(!containsRoadPoint(concave,2,2));assert.ok(containsRoadPoint(concave,1,2));
+ assert.ok(!containsRoadPoint([[0,0],[1,0],[2,0]],1,0));
+}
+console.log('World-space material grain, low-side slope support and concave road picking passed');
+
+import {simpleRibbon} from './road-geometry.mjs';
+{
+ for(const [radius,outer] of [[1,2],[2.08,3]])for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+  const center={x:0,y:0},node={x:radius*Math.cos(angle),y:radius*Math.sin(angle)},end={x:outer*Math.cos(angle),y:outer*Math.sin(angle)};
+  const sample=roundaboutApproach(center,radius,node,end,.22,1,1);
+  for(const extra of [0,.065])for(const [from,to] of [[0,.52],[.49,1]])assert.ok(simpleRibbon(sampledRibbon(sample,from,to,extra)),'unfolded roundabout approach');
+ }
+ const e=createEngine(24),s=e.fresh('exit-queue');for(const tile of s.tiles){tile.terrain='grass';tile.elevation=0;}s.money=100000;
+ e.buildArea(s,{x:12,y:12},{x:16,y:12},'highway');e.buildArea(s,{x:16,y:12},{x:19,y:12},'citystreet');
+ const path=[14,15,16,17,18].map(x=>e.id(x,12)),segments=highwaySegments(s,path,1);
+ const i=segments.findIndex(v=>v.transition==='exit');assert.ok(i>=0);
+ const trips=Array.from({length:6},()=>({path,start:400,end:450,segments}));
+ const forecast=laneForecast(s,trips.map((trip,id)=>({citizen:{id},trips:[trip]})));
+ assert.equal(forecast.exitWait.get(trips[0]).get(i),0);
+ assert.equal(forecast.exitWait.get(trips[5]).get(i),10);
+ assert.ok(forecast.spillback.size>0);
+}
+console.log('Roundabout offset safety, directional merge isolation and exit discharge queues passed');
+
+import {directionalLaneProfiles} from './traffic.mjs';
+{
+ const e=createEngine(24),s=e.fresh('avenue-lanes');for(const tile of s.tiles){tile.terrain='grass';tile.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:19,y:12},'avenue').error,null);
+ const path=[13,14,15,16,17,18].map(x=>e.id(x,12));
+ const inside=highwaySegments(s,path,2),outside=highwaySegments(s,path,1);
+ assert.ok(inside.every(v=>v.avenue&&v.lane===1&&v.capacity===3&&v.offset===.12));
+ assert.ok(outside.every(v=>v.avenue&&v.lane===0&&v.capacity===3&&v.offset===.245));
+ const trips=[inside,outside].map(segments=>({path,start:400,end:450,segments}));
+ const forecast=laneForecast(s,trips.map((trip,id)=>({citizen:{id},trips:[trip]})));
+ assert.ok([...forecast.laneLoad.keys()].some(k=>k.includes(':'+1+':')));
+ assert.ok([...forecast.laneLoad.keys()].some(k=>k.includes(':'+0+':')));
+ const reverse=highwaySegments(s,[...path].reverse(),2);assert.equal(reverse[0].offset,inside[0].offset);
+ assert.equal(directionalLaneProfiles.avenue.capacity*4,12);
+ // A narrow road connection uses the outer lane; its endpoint offset is
+ // inherited by the subsequent edge instead of jumping at the node.
+ const narrow=e.id(19,12);s.tiles[narrow].roadType='citystreet';
+ const mixed=highwaySegments(s,[...path,narrow],2);
+ assert.equal(mixed.at(-2).lane,0);assert.equal(mixed.at(-1).startOffset,mixed.at(-2).endOffset);
+}
+console.log('Four-lane avenue directional capacity and continuous lane transitions passed');
