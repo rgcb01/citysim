@@ -2313,3 +2313,14 @@ console.log('Road assistance: density spacing, angular snapping, axis lock and n
  assert.ok(e.plan(s,{x:3,y:22},{x:8,y:22},'citystreet','diagonal',0,options).error);
 }
 console.log('Atomic parallel roads, opposite one-way flows, persistence and blocked pair rejection passed');
+
+// Explicit quadratic control changes the planned path without changing endpoints.
+{
+ const e=createEngine(24),s=e.fresh('free-curve');for(const t of s.tiles){t.terrain='grass';t.elevation=0;t.kind=null;t.zone=null;}s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ const a={x:3,y:5,subX:1.5,subY:1.5},b={x:13,y:5,subX:1.5,subY:1.5},options={curveControl:{x:8.5,y:13.5}};
+ const before=JSON.stringify(s),p=e.plan(s,a,b,'citystreet','freecurve',0,options);assert.equal(p.error,null);assert.equal(JSON.stringify(s),before);assert.equal(p.fine,true);assert.ok(p.cells.some(c=>c.y>=9));assert.equal(p.cells[0].x,3);assert.equal(p.cells.at(-1).x,13);assert.equal(new Set(p.cells.map(c=>e.id(c.x,c.y))).size,p.cells.length);
+ const bad=e.plan(s,a,b,'citystreet','freecurve',0,{curveControl:{x:0,y:5}});assert.ok(bad.error);assert.equal(JSON.stringify(s),before);
+ const block=p.cells.find(c=>c.y>=8);s.tiles[e.id(block.x,block.y)].kind='park';const blocked=JSON.stringify(s);assert.ok(e.buildArea(s,a,b,'citystreet','freecurve',0,options).error);assert.equal(JSON.stringify(s),blocked);s.tiles[e.id(block.x,block.y)].kind=null;
+ assert.equal(e.buildArea(s,a,b,'citystreet','freecurve',0,options).error,null);const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(roadPoint(saved,e.id(13,5),24).x,13.5);assert.ok(e.roadRoute(saved,e.id(3,5),e.id(13,5)).length>1);
+}
+console.log('Three-point quadratic road planning, atomic collision rejection, routing and migration passed');
