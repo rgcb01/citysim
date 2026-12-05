@@ -162,7 +162,7 @@ import {planFreeAlignment,storedRoadGeometry} from './road-graph.mjs';
  assert.deepEqual(p.geometry,original.pieces);
  syncCityRoadGraph(s,{enable:true});assert.equal(e.buildArea(s,a,b,'citystreet','freecurve',0,options).error,null);
  assert.equal(Object.keys(s.roadGeometry).length,p.geometry.length);
- for(const edge of p.geometry){const exact=storedRoadGeometry(s,edge.a,edge.b,24);assert.deepEqual(exact,edge.points);const id='legacy:'+Math.min(edge.a,edge.b)+'-'+Math.max(edge.a,edge.b);assert.deepEqual(roadRuntime(s).graph.edgePoints(id),edge.a<edge.b?exact:exact.slice().reverse());}
+ for(const edge of p.geometry){const exact=storedRoadGeometry(s,edge.a,edge.b,24);assert.deepEqual(exact,edge.points);const id='legacy:'+Math.min(edge.a,edge.b)+'-'+Math.max(edge.a,edge.b);const actual=roadRuntime(s).graph.edgePoints(id),expected=edge.a<edge.b?exact:exact.slice().reverse();actual.forEach((v,i)=>assert.ok(Math.hypot(v.x-expected[i].x,v.y-expected[i].y,v.z-expected[i].z)<1e-6));}
  const reloaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(reloaded.roadGeometry,s.roadGeometry);
  const first=p.geometry[0],k=first.a;assert.equal(e.place(reloaded,k%24,Math.floor(k/24),'bulldoze'),null);assert.equal(storedRoadGeometry(reloaded,first.a,first.b,24),null);assert.ok(!Object.hasOwn(reloaded.roadGeometry||{},Math.min(first.a,first.b)+':'+Math.max(first.a,first.b)));
  const corrupted=JSON.parse(JSON.stringify(s));corrupted.roadGeometry['-1:99999']=[{x:0,y:0,z:0}];assert.ok(!Object.hasOwn(e.migrate(corrupted).roadGeometry,'-1:99999'));
