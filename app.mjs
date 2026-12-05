@@ -1,9 +1,9 @@
-import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.48';
-import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.48';
-import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.48';
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.48';
-import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.48';
-import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.48';
+import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.49';
+import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.49';
+import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.49';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.49';
+import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.49';
+import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.49';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
 let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
@@ -14,10 +14,39 @@ const labGroups=showLabHistory?[...HISTORICAL_LAB_GROUPS,...CURRENT_LAB_GROUPS]:
 const allLabCases=labGroups.flatMap(group=>group.cases);
 const defaultLabCase=allLabCases[0].id;
 let labSession=null,labCase=defaultLabCase,labReferenceUrl=null;
-let graphDiagnostic=false,diagnosticGraph=null,graphSplitMode=false;
+let graphDiagnostic=false,diagnosticGraph=null,graphSplitMode=false,graphConnectMode=false,graphRemoveMode=false,graphStart=null;
 function updateGraphDiagnostic(){const shared=syncCityRoadGraph(state,{enable:true});diagnosticGraph=graphDiagnostic?shared:null;const s=diagnosticGraph?.serialize();$('graph-info').textContent=s?s.nodes.length+' nodes · '+s.edges.length+' segments · graph routing':'';}
-function drawGraphDiagnostic(){if(!diagnosticGraph)return;const s=diagnosticGraph.serialize();ctx.save();ctx.globalAlpha=.85;for(const e of s.edges){const p=diagnosticGraph.edgePoints(e.id);if(p.every(v=>v.z<0)&&roadLevel>=0)continue;const points=Array.from({length:9},(_,i)=>cubicRoadPoint(p,i/8));ctx.beginPath();points.forEach((v,i)=>{const q=project(v.x,v.y,(v.z<0?0:v.z*27)+4);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);});ctx.strokeStyle='#f2ce66';ctx.lineWidth=1.4;ctx.stroke();}const anchors=new Set(Object.values(state.roadTopology?.anchors||{}));for(const n of s.nodes){if(anchors.has(n.id)||n.z<0&&roadLevel>=0)continue;const q=project(n.x,n.y,Math.max(0,n.z*27)+4);ctx.beginPath();ctx.arc(q[0],q[1],4.5,0,Math.PI*2);ctx.fillStyle='#f4cd76';ctx.fill();ctx.strokeStyle='#534b34';ctx.lineWidth=1;ctx.stroke();}ctx.restore();}
-function setGraphSplitMode(value){graphSplitMode=!!value;brush=null;$('graph-split').setAttribute('aria-pressed',String(graphSplitMode));}
+function drawGraphDiagnostic(){if(!diagnosticGraph)return;const s=diagnosticGraph.serialize();ctx.save();ctx.globalAlpha=.85;for(const e of s.edges){const p=diagnosticGraph.edgePoints(e.id);if(p.every(v=>v.z<0)&&roadLevel>=0)continue;const points=Array.from({length:9},(_,i)=>cubicRoadPoint(p,i/8));ctx.beginPath();points.forEach((v,i)=>{const q=project(v.x,v.y,(v.z<0?0:v.z*27)+4);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);});ctx.strokeStyle='#f2ce66';ctx.lineWidth=1.4;ctx.stroke();}const anchors=new Set(Object.values(state.roadTopology?.anchors||{}));for(const n of s.nodes){if(anchors.has(n.id)&&!graphConnectMode||n.z<0&&roadLevel>=0)continue;const q=project(n.x,n.y,Math.max(0,n.z*27)+4);ctx.beginPath();ctx.arc(q[0],q[1],4.5,0,Math.PI*2);ctx.fillStyle=n.id===graphStart?'#75d7a0':'#f4cd76';ctx.fill();ctx.strokeStyle='#534b34';ctx.lineWidth=1;ctx.stroke();}ctx.restore();}
+function setGraphSplitMode(value){graphSplitMode=!!value;graphConnectMode=false;graphRemoveMode=false;graphStart=null;brush=null;$('graph-split').setAttribute('aria-pressed',String(graphSplitMode));$('graph-connect').setAttribute('aria-pressed','false');$('graph-remove').setAttribute('aria-pressed','false');}
+function graphScreen(n){return project(n.x,n.y,Math.max(0,n.z*27)+4);}
+function graphPointer(e){
+ const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};
+}
+function connectGraphAtPointer(e){
+ if(!diagnosticGraph)return;
+ const {x,y}=graphPointer(e);let hit=null,dist=11;
+ for(const n of diagnosticGraph.serialize().nodes){if(n.z<0&&roadLevel>=0)continue;const p=graphScreen(n),d=Math.hypot(p[0]-x,p[1]-y);if(d<dist){dist=d;hit=n;}}
+ if(!hit){say('Click a highlighted road node');return;}
+ if(!graphStart){graphStart=hit.id;say('Choose the destination node');render();return;}
+ const p=buildNativeConnection(state,graphStart,hit.id);
+ if(p.error){say(p.error);render();return;}
+ graphStart=null;say('Connection built · $'+p.cost);refresh();
+}
+function removeGraphAtPointer(e){
+ const {x,y}=graphPointer(e);let best=null,dist=10;
+ for(const n of state.roadTopology?.nativeLinks||[]){const a=graphScreen(n.points[0]),b=graphScreen(n.points[3]),dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);if(d<dist){best=n.id;dist=d;}}
+ if(best&&removeNativeConnection(state,best)){say('Connection removed');refresh();}else say('Click a native connection');
+}
+function drawNativeConnections(pass){
+ const old=pickCell;pickCell=null;
+ for(const e of state.roadTopology?.nativeLinks||[]){
+  const z=e.points[0].z*27+1,half=roadHalfWidth.citystreet,sample=graphRoadSampler(e.points,half,half,z,z),m=roadMaterials.citystreet;
+  if(pass==='base'){paintRibbon(sample,0,1,.13,'#c6c8bc');paintRibbon(sample,0,1,.035,m.edge);}
+  else if(pass==='asphalt')paintRibbon(sample,0,1,0,m.surface);
+  else if(pass==='markings'){const len=Math.hypot(e.points[3].x-e.points[0].x,e.points[3].y-e.points[0].y);for(let d=.32;d<len-.32;d+=.42)paintStripe(sample,d/len,Math.min((len-.32)/len,(d+.2)/len),0,'#e3e1cb',.75);}
+ }
+ pickCell=old;
+}
 function splitGraphAtPointer(e){
  if(!diagnosticGraph)return;
  const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;let best=null;
@@ -788,7 +817,7 @@ function render(){
  }}
  // Terrain first, then all ground road material layers, then buildings.
  // This prevents a neighboring ground tile or curb from painting over asphalt.
- for(const pass of ['base','asphalt','markings'])for(const {x,y,k,road} of surfaceRoads){pickCell={x,y};drawRoad(x,y,k,road,overlayCells.get(k)?.level.color,pass);}
+ for(const pass of ['base','asphalt','markings']){if(labShow('roads'))drawNativeConnections(pass);for(const {x,y,k,road} of surfaceRoads){pickCell={x,y};drawRoad(x,y,k,road,overlayCells.get(k)?.level.color,pass);}}
  for(const {x,y,k,t,z} of visible){pickCell={x,y};const level=t.elevation||0;
   const root=urbanRoot(state,k),bounds=root!==null?urbanBounds(state,root):null;
   if(!labShow('buildings')&&(root!==null||t.kind&&t.kind!=='road'&&t.kind!=='footpath'))continue;
@@ -1259,6 +1288,8 @@ canvas.addEventListener('pointerdown',e=>{
  if(e.button!==0)return;
  if(spatialActive()){say('Spatial study is a read-only geometry experiment. Use the grid selector.');return;}
  if(graphSplitMode){splitGraphAtPointer(e);return;}
+ if(graphConnectMode){connectGraphAtPointer(e);return;}
+ if(graphRemoveMode){removeGraphAtPointer(e);return;}
  if(freeCurveEnabled()){
   const p=pointerCell(e,!brush?.curveStage);if(!inside(p))return;
   if(!brush?.curveStage){
@@ -1339,10 +1370,12 @@ function labCapture(){
   ({w,h,zoom,pan,hover,selected,brush,tool,overlay,roadLevel}=saved);state.minute=minute;resize();
  }
 }
-function labFilename(){return 'citysim-'+labFixture()+'-'+labCase.replace(/^(?:v[23456]|b1|s1|g1)-/,'')+($('lab-tunnels').checked?'-underground':'')+(rotation?'-rot'+rotation*90:'')+(spatialActive()?'-grid'+labSettings.divisions+'x'+labSettings.divisions+(labSettings.grid?'-lines':'')+(labSettings.occupancy?'-occupancy':''):'')+(['roads','buildings','traffic','vegetation'].filter(k=>!labSettings[k]).map(k=>'-no-'+k).join(''))+(labSettings.roadDetail==='simple'?'-simple-roads':'')+(labSettings.buildingDetail==='simple'?'-simple-buildings':'')+'-0.13.48.png';}
+function labFilename(){return 'citysim-'+labFixture()+'-'+labCase.replace(/^(?:v[23456]|b1|s1|g1)-/,'')+($('lab-tunnels').checked?'-underground':'')+(rotation?'-rot'+rotation*90:'')+(spatialActive()?'-grid'+labSettings.divisions+'x'+labSettings.divisions+(labSettings.grid?'-lines':'')+(labSettings.occupancy?'-occupancy':''):'')+(['roads','buildings','traffic','vegetation'].filter(k=>!labSettings[k]).map(k=>'-no-'+k).join(''))+(labSettings.roadDetail==='simple'?'-simple-roads':'')+(labSettings.buildingDetail==='simple'?'-simple-buildings':'')+'-0.13.49.png';}
 $('lab-case').replaceChildren(...labGroups.map(({id,label,cases})=>{const group=document.createElement('optgroup');group.label=showLabHistory?id:label;group.append(...cases.map(v=>new Option(showLabHistory?v.name:v.name.replace(/^\d+ · /,''),v.id)));return group;}));
-$('graph-toggle').onclick=()=>{graphDiagnostic=!graphDiagnostic;$('graph-toggle').setAttribute('aria-pressed',String(graphDiagnostic));$('graph-split').hidden=!graphDiagnostic;setGraphSplitMode(false);updateGraphDiagnostic();render();};
+$('graph-toggle').onclick=()=>{graphDiagnostic=!graphDiagnostic;$('graph-toggle').setAttribute('aria-pressed',String(graphDiagnostic));$('graph-split').hidden=!graphDiagnostic;$('graph-connect').hidden=!graphDiagnostic;$('graph-remove').hidden=!graphDiagnostic;setGraphSplitMode(false);updateGraphDiagnostic();render();};
 $('graph-split').onclick=()=>{setGraphSplitMode(!graphSplitMode);say(graphSplitMode?'Click a road centerline to insert a persistent node':'Node split ended');render();};
+$('graph-connect').onclick=()=>{const next=!graphConnectMode;setGraphSplitMode(false);graphConnectMode=next;$('graph-connect').setAttribute('aria-pressed',String(next));say(next?'Choose two road nodes to connect':'Connection ended');render();};
+$('graph-remove').onclick=()=>{const next=!graphRemoveMode;setGraphSplitMode(false);graphRemoveMode=next;$('graph-remove').setAttribute('aria-pressed',String(next));say(next?'Click a native connection to remove it':'Removal ended');render();};
 $('lab-open').onclick=enterLab;$('lab-exit').onclick=leaveLab;$('lab-reset').onclick=resetLab;
 function selectLabCase(value){
  if(!allLabCases.some(v=>v.id===value)){$('lab-case').value=labCase;return;}

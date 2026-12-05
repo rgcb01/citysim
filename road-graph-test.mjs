@@ -289,3 +289,32 @@ import {splitCityRoad} from './road-graph.mjs';
  const snapshot=JSON.stringify(s);assert.ok(splitCityRoad(s,id,0).error);assert.equal(JSON.stringify(s),snapshot);
 }
 console.log('Persistent native subdivisions: real city edit, one-way routes, reload, unrelated construction and demolition passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-connector');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:4,y:5},{x:4,y:9},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:10,y:5},{x:10,y:9},'citystreet').error,null);
+ syncCityRoadGraph(s,{enable:true});const a=e.id(4,7),b=e.id(10,7),from=s.roadTopology.anchors[a],to=s.roadTopology.anchors[b],k=e.id(7,7),money=s.money;
+ const before=JSON.stringify(s);assert.equal(graphNodeRoute(roadRuntime(s).graph,from,to),null);
+ const preview=e.planNativeConnection(s,from,to);assert.equal(preview.error,null);assert.equal(JSON.stringify(s),before);
+ s.tiles[k].kind='park';const blocked=JSON.stringify(s);assert.ok(e.buildNativeConnection(s,from,to).error);assert.equal(JSON.stringify(s),blocked);s.tiles[k].kind=null;
+ const result=e.buildNativeConnection(s,from,to);assert.equal(result.error,null);assert.equal(s.money,money-result.cost);assert.equal(s.roadTopology.nativeLinks[0].id,result.id);
+ assert.deepEqual(graphNodeRoute(roadRuntime(s).graph,from,to),[from,to]);assert.ok(e.roadMicroMask(s,k));assert.ok(e.place(s,7,7,'park'));assert.ok(e.buildArea(s,{x:7,y:7},{x:7,y:7},'citystreet').error);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));syncCityRoadGraph(loaded,{enable:true});assert.deepEqual(loaded.roadTopology.nativeLinks,s.roadTopology.nativeLinks);
+ assert.deepEqual(graphNodeRoute(roadRuntime(loaded).graph,from,to),[from,to]);assert.ok(e.removeNativeConnection(loaded,result.id));assert.equal(graphNodeRoute(roadRuntime(loaded).graph,from,to),null);assert.equal(e.roadMicroMask(loaded,k),0);
+ assert.equal(e.place(s,4,7,'bulldoze'),null);assert.ok(!s.roadTopology.nativeLinks?.length);
+}
+console.log('Native city connector: shared graph route, reservation, cost, atomic rejection, reload and removal passed');
+
+{
+ const e=createEngine(24),s=e.fresh('split-native-connector');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:4,y:5},{x:4,y:9},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:10,y:5},{x:10,y:9},'citystreet').error,null);
+ syncCityRoadGraph(s,{enable:true});const r=roadRuntime(s),a=e.id(4,6),b=e.id(4,7),c=e.id(10,6),d=e.id(10,7);
+ const from=splitCityRoad(s,r.links[a+':'+b],.5).node,to=splitCityRoad(s,r.links[c+':'+d],.5).node;
+ assert.ok(from&&to);const p=e.buildNativeConnection(s,from,to);assert.equal(p.error,null);
+ assert.deepEqual(graphNodeRoute(roadRuntime(s).graph,from,to),[from,to]);
+ const restored=e.migrate(JSON.parse(JSON.stringify(s)));syncCityRoadGraph(restored,{enable:true});
+ assert.deepEqual(graphNodeRoute(roadRuntime(restored).graph,from,to),[from,to]);assert.equal(restored.roadTopology.nativeLinks[0].id,p.id);
+}
+console.log('Native street connects two arbitrary persistent split nodes');

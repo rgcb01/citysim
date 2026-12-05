@@ -242,8 +242,19 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   if(cuts.length)splits[id]={from,to,cuts};
   parents.set(id,{a,b,from,to,points,chain,chainEdges});
  }
- state.roadTopology={version:1,size,nextId,anchors,links,graph:graph.serialize(),...(Object.keys(splits).length?{splits}:{})};
- return {graph,tileBinding,anchors,links,parents,segments};
+ // Native connectors are independent edges between surviving graph nodes.
+ // Their endpoints must remain at the saved positions after reconciliation.
+ const nativeLinks=[],nodes=new Map(graph.serialize().nodes.map(n=>[n.id,n]));
+ for(const e of Array.isArray(prior?.nativeLinks)?prior.nativeLinks.slice(0,2048):[]){
+  if(!e||!valid(e.id,'re')||used.has(e.id)||e.kind!=='citystreet'||!Array.isArray(e.points)||e.points.length!==4||!e.points.every(finitePoint))continue;
+  const a=nodes.get(e.from),b=nodes.get(e.to);
+  if(!a||!b||!equalPoint(a,e.points[0])||!equalPoint(b,e.points[3])||Math.abs(a.z-b.z)>EPS||distance(a,b)<.25||distance(a,b)>12||e.points.some((p,i)=>!equalPoint(p,mix(a,b,i/3)))||nativeLinks.some(v=>v.from===e.from&&v.to===e.to||v.from===e.to&&v.to===e.from))continue;
+  const points=[copy(a),mix(a,b,1/3),mix(a,b,2/3),copy(b)];
+  graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*roadHalfWidth.citystreet,controls:points.slice(1,3)});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points});
+ }
+ state.roadTopology={version:1,size,nextId,anchors,links,graph:graph.serialize(),...(Object.keys(splits).length?{splits}:{}),...(nativeLinks.length?{nativeLinks}:{})};
+ return {graph,tileBinding,anchors,links,parents,segments,nativeLinks};
 }
 // Node-ID route primitive also supports multiple independent nodes within
 // one parcel; callers need no knowledge of tile indexes.
@@ -267,7 +278,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
   return null;
  }
  if(!rebuild&&roadRuntime(state))return roadRuntime(state).graph;
- const {graph:g,tileBinding,anchors,links,parents,segments}=reconcileRoadTopology(state),N=state.size||Math.sqrt(state.tiles.length),directed=new Map();
+ const {graph:g,tileBinding,anchors,links,parents,segments,nativeLinks}=reconcileRoadTopology(state),N=state.size||Math.sqrt(state.tiles.length),directed=new Map();
  const allowed=new Map(Object.keys(anchors).map(k=>[Number(k),new Set()]));
  const curves=new Map(),rings=detectRoundabouts(state,N);
  // A compatibility trip traverses the complete directed chain, even when
@@ -281,7 +292,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
   if(forward)curves.set(a+':'+b,makeMotionCurve(points));if(backward)curves.set(b+':'+a,makeMotionCurve(points.slice().reverse()));
  }
  for(const [k,neighbors] of allowed)directed.set(k,roadNeighbors(state,k,N).filter(j=>neighbors.has(j)));
- setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments});return g;
+ setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments,nativeLinks});return g;
 }
 export function beginRoadMutation(state){if(graphRoutingEnabled(state))invalidateGraphRouting(state);}
 
