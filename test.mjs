@@ -2266,3 +2266,20 @@ console.log('Spatial occupancy: conservative ribbons, footprint reservations, sh
  const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(gradeNeighbors(saved,e.id(9,9),24).includes(e.id(11,9)));
 }
 console.log('Centered/collinear fine anchors and complete grade-separated bridge passed');
+
+// One-drag closed loops with unique costs and a real directional roundabout.
+{
+ const e=createEngine(24),s=e.fresh('closed-road-shapes');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ const start={x:3,y:3},end={x:7,y:6},snapshot=JSON.stringify(s),p=e.plan(s,start,end,'street','rectangle');assert.equal(p.error,null);assert.equal(p.cells.length,14);assert.equal(p.changes.length,14);assert.equal(JSON.stringify(s),snapshot);
+ assert.equal(e.buildArea(s,start,end,'street','rectangle').error,null);assert.equal(s.money,100000-p.cost);assert.equal(s.tiles[e.id(5,4)].kind,null);assert.ok(gradeNeighbors(s,e.id(3,3),24).includes(e.id(3,4)));assert.equal(e.plan(s,start,end,'street','rectangle').cost,0);
+ s.tiles[e.id(10,5)].kind='park';const blocked=JSON.stringify(s);assert.ok(e.buildArea(s,{x:10,y:5},{x:13,y:8},'street','rectangle').error);assert.equal(JSON.stringify(s),blocked);
+ for(const [x,y,r,count] of [[16,5,1,4],[17,16,2,12]]){
+  const a={x,y},b={x:x+r,y},before=JSON.stringify(s),q=e.plan(s,a,b,'street','roundabout');assert.equal(q.error,null);assert.equal(q.cells.length,count);assert.equal(JSON.stringify(s),before);
+  assert.equal(e.buildArea(s,a,b,'street','roundabout').error,null);const rings=detectRoundabouts(s,24);for(const c of q.cells){const k=e.id(c.x,c.y),ring=rings.get(k);assert.equal(ring.size,count);assert.ok(drivingNeighbors(s,k,24,rings).includes(ring.next));assert.ok(!drivingNeighbors(s,k,24,rings).includes(ring.previous));}
+  assert.equal(s.tiles[e.id(x,y)].kind,null);
+ }
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(detectRoundabouts(saved,24).size,16);
+ const original=JSON.stringify(s);assert.ok(e.buildArea(s,{x:0,y:0},{x:2,y:2},'street','roundabout').error);assert.ok(e.buildArea(s,{x:9,y:18},{x:13,y:21},'street','rectangle',1).error);assert.equal(JSON.stringify(s),original);
+ assert.equal(e.place(s,16,4,'bulldoze'),null);assert.equal(detectRoundabouts(s,24).size,12);
+}
+console.log('Atomic rectangular blocks, explicit small/large roundabouts and directed routing passed');

@@ -258,6 +258,7 @@ try{
  assert.deepEqual(roadErrors,[]);
  // Raise the selected road while dragging and save the resulting deck.
  await roadPage.locator('#road-action').selectOption('bridge');assert.equal(await roadPage.locator('#road-level').inputValue(),'1');assert.match(await roadPage.locator('#road-hud-level').textContent(),/Bridge/);await roadPage.locator('#road-action').selectOption('build');assert.equal(await roadPage.locator('#road-level').inputValue(),'0');
+ await roadPage.locator('[data-road-shape="rectangle"]').click();assert.equal(await roadPage.locator('#road-mode').inputValue(),'rectangle');await roadPage.locator('[data-road-shape="roundabout"]').click();assert.equal(await roadPage.locator('#road-mode').inputValue(),'roundabout');
  await roadPage.locator('#road-mode').selectOption('grid');
  await roadPage.locator('#road-snap').selectOption('parcel');
  await selectBuildTool(roadPage,'citystreet');
