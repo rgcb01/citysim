@@ -2072,3 +2072,21 @@ import {directionalLaneProfiles} from './traffic.mjs';
  assert.equal(mixed.at(-2).lane,0);assert.equal(mixed.at(-1).startOffset,mixed.at(-2).endOffset);
 }
 console.log('Four-lane avenue directional capacity and continuous lane transitions passed');
+
+{
+ const a={x:0,y:0},w=roadHalfWidth.citystreet;
+ assert.ok(w>=.27);assert.ok(roadHalfWidth.highway>=.42);
+ const arms=[{b:{x:1,y:0},c:null,width:w,z:1},{b:{x:0,y:1},c:null,width:w,z:1}];
+ const bend=roadCorner(a,arms,w,1,.13);assert.ok(bend);
+ assert.ok(Math.abs(bend.radius-.49)<1e-9);
+ for(let i=0;i<=16;i++){
+  const s=cornerSection(bend,i/16,.13);
+  assert.ok(Math.abs(Math.hypot(s.x-bend.center.x,s.y-bend.center.y)-bend.radius)<1e-9);
+ }
+ assert.ok(simpleRibbon(cornerRibbon(bend,.13)));
+ const ramp=highwayAccessGeometry(a,{x:0,y:1},{x:1,y:0},1,1,w);
+ assert.equal(ramp(1).w,w);
+ const round=roundaboutApproach(a,1,{x:1,y:0},{x:2,y:0},w,1,1);
+ for(const [from,to] of [[0,.52],[.49,1]])assert.ok(simpleRibbon(sampledRibbon(round,from,to,.065)));
+}
+console.log('Wider carriageways and constant-radius sidewalk-safe corners passed');

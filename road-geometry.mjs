@@ -1,6 +1,6 @@
 // Pure world-space geometry. Both halves of an edge use identical
 // cross sections at t=.5, regardless of which tile is rendered first.
-export const roadHalfWidth={road:.18,street:.23,avenue:.31,citystreet:.22,highway:.36};
+export const roadHalfWidth={road:.22,street:.27,avenue:.35,citystreet:.27,highway:.42};
 export function section(a,b,c,t,w0,w1,z0,z1,extra=0){
  const q=1-t;
  const x=c?q*q*a.x+2*q*t*c.x+t*t*b.x:q*a.x+t*b.x;
@@ -30,7 +30,7 @@ export function junctionSurface(a,arms,width,z,extra=0){
  const pts=arms.flatMap(v=>{const s=section(a,v.b,v.c,0,width,v.width,z,v.z,extra);return [s.left,s.right];});
  if(arms.length===1){
   const s=section(a,arms[0].b,arms[0].c,0,width,arms[0].width,z,arms[0].z,extra);
-  const cap=Math.min(.18,w*.8);
+  const cap=Math.min(.23,w*.85);
   pts.push([s.left[0]-s.ny*cap,s.left[1]+s.nx*cap,z],[s.right[0]-s.ny*cap,s.right[1]+s.nx*cap,z]);
  }
  // Fill the inner corners between adjacent arms with bounded tangent
@@ -48,7 +48,7 @@ export function junctionSurface(a,arms,width,z,extra=0){
   if(det<=1e-6){rim.push(p,q);continue;}
   const dx=q[0]-p[0],dy=q[1]-p[1];
   const s=(dx*v.y-dy*v.x)/det,t=(dx*u.y-dy*u.x)/det;
-  const cap=Math.min(.12,.48*u.len-s,.48*v.len-t);
+  const cap=Math.min(.17,.49*u.len-s,.49*v.len-t);
   // Tight or short approaches cannot fit a fillet without invading
   // the adjacent tile; retain their original bevel instead.
   if(s<0||t<0||cap<=.005){rim.push(p,q);continue;}
@@ -63,23 +63,26 @@ export function junctionSurface(a,arms,width,z,extra=0){
 
  // Trim the two arms near their common node and insert a tangent-continuous
  // quadratic fillet. The remaining edge still meets its neighbor at .5.
- export function roadCorner(anchor,arms,width,z){
+ export function roadCorner(anchor,arms,width,z,edgeExtra=.06){
   if(arms.length!==2||arms.some(v=>v.c||Math.abs(v.width-width)>1e-8))return null;
   const [u,v]=arms,dx=u.b.x-anchor.x,dy=u.b.y-anchor.y,ex=v.b.x-anchor.x,ey=v.b.y-anchor.y;
   const du=Math.hypot(dx,dy),dv=Math.hypot(ex,ey);if(du<.3||dv<.3)return null;
   const dot=(dx*ex+dy*ey)/(du*dv);if(dot<-.985||dot>.92)return null;
-  const radius=Math.min(.47,du*.47,dv*.47),from=[radius/du,radius/dv];
-  // Offset ribbons fold over themselves when the inside radius is
-  // smaller than their half-width (including the curb).
-  const minRadius=radius*(1-dot)/Math.sqrt(2*(1+dot));
-  if(minRadius<width+.06)return null;
+  // A circular fillet has constant curvature, unlike a quadratic
+  // shortcut whose inside edge pinches sharply at the midpoint.
+  const trim=Math.min(.49,du*.49,dv*.49),from=[trim/du,trim/dv];
+  const radius=trim*Math.sqrt((1-dot)/(1+dot));
+  if(radius<=width+edgeExtra+.008)return null;
   const p=section(anchor,u.b,null,from[0],width,width,z,u.z),q=section(anchor,v.b,null,from[1],width,width,z,v.z);
-  return {a:{x:p.x,y:p.y},b:{x:q.x,y:q.y},c:anchor,z0:p.z,z1:q.z,zc:z,width,from};
+  const center={x:anchor.x+trim*(dx/du+ex/dv)/(1+dot),y:anchor.y+trim*(dy/du+ey/dv)/(1+dot)};
+  const start=Math.atan2(p.y-center.y,p.x-center.x),end=Math.atan2(q.y-center.y,q.x-center.x),sweep=angleDelta(start,end);
+  return {a:{x:p.x,y:p.y},b:{x:q.x,y:q.y},c:anchor,center,radius,start,sweep,z0:p.z,z1:q.z,zc:z,width,from};
  }
  export function cornerSection(c,t,extra=0){
-  const s=section(c.a,c.b,c.c,t,c.width,c.width,c.z0,c.z1,extra),q=1-t;
-  s.z=q*q*c.z0+2*q*t*c.zc+t*t*c.z1;s.left[2]=s.z;s.right[2]=s.z;
-  return s;
+  const angle=c.start+c.sweep*t,q=1-t,rx=Math.cos(angle),ry=Math.sin(angle),sign=c.sweep>0?-1:1;
+  const nx=rx*sign,ny=ry*sign,x=c.center.x+c.radius*rx,y=c.center.y+c.radius*ry,w=c.width+extra;
+  const z=q*q*c.z0+2*q*t*c.zc+t*t*c.z1;
+  return {x,y,z,nx,ny,w,left:[x+nx*w,y+ny*w,z],right:[x-nx*w,y-ny*w,z]};
  }
  export function cornerRibbon(c,extra=0){
   const left=[],right=[];for(let i=0;i<=16;i++){const s=cornerSection(c,i/16,extra);left.push(s.left);right.push(s.right);}
@@ -120,14 +123,14 @@ export function junctionSurface(a,arms,width,z,extra=0){
   const p={x:center.x+radius*radial.x,y:center.y+radius*radial.y};
   return (t,extra=0)=>section(p,outer,null,t,width*1.12,width,z,zOuter,extra);
  }
- export function highwayAccessGeometry(h,s,direction,zh,zs){
+ export function highwayAccessGeometry(h,s,direction,zh,zs,streetWidth=.22){
   const dir=unit(direction.x,direction.y),out=unit(s.x-h.x,s.y-h.y);
   const side=(dir.x*out.y-dir.y*out.x)>=0?1:-1,normal={x:-dir.y*side,y:dir.x*side};
-  const length=Math.hypot(s.x-h.x,s.y-h.y),lead=Math.min(.46,length*.40);
-  const start={x:h.x-dir.x*lead+normal.x*.21,y:h.y-dir.y*lead+normal.y*.21};
+  const length=Math.hypot(s.x-h.x,s.y-h.y),lead=Math.min(.49,length*.48);
+  const start={x:h.x-dir.x*lead+normal.x*.24,y:h.y-dir.y*lead+normal.y*.24};
   const c1={x:start.x+dir.x*Math.min(.62,length*.65),y:start.y+dir.y*Math.min(.62,length*.65)};
   const c2={x:s.x-out.x*Math.min(.32,length*.3),y:s.y-out.y*Math.min(.32,length*.3)};
-  return (t,extra=0)=>cubicSection(start,c1,c2,s,t,.15,.22,zh,zs,extra);
+  return (t,extra=0)=>cubicSection(start,c1,c2,s,t,.17,streetWidth,zh,zs,extra);
  }
 
  // A visual auxiliary shoulder at a highway connection. It does not add
