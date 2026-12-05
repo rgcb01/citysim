@@ -326,10 +326,10 @@ try{
  await curvePage.goto('http://127.0.0.1:8765/');await curvePage.locator('#pause').click();await selectBuildTool(curvePage,'citystreet');await curvePage.locator('[data-road-shape="freecurve"]').click();
  const fm=await curvePage.locator('#map').boundingBox(),fx=fm.x+fm.width/2,fy=fm.y+fm.height*.45;
  await curvePage.mouse.click(fx,fy+12);assert.match(await curvePage.locator('#road-hud-hint').textContent(),/2\/3/);
- await curvePage.mouse.click(fx,fy+84);assert.match(await curvePage.locator('#road-hud-hint').textContent(),/3\/3/);
- await curvePage.mouse.move(fx+144,fy+84);await curvePage.mouse.click(fx+144,fy+84);
+ await curvePage.mouse.click(fx+24,fy+48);assert.match(await curvePage.locator('#road-hud-hint').textContent(),/3\/3/);
+ await curvePage.mouse.move(fx+96,fy+108);await curvePage.mouse.click(fx+96,fy+108);
  assert.match(await curvePage.locator('#notice').textContent(),/Curve built/);await curvePage.locator('#save').click();
- const curveSaved=await curvePage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));assert.equal(curveSaved.tiles[roadEngine.id(70,64)].kind,'road');assert.ok(curveSaved.tiles.some((t,k)=>t.kind==='road'&&Math.floor(k/128)>=65&&k%128>=65&&k%128<=69));
+ const curveSaved=await curvePage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));assert.equal(curveSaved.tiles[roadEngine.id(70,66)].kind,'road');assert.ok(curveSaved.tiles.some((t,k)=>t.kind==='road'&&Math.floor(k/128)>=65&&k%128>=65&&k%128<=69));
  assert.deepEqual(curveErrors,[]);await curvePage.close();
  console.log('Road layout, continuous clicks, fine-grid construction and elevation keyboard drag/save passed');
  const publicLab=await browser.newPage({viewport:{width:1600,height:1000}}),publicLabErrors=[];
