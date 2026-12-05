@@ -189,3 +189,22 @@ import {dailyRoutine,carPosition,spaceTraffic,roadEdgeMinutes,commuterPool} from
  s.citizens=[citizen];const pool=commuterPool(s);assert.ok(pool.routines[0].trips[0].native[0]);
 }
 console.log('Native graph traffic: arc length, reverse direction, lane offset, spacing and forecast retention passed');
+
+import {curveFootprintMask} from './road-clearance.mjs';
+{
+ const curve=[point(.2,.2),point(.2,2.5),point(1.8,2.5),point(1.8,.2)];
+ const chord=[point(.2,.2),point(.73,.2),point(1.27,.2),point(1.8,.2)];
+ assert.ok(curveFootprintMask(curve,0,1,.2));assert.equal(curveFootprintMask(chord,0,1,.2),0);
+ assert.equal(curveFootprintMask(curve,0,1,.2),curveFootprintMask(curve.slice().reverse(),0,1,.2));
+ assert.equal(curveFootprintMask(curve,7,7,.4),0);
+ const narrow=curveFootprintMask(curve,0,1,.1),wide=curveFootprintMask(curve,0,1,.4);assert.equal(narrow&wide,narrow);
+ const e=createEngine(24),s=e.fresh('curve-occupancy');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ const a={x:3,y:5,subX:1.5,subY:1.5},b={x:13,y:5,subX:1.5,subY:1.5},o={curveControl:{x:8.5,y:13.5}};
+ const before=JSON.stringify(s),p=e.plan(s,a,b,'citystreet','freecurve',0,o);assert.equal(p.error,null);assert.equal(JSON.stringify(s),before);
+ const path=new Set(p.cells.map(c=>e.id(c.x,c.y))),spill=p.micro.find(m=>!path.has(m.k)&&!s.tiles[m.k].kind);assert.ok(spill);
+ s.tiles[spill.k].kind='park';const blocked=JSON.stringify(s);assert.ok(e.buildArea(s,a,b,'citystreet','freecurve',0,o).error);assert.equal(JSON.stringify(s),blocked);s.tiles[spill.k].kind=null;
+ assert.equal(e.buildArea(s,a,b,'citystreet','freecurve',0,o).error,null);
+ assert.ok(e.roadMicroMask(s,spill.k));assert.ok(e.place(s,spill.k%24,Math.floor(spill.k/24),'park'));assert.ok(e.plan(s,{x:spill.k%24,y:Math.floor(spill.k/24)},{x:spill.k%24,y:Math.floor(spill.k/24)},'residential').error);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(e.roadMicroMask(loaded,spill.k),e.roadMicroMask(s,spill.k));
+}
+console.log('Graph footprint: curved swept width, monotonic reservations, atomic building rejection and reload passed');
