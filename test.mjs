@@ -2416,3 +2416,17 @@ import {planSpatialTransition,spatialSection,spatialMarkTracks,spatialEdgeHalfWi
  assert.ok(spatialTransitionMinLength(edge.geometry,edge.endGeometry)>1);
 }
 console.log('Variable cross sections, lane taper tracks, minimum length, routing and collision checks passed');
+
+import {spatialJunctionControls,spatialMovementAllowed,spatialControlledRoute} from './traffic.mjs';
+{
+ const nodes=[{id:'c',x:0,y:0},{id:'w',x:-2,y:0},{id:'e',x:2,y:0},{id:'n',x:0,y:-2},{id:'s',x:0,y:2}];
+ const edges=[{id:'west',a:'w',b:'c',type:'avenue',profile:'avenue-4'},{id:'east',a:'c',b:'e',type:'avenue',profile:'avenue-4'},{id:'north',a:'c',b:'n',type:'citystreet',forward:true,backward:false},{id:'south',a:'s',b:'c',type:'citystreet',forward:true,backward:false}];
+ const graph=createSpatialRoadGraph(nodes,edges),control=spatialJunctionControls(graph).get('c');
+ assert.equal(control.kind,'signal');assert.equal(control.major,0);
+ const west=control.arms.find(v=>v.edge==='west');
+ assert.equal(west.laneMoves.length,2);assert.ok(west.laneMoves.some(v=>v.includes('straight')));assert.ok(west.laneMoves.some(v=>v.includes('right')));
+ assert.equal(spatialMovementAllowed(control,'west','north'),true);assert.equal(spatialMovementAllowed(control,'west','south'),false);assert.equal(spatialMovementAllowed(control,'west','west'),false);
+ assert.ok(spatialControlledRoute(graph,'w','n'));assert.equal(spatialControlledRoute(graph,'n','w'),null);
+ const tee=createSpatialRoadGraph(nodes,edges.slice(0,3));assert.equal(spatialJunctionControls(tee).get('c').kind,'priority');
+}
+console.log('Spatial junction controls, legal lane movements and directed routing passed');

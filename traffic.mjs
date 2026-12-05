@@ -229,6 +229,58 @@ export function createSpatialRoadGraph(nodes,edges){
  }
  return {nodes:byId,segments,adjacency,parcels};
 }
+// Junction approaches use tangents, not the chord of a curved segment.
+function spatialApproach(edge,node){
+ const points=spatialEdgePoints(edge),first=edge.a===node,near=first?points[0]:points.at(-1),next=first?points[1]:points.at(-2),len=Math.hypot(next.x-near.x,next.y-near.y),p=first?edge.geometry:edge.endGeometry??edge.geometry;
+ return {edge:edge.id,ux:(next.x-near.x)/len,uy:(next.y-near.y)/len,first,incoming:first?edge.backward:edge.forward,outgoing:first?edge.forward:edge.backward,lanes:first?p.lanesBackward:p.lanesForward,geometry:p};
+}
+export function spatialJunctionControls(graph){
+ const byNode=new Map([...graph.nodes.keys()].map(id=>[id,[]]));
+ for(const edge of graph.segments.values()){byNode.get(edge.a).push(spatialApproach(edge,edge.a));byNode.get(edge.b).push(spatialApproach(edge,edge.b));}
+ const controls=new Map();
+ for(const [id,arms] of byNode){
+  if(arms.length<3)continue;
+  const node=graph.nodes.get(id),score=arm=>roadTypes[graph.segments.get(arm.edge).type].capacity;
+  const axes=[0,0];for(const arm of arms){arm.axis=Math.abs(arm.ux)>=Math.abs(arm.uy)?0:1;axes[arm.axis]+=score(arm);}
+  const major=axes[1]>axes[0]?1:0,kind=arms.some(v=>graph.segments.get(v.edge).type==='highway')?'priority':arms.length>=4&&Math.max(...arms.map(score))>=6?'signal':'priority';
+  for(const arm of arms){
+   if(!arm.incoming){arm.laneMoves=[];continue;}
+   const moves=new Set();
+   for(const other of arms){
+    if(other.edge===arm.edge||!other.outgoing)continue;
+    const dx=-arm.ux,dy=-arm.uy,dot=dx*other.ux+dy*other.uy,cross=dx*other.uy-dy*other.ux;
+    const turn=dot>.707?'straight':dot<-.707?'uturn':cross>0?'left':'right';
+    if(turn!=='uturn')moves.add(turn);
+   }
+   const ordered=['left','straight','right'].filter(v=>moves.has(v));
+   // Lane 0 is leftmost in the direction of travel.
+   arm.laneMoves=Array.from({length:arm.lanes},()=>[]);
+   if(arm.lanes===1)arm.laneMoves[0]=ordered;
+   else{
+    if(moves.has('left'))arm.laneMoves[0].push('left');
+    if(moves.has('right'))arm.laneMoves.at(-1).push('right');
+    if(moves.has('straight')){
+     let free=arm.laneMoves.map((m,i)=>m.length?-1:i).filter(i=>i>=0);
+     if(!free.length)free=[arm.lanes-1];
+     for(const i of free)arm.laneMoves[i].push('straight');
+    }
+    for(let i=0;i<arm.lanes;i++)if(!arm.laneMoves[i].length)arm.laneMoves[i]=ordered.slice();
+   }
+  }
+  controls.set(id,{node,arms,major,kind,offset:0});
+ }
+ return controls;
+}
+// A movement is legal only if the exit is reachable from at least one
+// marked incoming lane. U-turns at controlled junctions are excluded.
+export function spatialMovementAllowed(control,from,to){
+ if(!control)return true;
+ const a=control.arms.find(v=>v.edge===from&&v.incoming),b=control.arms.find(v=>v.edge===to&&v.outgoing);
+ if(!a||!b||a===b)return false;
+ const dot=-a.ux*b.ux-a.uy*b.uy,cross=-a.ux*b.uy+a.uy*b.ux;
+ const turn=dot>.707?'straight':dot<-.707?'uturn':cross>0?'left':'right';
+ return a.laneMoves.some(m=>m.includes(turn));
+}
 // Stable IDs and explicit directional edges allow independent nodes in a
 // parcel. Dijkstra uses a binary heap rather than scanning all nodes.
 export function spatialRoadRoute(graph,start,end){
@@ -245,6 +297,23 @@ export function spatialRoadRoute(graph,start,end){
  if(!distance.has(end))return null;
  const nodes=[end],segments=[];for(let at=end;at!==start;){const p=previous.get(at);segments.push(p.edge);at=p.from;nodes.push(at);}
  return {nodes:nodes.reverse(),segments:segments.reverse(),minutes:distance.get(end)};
+}
+export function spatialControlledRoute(graph,start,end){
+ if(!graph.nodes.has(start)||!graph.nodes.has(end))return null;
+ const controls=spatialJunctionControls(graph),key=(n,e)=>JSON.stringify([n,e]),first=key(start,null),distance=new Map([[first,0]]),prev=new Map(),queue=[{node:start,edge:null,k:first,d:0}];
+ let goal=null;
+ while(queue.length){
+  queue.sort((a,b)=>b.d-a.d||b.k.localeCompare(a.k));const cur=queue.pop();if(cur.d!==distance.get(cur.k))continue;
+  if(cur.node===end){goal=cur;break;}
+  for(const v of graph.adjacency.get(cur.node)){
+   if(cur.edge&&!spatialMovementAllowed(controls.get(cur.node),cur.edge,v.id))continue;
+   const k=key(v.to,v.id),d=cur.d+v.minutes;if(d>=(distance.get(k)??Infinity))continue;
+   distance.set(k,d);prev.set(k,cur);queue.push({node:v.to,edge:v.id,k,d});
+  }
+ }
+ if(!goal)return null;
+ const nodes=[goal.node],segments=[];for(let cur=goal;cur.k!==first;){segments.push(cur.edge);cur=prev.get(cur.k);nodes.push(cur.node);}
+ return {nodes:nodes.reverse(),segments:segments.reverse(),minutes:goal.d};
 }
 // Narrow-road editor: immutable graph transactions, explicit endpoint snapping,
 // and conservative swept-width clearance for distinct ground-level edges.
