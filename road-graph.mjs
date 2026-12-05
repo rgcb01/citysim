@@ -1,4 +1,4 @@
-import {makeMotionCurve} from './road-motion.mjs';
+import {makeMotionCurve,makeMotionChain} from './road-motion.mjs';
 import {enableGraphRouting,graphRoutingEnabled,roadRuntime,setRoadRuntime,invalidateGraphRouting} from './road-runtime.mjs';
 // F3 experimental continuous 3D road topology. The legacy engine is not
 // mutated by this module: geometry and connectivity are independent of tiles.
@@ -272,7 +272,7 @@ export function graphNodeRoute(graph,from,to){
 // and lab. Physical construction still reconciles from compatibility tiles.
 export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
  if(rebuild||!roadRuntime(state))pruneRoadGeometry(state);
- if(enable)enableGraphRouting(state);
+ if(enable||state.roadTopology?.nativeLinks?.length)enableGraphRouting(state);
  if(!graphRoutingEnabled(state)){
   if(state.roadTopology!==undefined)reconcileRoadTopology(state);
   return null;
@@ -292,7 +292,38 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
   if(forward)curves.set(a+':'+b,makeMotionCurve(points));if(backward)curves.set(b+':'+a,makeMotionCurve(points.slice().reverse()));
  }
  for(const [k,neighbors] of allowed)directed.set(k,roadNeighbors(state,k,N).filter(j=>neighbors.has(j)));
- setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments,nativeLinks});return g;
+ // Compress native connectors plus the directed partial parent approaches
+ // into anchor-to-anchor transitions for the existing commuter simulator.
+ // All constituent segments are real edges of this same graph.
+ const nativeTransitions=new Map(),incident=new Map();
+ for(const p of parents.values())for(let i=1;i<p.chain.length-1;i++)incident.set(p.chain[i],{p,i});
+ function approach(node,inbound){
+  if(tileBinding.has(node))return [{k:tileBinding.get(node),parts:[]}];
+  const hit=incident.get(node);if(!hit)return [];
+  const {p,i}=hit,out=[];
+  for(const end of [0,p.chain.length-1]){
+   const start=inbound?end:i,finish=inbound?i:end,step=start<finish?1:-1,parts=[];let legal=true;
+   for(let j=start;j!==finish;j+=step){
+    const id=p.chainEdges[Math.min(j,j+step)];
+    if(!g.neighbors(p.chain[j]).some(v=>v.edge===id&&v.node===p.chain[j+step])){legal=false;break;}
+    const pts=g.edgePoints(id);parts.push(makeMotionCurve(step>0?pts:pts.slice().reverse()));
+   }
+   if(legal)out.push({k:tileBinding.get(p.chain[end]),parts});
+  }
+  return out;
+ }
+ const ordinary=k=>Number.isInteger(k)&&!rings.has(k)&&roadClass(state.tiles[k])!=='highway';
+ for(const link of nativeLinks)for(const reverse of [false,true]){
+  const from=reverse?link.to:link.from,to=reverse?link.from:link.to,middle=makeMotionCurve(reverse?link.points.slice().reverse():link.points);
+  for(const a of approach(from,true))for(const b of approach(to,false)){
+   if(a.k===b.k||!ordinary(a.k)||!ordinary(b.k)||allowed.get(a.k).has(b.k))continue;
+   const key=a.k+':'+b.k,motion=makeMotionChain([...a.parts,middle,...b.parts]),minutes=motion.length*10,previous=nativeTransitions.get(key);
+   if(previous&&previous.minutes<=minutes)continue;
+   nativeTransitions.set(key,{motion,minutes,id:link.id});
+  }
+ }
+ for(const [key,v] of nativeTransitions){const [a,b]=key.split(':').map(Number);directed.get(a).push(b);curves.set(key,v.motion);}
+ setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments,nativeLinks,nativeTransitions});return g;
 }
 export function beginRoadMutation(state){if(graphRoutingEnabled(state))invalidateGraphRouting(state);}
 
