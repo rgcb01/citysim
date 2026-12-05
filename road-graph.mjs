@@ -1,6 +1,7 @@
+import {enableGraphRouting,graphRoutingEnabled,roadRuntime,setRoadRuntime,invalidateGraphRouting} from './road-runtime.mjs';
 // F3 experimental continuous 3D road topology. The legacy engine is not
 // mutated by this module: geometry and connectivity are independent of tiles.
-import {roadPoint,roadDeck,roadClass,roadNeighbors,detectRoundabouts,drivingNeighbors} from './traffic.mjs';
+import {roadPoint,roadDeck,roadClass,roadNeighbors,detectRoundabouts,legacyDrivingNeighbors} from './traffic.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 const EPS=1e-8;
 const finitePoint=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
@@ -136,7 +137,7 @@ export function graphFromLegacy(state,N=state.size||Math.sqrt(state.tiles.length
  const graph=createRoadGraph(),rings=detectRoundabouts(state,N),directed=new Map();
  for(let k=0;k<state.tiles.length;k++)if(state.tiles[k].kind==='road'){
   graph.addNode({...roadPoint(state,k,N),z:roadDeck(state.tiles[k])/3},'tile:'+k);
-  directed.set(k,new Set(drivingNeighbors(state,k,N,rings)));
+  directed.set(k,new Set(legacyDrivingNeighbors(state,k,N,rings)));
  }
  for(const [k,allowed] of directed)for(const j of roadNeighbors(state,k,N))if(j>k&&directed.has(j)){
   const forward=allowed.has(j),backward=directed.get(j).has(k);if(!forward&&!backward)continue;
@@ -145,3 +146,20 @@ export function graphFromLegacy(state,N=state.size||Math.sqrt(state.tiles.length
  }
  return graph;
 }
+
+// Runtime graph is the source of permitted vehicle transitions for enabled
+// cities. Geometry is still imported from the parcel construction engine.
+export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
+ if(enable)enableGraphRouting(state);
+ if(!graphRoutingEnabled(state))return null;
+ if(!rebuild&&roadRuntime(state))return roadRuntime(state).graph;
+ const g=graphFromLegacy(state),N=state.size||Math.sqrt(state.tiles.length),directed=new Map();
+ for(const n of g.serialize().nodes){
+  const k=Number(n.id.slice(5)),allowed=new Set(g.neighbors(n.id).map(v=>Number(v.node.slice(5))));
+  // Preserve existing deterministic route tie order without permitting any
+  // transitions not present in the new graph.
+  directed.set(k,roadNeighbors(state,k,N).filter(j=>allowed.has(j)));
+ }
+ setRoadRuntime(state,{graph:g,directed});return g;
+}
+export function beginRoadMutation(state){if(graphRoutingEnabled(state))invalidateGraphRouting(state);}

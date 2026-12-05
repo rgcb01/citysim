@@ -1,3 +1,4 @@
+import {graphDrivingNeighbors} from './road-runtime.mjs';
 // Daily routines are deterministic from the citizen identity and current assigned roads.
 export const MAX_VISIBLE_CARS=96;
 export const DAY_SECONDS=72;
@@ -101,10 +102,11 @@ export function allowedRoadDirection(state,a,b,N=state.size||Math.sqrt(state.til
  if(isOneWay(p)&&isOneWay(q)&&(!same(p.roadFlow.out)||!same(q.roadFlow.in)))return false;
  return true;
 }
-export function drivingNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.length||576),roundabouts=detectRoundabouts(state,N)){
+export function legacyDrivingNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.length||576),roundabouts=detectRoundabouts(state,N)){
  const ring=roundabouts.get(k),links=roadNeighbors(state,k,N);
  return links.filter(j=>(!ring||j!==ring.previous)&&allowedRoadDirection(state,k,j,N));
 }
+export function drivingNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.length||576),roundabouts=null){const links=graphDrivingNeighbors(state,k);return links===null?legacyDrivingNeighbors(state,k,N,roundabouts??detectRoundabouts(state,N)):[...links];}
 export const ROAD_SUBDIVISIONS=4;
 export function validRoadAnchor(a){return Array.isArray(a)&&a.length===2&&a.every(v=>Number.isFinite(v)&&v>=-.5&&v<=3.5);}
 export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length||576)){

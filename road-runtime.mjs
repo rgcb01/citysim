@@ -1,0 +1,12 @@
+// One runtime registry for all ES-module URL variants of the city engine.
+// Derived graph data is not serialized into legacy saves.
+const enabled=new WeakSet(),entries=new WeakMap();
+export function enableGraphRouting(state){enabled.add(state);}
+export function graphRoutingEnabled(state){return enabled.has(state);}
+export function invalidateGraphRouting(state){entries.delete(state);}
+export function setRoadRuntime(state,entry){entries.set(state,entry);return entry;}
+export function roadRuntime(state){return entries.get(state)||null;}
+export function graphDrivingNeighbors(state,k){
+ const entry=entries.get(state);
+ return entry?entry.directed.get(k)||[]:null;
+}

@@ -1,3 +1,4 @@
+import {syncCityRoadGraph,beginRoadMutation} from './road-graph.mjs?v=0.13.41';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
 import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.16';
 export function createEngine(N=128){
@@ -450,7 +451,8 @@ function closeBudgetDay(s,budget,operations){
  s.budgetHistory.push(record);if(s.budgetHistory.length>60)s.budgetHistory.shift();
  s.pendingCapital=normalizeCapital();return record;
 }
-function place(s,x,y,kind,owner=null,deferSync=false){if(kind==='flatten'||kind==='footpath')return buildArea(s,{x,y},{x,y},kind).error;if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=N||y>=N)return "Outside map";const k=id(x,y),t=s.tiles[k],near=neighbors(x,y);if(kind==="bulldoze"){if(t.kind==="road"&&hasOverpass(s,k))return "Remove adjacent elevated span first";const root=urbanRoot(s,k);if(root!==null&&root!==k)return place(s,root%N,Math.floor(root/N),kind,null,deferSync);if(k===id(center,center))return "Entrance cannot be removed";if(!t.kind&&!t.zone)return "Nothing to remove";if(ownedModules(s,k).length)return "Remove modules first";for(const j of urbanLots(s,k)){if(j!==k){delete s.tiles[j].urbanOwner;s.tiles[j].zone=null;}}recoverInventory(s,t);if(t.kind==="footpath"){for(const j of walkingNeighbors(s,k)){const v=s.tiles[j];if(v.kind==="footpath")v.walkLinks=(v.walkLinks||[]).filter(key=>key!==(x-j%N)+","+(y-Math.floor(j/N)));}delete t.walkLinks;}
+function place(s,x,y,kind,owner=null,deferSync=false){beginRoadMutation(s);try{return placeLegacy(s,x,y,kind,owner,deferSync);}finally{if(!deferSync)syncCityRoadGraph(s);}}
+function placeLegacy(s,x,y,kind,owner=null,deferSync=false){if(kind==='flatten'||kind==='footpath')return buildArea(s,{x,y},{x,y},kind).error;if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=N||y>=N)return "Outside map";const k=id(x,y),t=s.tiles[k],near=neighbors(x,y);if(kind==="bulldoze"){if(t.kind==="road"&&hasOverpass(s,k))return "Remove adjacent elevated span first";const root=urbanRoot(s,k);if(root!==null&&root!==k)return place(s,root%N,Math.floor(root/N),kind,null,deferSync);if(k===id(center,center))return "Entrance cannot be removed";if(!t.kind&&!t.zone)return "Nothing to remove";if(ownedModules(s,k).length)return "Remove modules first";for(const j of urbanLots(s,k)){if(j!==k){delete s.tiles[j].urbanOwner;s.tiles[j].zone=null;}}recoverInventory(s,t);if(t.kind==="footpath"){for(const j of walkingNeighbors(s,k)){const v=s.tiles[j];if(v.kind==="footpath")v.walkLinks=(v.walkLinks||[]).filter(key=>key!==(x-j%N)+","+(y-Math.floor(j/N)));}delete t.walkLinks;}
  if(t.kind==="road"){
  for(const j of roadNeighbors(s,k,N)){
   const other=s.tiles[j],dx=x-j%N,dy=y-Math.floor(j/N);
@@ -1044,7 +1046,8 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
  const cost=p.cost+edits.length*(key==='highway-six'?15:5);
  return {...p,profileEdits:edits,cost,error:cost>s.money?"Not enough funds for road profile":null};
 }
-function buildArea(s,from,to,kind,mode="grid",level=0,options=null){
+function buildArea(s,from,to,kind,mode="grid",level=0,options=null){beginRoadMutation(s);try{return buildAreaLegacy(s,from,to,kind,mode,level,options);}finally{syncCityRoadGraph(s);}}
+function buildAreaLegacy(s,from,to,kind,mode="grid",level=0,options=null){
  const p=plan(s,from,to,kind,mode,level,options);if(p.error)return p;
  if(p.wallEdit){for(const e of p.edges){if(p.remove)delete s.tiles[e.owner][e.field];else s.tiles[e.owner][e.field]=true;}s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;}
  if(p.districtEdit){for(const k of p.changes){if(p.target===null)delete s.tiles[k].district;else s.tiles[k].district=p.target;}return p;}
@@ -1808,6 +1811,7 @@ function settleMigration(s,a=stats(s)){
  return report;
 }
 function syncCitizens(s,cityStats=null){
+ syncCityRoadGraph(s,{rebuild:true});
  const roads=reachable(s),homes=new Map(),jobs=new Map();
  for(let k=0;k<s.tiles.length;k++){const b=catalog[s.tiles[k].kind];if(!b||(!b.people&&!b.jobs)||!active(s,k,roads))continue;const access=accessRoads(s,k,roads);if(!access.length)continue;if(b.people)homes.set(k,{capacity:b.people,used:0,units:housingUnits(s.tiles[k].kind),occupiedUnits:0,access});if(b.jobs)jobs.set(k,{capacity:b.jobs,used:0,roles:jobRoles(s.tiles[k].kind),filled:{operational:0,technical:0,professional:0},access});}
  const capacity=[...homes.values()].reduce((n,h)=>n+h.capacity,0);
@@ -2052,7 +2056,8 @@ function inspectTile(s,x,y,a=stats(s),roads=reachable(s),operations=null,diagnos
  return {title,status,rows};
 }
 
-function growCity(s){
+function growCity(s){beginRoadMutation(s);try{return growCityLegacy(s);}finally{syncCityRoadGraph(s);}}
+function growCityLegacy(s){
  develop(s);const a=stats(s),pressure=migrationReport(s,a);
  s.pop=Math.min(a.homes,(s.pop||0)+Math.min(3,pressure.arrivalCapacity,pressure.appeal<45?1:3));
  return syncCitizens(s,a);

@@ -18,11 +18,11 @@ try{
   await page.goto('http://127.0.0.1:8765/graph-lab.html');
   await page.waitForURL('**/?lab=structures');await page.locator('#road-lab').waitFor({state:'visible'});
   assert.equal(await page.locator('#lab-case').inputValue(),'p1-overview');assert.equal(await page.locator('#map').evaluate(el=>el.tagName),'CANVAS');
-  await page.locator('#graph-toggle').click();assert.match(await page.locator('#graph-info').textContent(),/nodes · .*segments · legacy projection/);
+  await page.locator('#graph-toggle').click();assert.match(await page.locator('#graph-info').textContent(),/nodes · .*segments · graph routing/);
   await page.locator('#graph-toggle').click();await page.locator('#lab-case').selectOption('p1-tunnel');await page.locator('#lab-tunnels').check();
   await page.locator('#lab-reset').click();assert.equal(await page.locator('#lab-case').inputValue(),'p1-tunnel');
   await page.locator('#lab-exit').click();assert.equal(await page.locator('#road-lab').isVisible(),false);
-  await page.locator('#graph-toggle').click();assert.match(await page.locator('#graph-info').textContent(),/legacy projection/);
+  await page.locator('#graph-toggle').click();assert.match(await page.locator('#graph-info').textContent(),/graph routing/);
   assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),'sentinel');assert.deepEqual(errors,[]);await page.close();
   console.log('Public lab URL opens the real CitySim canvas, shared graph diagnostics and isolated fixture');
  }

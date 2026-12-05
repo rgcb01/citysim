@@ -131,3 +131,21 @@ import {makeStructureFixture,drawLabStructure} from './graph-lab-model.mjs';
  const ramp=drawLabStructure(g,point(2,0),point(6,0,1),{structure:'ramp'});assert.equal(ramp.graph.serialize().edges.length,2);
 }
 console.log('Structure lab: fixed X/T/Y, bridges, tunnels, ramps and atomic grade checks passed');
+
+import {syncCityRoadGraph} from './road-graph.mjs';
+import {legacyDrivingNeighbors} from './traffic.mjs';
+import {roadRuntime} from './road-runtime.mjs';
+{
+ const e=createEngine(24),s=e.fresh('shared-graph');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.tiles[e.id(12,12)].kind='road';s.money=100000;
+ syncCityRoadGraph(s,{enable:true});const original=roadRuntime(s).graph;
+ assert.equal(e.buildArea(s,{x:12,y:12},{x:17,y:12},'citystreet','grid',0,{roadProfile:'street-oneway'}).error,null);
+ const k=e.id(15,12);assert.notEqual(roadRuntime(s).graph,original);
+ assert.ok(drivingNeighbors(s,k,24).includes(e.id(16,12)));assert.ok(!drivingNeighbors(s,k,24).includes(e.id(14,12)));
+ for(let i=0;i<s.tiles.length;i++)assert.deepEqual(drivingNeighbors(s,i,24),legacyDrivingNeighbors(s,i,24,new Map()));
+ const before=JSON.stringify(s);assert.ok(e.buildArea(s,{x:-1,y:0},{x:2,y:0},'citystreet').error);assert.equal(JSON.stringify(s),before);
+ assert.equal(e.place(s,17,12,'bulldoze'),null);assert.ok(!drivingNeighbors(s,e.id(16,12),24).includes(e.id(17,12)));
+ assert.ok(!roadRuntime(s).graph.serialize().nodes.some(n=>n.id==='tile:'+e.id(17,12)));
+ const restored=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(roadRuntime(restored),null);syncCityRoadGraph(restored,{enable:true});
+ assert.deepEqual(roadRuntime(restored).graph.serialize(),roadRuntime(s).graph.serialize());
+}
+console.log('Shared game graph: real directed routing, mutation invalidation, demolition and reload passed');
