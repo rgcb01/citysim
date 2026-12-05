@@ -69,3 +69,18 @@ console.log('F3 road graph: cubic splitting, grade separation, snapping, directi
  }
 }
 console.log('F3.2: chunk pruning across 4096 edges, split/removal, snapshot rebuild and narrow height snapping passed');
+
+import {makeGraphFixture,drawLabRoad,snapLabPoint} from './graph-lab-model.mjs';
+{
+ const g=makeGraphFixture(),before=g.serialize(),ground=before.edges[0],p=cubicRoadPoint(g.edgePoints(ground.id),.47);
+ const r=drawLabRoad(g,p,point(6,14),{width:.54,oneWay:true});
+ assert.deepEqual(g.serialize(),before);assert.equal(r.graph.serialize().edges.length,4);assert.equal(r.graph.serialize().nodes.length,6);
+ assert.equal(r.graph.neighbors(r.from).length,3);assert.equal(r.graph.neighbors(r.to).length,0);
+ const elevated=snapLabPoint(g,point(14,8,1));assert.equal(elevated.hit.edge,before.edges[1].id);
+ assert.equal(snapLabPoint(g,point(14,8,2)).hit,null);
+ const a=cubicRoadPoint(g.edgePoints(ground.id),.2),b=cubicRoadPoint(g.edgePoints(ground.id),.8);
+ const pair=drawLabRoad(g,a,b,{control:point(15,15)});assert.equal(pair.graph.serialize().edges.length,5);
+ assert.equal(pair.graph.neighbors(pair.from).length,3);assert.equal(pair.graph.neighbors(pair.to).length,3);
+ assert.throws(()=>drawLabRoad(g,p,p));assert.deepEqual(g.serialize(),before);
+}
+console.log('F3.3 sandbox: atomic segment connections, dual splits, elevation filtering and cancellation passed');

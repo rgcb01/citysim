@@ -11,6 +11,23 @@ let browser;
 try{
  for(let i=0;i<50;i++){try{if((await fetch('http://127.0.0.1:8765/')).ok)break;}catch{}if(i===49)throw Error('HTTP server unavailable');await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({headless:true});
+ {
+  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('citysim-v1','sentinel'));
+  await page.goto('http://127.0.0.1:8765/graph-lab.html');
+  await page.locator('#counts').waitFor();assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
+  const clickWorld=async(x,y)=>{const p=await page.locator('#map').evaluate((el,[x,y])=>{const p=new DOMPoint(x,y).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y};},[x,y]);await page.mouse.click(p.x,p.y);};
+  await clickWorld(14,8);await clickWorld(19,16);
+  assert.match(await page.locator('#status').textContent(),/Road built/);assert.match(await page.locator('#counts').textContent(),/6 nodes · 4 segments/);
+  await page.locator('#undo').click();assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
+  await page.locator('[data-mode=curve]').click();await clickWorld(2,15);await clickWorld(7,17);await clickWorld(11,15);
+  assert.match(await page.locator('#counts').textContent(),/6 nodes · 3 segments/);
+  await page.locator('#height').selectOption('2');await page.locator('[data-mode=straight]').click();await clickWorld(14,8);await clickWorld(19,16);assert.match(await page.locator('#counts').textContent(),/8 nodes · 4 segments/);
+  await page.locator('#reset').click();assert.match(await page.locator('#counts').textContent(),/4 nodes · 2 segments/);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),'sentinel');assert.deepEqual(errors,[]);await page.close();
+  console.log('Continuous graph lab: real browser construction, snapping, undo, reset and save isolation passed');
+ }
  for(const viewport of [{width:1280,height:800},{width:820,height:700}]){
   const page=await browser.newPage({viewport});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
