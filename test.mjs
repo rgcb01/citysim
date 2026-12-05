@@ -2240,3 +2240,29 @@ console.log('Spatial lab: fixed dimensions, actual terrain tessellation, quantiz
  for(const n of SPATIAL_DIVISIONS){const s=makeSpatialStudy(n),o=s.occupancy;assert.equal(o.freeCells+o.roadCells+o.buildingCells-o.conflictCells,s.cellCount);assert.equal(o.flags.length,s.cellCount);assert.ok(o.roadCells>0&&o.buildingCells>0);}
 }
 console.log('Spatial occupancy: conservative ribbons, footprint reservations, shared parcels and collision detection passed');
+
+// Fine road anchors are independent of the 4x4 occupancy cells.
+{
+ const e=createEngine(24),s=e.fresh('aligned-fine-roads');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ const p=(x,y)=>({x,y,subX:1.5,subY:1.5});
+ assert.equal(e.buildArea(s,p(12,12),p(17,12),'street','diagonal').error,null);
+ assert.equal(e.buildArea(s,p(17,12),p(20,12),'street','diagonal').error,null);
+ assert.equal(e.buildArea(s,p(17,12),p(17,16),'street','diagonal').error,null);
+ for(let x=12;x<=20;x++)assert.equal(roadPoint(s,e.id(x,12),24).y,12.5);
+ for(let y=12;y<=16;y++)assert.equal(roadPoint(s,e.id(17,y),24).x,17.5);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(roadPoint(saved,e.id(17,12),24).y,12.5);
+ assert.ok(validRoadAnchor([1.5,1.5]));assert.equal(validRoadAnchor([4,0]),false);
+ const d=e.buildArea(s,{x:5,y:5,subX:0,subY:2},{x:9,y:7,subX:3,subY:1},'street','diagonal');assert.equal(d.error,null);
+ const a=roadPoint(s,e.id(5,5),24),b=roadPoint(s,e.id(9,7),24);
+ for(const c of d.cells){const q=roadPoint(s,e.id(c.x,c.y),24);assert.ok(Math.abs((q.x-a.x)*(b.y-a.y)-(q.y-a.y)*(b.x-a.x))<1e-8);}
+}
+{
+ const e=createEngine(24),s=e.fresh('single-drag-overpass');for(const t of s.tiles){t.terrain='grass';t.elevation=0;}s.money=100000;
+ assert.equal(e.buildArea(s,{x:10,y:5},{x:10,y:15},'street').error,null);
+ const before=JSON.stringify(s);assert.ok(e.buildArea(s,{x:8,y:9},{x:12,y:9},'street','grid',1,{bridge:true}).error);assert.equal(JSON.stringify(s),before);
+ const b=e.buildArea(s,{x:4,y:9},{x:16,y:9},'street','grid',1,{bridge:true});assert.equal(b.error,null);assert.equal(b.bridge,true);
+ assert.equal(deckHeight(s.tiles[e.id(4,9)]),0);assert.equal(deckHeight(s.tiles[e.id(16,9)]),0);assert.equal(deckHeight(s.tiles[e.id(10,9)]),0);
+ assert.equal(deckHeight(s.tiles[e.id(9,9)]),3);assert.ok(gradeNeighbors(s,e.id(9,9),24).includes(e.id(11,9)));assert.ok(!gradeNeighbors(s,e.id(10,9),24).includes(e.id(9,9)));
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(gradeNeighbors(saved,e.id(9,9),24).includes(e.id(11,9)));
+}
+console.log('Centered/collinear fine anchors and complete grade-separated bridge passed');
