@@ -89,7 +89,8 @@ export function detectRoundabouts(state,N=state?.size||Math.sqrt(state?.tiles?.l
 export function validRoadFlow(flow){
  return !!flow&&Array.isArray(flow.in)&&Array.isArray(flow.out)&&[flow.in,flow.out].every(v=>v.length===2&&v.every(n=>Number.isInteger(n)&&Math.abs(n)<=1)&&(v[0]||v[1]));
 }
-export function isOneWay(tile){return tile?.kind==='road'&&tile.roadType==='citystreet'&&tile.roadProfile==='street-oneway'&&validRoadFlow(tile.roadFlow);}
+export const orientedProfile=key=>['street-oneway','avenue-oneway','avenue-asymmetric'].includes(key);
+export function isOneWay(tile){return tile?.kind==='road'&&['street-oneway','avenue-oneway'].includes(tile.roadProfile)&&validRoadProfile(tile.roadType,tile.roadProfile)&&validRoadFlow(tile.roadFlow);}
 export function allowedRoadDirection(state,a,b,N=state.size||Math.sqrt(state.tiles.length)){
  const p=state.tiles[a],q=state.tiles[b],dx=Math.sign(b%N-a%N),dy=Math.sign(Math.floor(b/N)-Math.floor(a/N));
  const same=v=>v[0]===dx&&v[1]===dy,opposite=v=>v[0]===-dx&&v[1]===-dy;
@@ -164,6 +165,8 @@ export const directionalLaneProfiles={
 export const roadProfilePresets=Object.freeze({
  'street-twoway':{family:'citystreet',name:'2 lanes · two way',lanes:1,median:'none'},
  'street-oneway':{family:'citystreet',name:'2 lanes · one way (drag direction)',lanes:2,oneWay:true,median:'none'},
+ 'avenue-oneway':{family:'avenue',name:'3 lanes · one way (drag direction)',lanes:3,oneWay:true,median:'none'},
+ 'avenue-asymmetric':{family:'avenue',name:'2 + 1 lanes (drag toward two lanes)',lanes:2,backward:1,median:'painted'},
  'avenue-open':{family:'avenue',name:'4 lanes · no median',lanes:2,median:'none'},
  'avenue-painted':{family:'avenue',name:'4 lanes · painted median',lanes:2,median:'painted'},
  'avenue-concrete':{family:'avenue',name:'4 lanes · concrete median',lanes:2,median:'physical'},
@@ -176,21 +179,29 @@ export function roadProfile(tile){
  const family=roadClass(tile),key=validRoadProfile(family,tile?.roadProfile)?tile.roadProfile:null;
  const preset=key?roadProfilePresets[key]:null,base=directionalLaneProfiles[family];
  const lanes=preset?.lanes??base.offsets.length;
- return {key,family,lanesForward:lanes,lanesBackward:preset?.oneWay?0:lanes,oneWay:!!preset?.oneWay,median:preset?.median??(family==='avenue'?'green':family==='highway'?'painted':'none'),sidewalk:['street','avenue','citystreet'].includes(family)?'urban':'none',offsets:preset?.oneWay?[.125,-.125]:lanes===3?[.34,.20,.07]:base.offsets,laneCapacity:base.capacity};
+ return {key,family,lanesForward:lanes,lanesBackward:preset?.oneWay?0:preset?.backward??lanes,oneWay:!!preset?.oneWay,median:preset?.median??(family==='avenue'?'green':family==='highway'?'painted':'none'),sidewalk:['street','avenue','citystreet'].includes(family)?'urban':'none',offsets:preset?.oneWay?(lanes===3?[.22,0,-.22]:[.125,-.125]):key==='avenue-asymmetric'?[.23,0]:lanes===3?[.34,.20,.07]:base.offsets,laneCapacity:base.capacity};
+}
+// A 2+1 road has two lanes in the build direction and one in reverse.
+export function directionalOffsets(tile,dx,dy){
+ const p=roadProfile(tile);
+ if(p.key!=='avenue-asymmetric'||!validRoadFlow(tile.roadFlow))return p.offsets;
+ const same=v=>v[0]===dx&&v[1]===dy,opposite=v=>v[0]===-dx&&v[1]===-dy;
+ return [tile.roadFlow.in,tile.roadFlow.out].some(opposite)&&![tile.roadFlow.in,tile.roadFlow.out].some(same)?[.23]:p.offsets;
 }
 export function highwaySegments(state,path,citizenId){
  if(!state?.tiles||!path.some(k=>isHighway(state.tiles[k])||roadClass(state.tiles[k])==='avenue'||isOneWay(state.tiles[k])))return null;
  const edges=path.slice(1).map((k,i)=>{
   const a=path[i],from=state.tiles[a],to=state.tiles[k],transition=roadTransition(from,to);
   const fromClass=roadClass(from),toClass=roadClass(to),highway=isHighway(from)&&isHighway(to),avenue=fromClass==='avenue'&&toClass==='avenue';
-  return {a,b:k,transition,highway,avenue,fromClass,toClass,fromProfile:roadProfile(from),toProfile:roadProfile(to),minutes:roadEdgeMinutes(state,a,k)};
+  const N=state.size||Math.sqrt(state.tiles.length),dx=Math.sign(k%N-a%N),dy=Math.sign(Math.floor(k/N)-Math.floor(a/N));
+  return {a,b:k,transition,highway,avenue,fromClass,toClass,fromProfile:roadProfile(from),toProfile:roadProfile(to),fromOffsets:directionalOffsets(from,dx,dy),toOffsets:directionalOffsets(to,dx,dy),minutes:roadEdgeMinutes(state,a,k)};
  });
  for(const [i,e] of edges.entries()){
   const oneWay=e.fromProfile.oneWay&&e.toProfile.oneWay,wide=e.highway||e.avenue||oneWay;
   const approach=edges[i-1],departure=edges[i+1];
   const compatible=v=>!v||v.fromClass===e.fromClass&&v.toClass===e.toClass;
-  const laneCount=Math.min(e.fromProfile.lanesForward,e.toProfile.lanesForward),offsets=oneWay||laneCount===3?e.fromProfile.offsets:directionalLaneProfiles[e.fromClass].offsets;
-  const sameWidth=e.fromProfile.lanesForward===e.toProfile.lanesForward&&(!approach||approach.fromProfile.lanesForward===laneCount)&&(!departure||departure.toProfile.lanesForward===laneCount);
+  const laneCount=Math.min(e.fromOffsets.length,e.toOffsets.length),special=oneWay||e.fromProfile.key==='avenue-asymmetric'||e.toProfile.key==='avenue-asymmetric',offsets=special?(e.fromOffsets.length===laneCount?e.fromOffsets:e.toOffsets):laneCount===3?e.fromOffsets:directionalLaneProfiles[e.fromClass].offsets;
+  const sameWidth=e.fromOffsets.length===e.toOffsets.length&&(!approach||approach.fromOffsets.length===laneCount)&&(!departure||departure.toOffsets.length===laneCount);
   e.lane=wide&&sameWidth&&compatible(approach)&&compatible(departure)?(laneCount===2?(citizenId%2===0?1:0):citizenId%laneCount):0;
   e.offset=wide?offsets[e.lane]:directionalLaneProfiles[e.toClass].offsets[0];
   if(e.transition!=="through")e.capacity=2;
@@ -200,7 +211,7 @@ export function highwaySegments(state,path,citizenId){
   // Use the preceding edge's terminal offset at a shared node, so lane
   // changes and road-width transitions do not teleport the car sideways.
   e.endOffset=e.transition==="entry"?.25:e.transition==="exit"?.15:e.offset;
-  e.startOffset=e.transition==="exit"?.25:e.transition==="entry"?.15:edges[i-1]?.endOffset??e.fromProfile.offsets[e.lane]??e.fromProfile.offsets[0];
+  e.startOffset=e.transition==="exit"?.25:e.transition==="entry"?.15:edges[i-1]?.endOffset??e.fromOffsets[e.lane]??e.fromOffsets[0];
  }
  return edges;
 }

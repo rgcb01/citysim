@@ -45,8 +45,14 @@ export const DIRECTION_LAB_CASES=[
  {id:'v4-pair',name:'28 · One-way pair',x:-9,y:0,zoom:2.3,notes:'Opposite directions connected by two-way cross streets.'},
  {id:'v4-loop',name:'29 · One-way loop',x:9,y:0,zoom:2.3,notes:'Continuous clockwise route with four corners.'}
 ];
+export const ASYMMETRIC_LAB_ID='roads-v5';
+export const ASYMMETRIC_LAB_CASES=[
+ {id:'v5-overview',name:'Asymmetric road profiles',x:0,y:0,zoom:1.55,notes:'Compare oriented lane distributions and opposite-direction avenues.'},
+ {id:'v5-three',name:'30 · Three-lane one-way avenues',x:-9,y:0,zoom:2.3,notes:'Three lanes across paired avenues with reverse flows.'},
+ {id:'v5-asymmetric',name:'31 · Asymmetric 2+1 avenues',x:9,y:0,zoom:2.3,notes:'Two lanes in the build direction and one lane in reverse.'}
+];
 export function makeRoadLab(fresh,fixture=LAB_ID){
- if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
+ if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
  const s=fresh(fixture),N=s.size,c=Math.floor(N/2);
  if(N<44)throw Error('Road lab requires a map at least 44 parcels wide');
  const at=(x,y)=>s.tiles[(c+y)*N+c+x];
@@ -73,6 +79,16 @@ export function makeRoadLab(fresh,fixture=LAB_ID){
  const seq=(lo,hi,fn)=>Array.from({length:hi-lo+1},(_,i)=>fn(lo+i));
  const H=(cx,cy,y,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,x=>[x,y]),type);
  const V=(cx,cy,x,lo,hi,type='citystreet')=>path(cx,cy,seq(lo,hi,y=>[x,y]),type);
+ if(fixture===ASYMMETRIC_LAB_ID){
+  const oriented=(cx,cy,y,key,sign)=>{
+   H(cx,cy,y,-5,5,'avenue');
+   for(let x=-5;x<=5;x++){const t=at(cx+x,cy+y);t.roadProfile=key;t.roadFlow={in:[sign,0],out:[sign,0]};}
+  };
+  oriented(-9,0,-2,'avenue-oneway',1);oriented(-9,0,2,'avenue-oneway',-1);
+  V(-9,0,-5,-1,1);V(-9,0,5,-1,1);
+  oriented(9,0,-2,'avenue-asymmetric',1);oriented(9,0,2,'avenue-asymmetric',-1);
+  return s;
+ }
  if(fixture===DIRECTION_LAB_ID){
   const one=(cx,cy,points,loop=false)=>{
    path(cx,cy,points);

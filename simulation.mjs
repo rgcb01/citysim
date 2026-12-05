@@ -1,4 +1,4 @@
-import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay} from './traffic.mjs?v=0.13.27';
+import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.28';
 import {generateTerrain,MAX_ELEVATION} from './terrain.mjs?v=0.13.16';
 export function createEngine(N=128){
 if(![24,128].includes(N))throw Error("Unsupported map size");
@@ -298,7 +298,7 @@ function normalizeModules(s){
  for(let k=0;k<s.tiles.length;k++){const t=s.tiles[k],parent=catalog[t.kind]?.parent;
   t.elevation=t.terrain==="water"?0:terrainElevation(t);
   if(t.kind==="road"){
-   t.roadType=roadClass(t);if(!validRoadProfile(t.roadType,t.roadProfile)||t.roadProfile==='street-oneway'&&!validRoadFlow(t.roadFlow))delete t.roadProfile;if(!isOneWay(t))delete t.roadFlow;if(!validRoadAnchor(t.roadAnchor))delete t.roadAnchor;
+   t.roadType=roadClass(t);if(!validRoadProfile(t.roadType,t.roadProfile)||orientedProfile(t.roadProfile)&&!validRoadFlow(t.roadFlow))delete t.roadProfile;if(!orientedProfile(t.roadProfile))delete t.roadFlow;if(!validRoadAnchor(t.roadAnchor))delete t.roadAnchor;
    const x=k%N,y=Math.floor(k/N);
    if(Array.isArray(t.roadLinks)){
     t.roadLinks=[...new Set(t.roadLinks)].filter(key=>{
@@ -954,10 +954,10 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
  if(!validRoadProfile(kind,key))return {...p,error:"Invalid road profile"};
  const candidates=p.conversion?p.cells.map(v=>id(v.x,v.y)):p.elevated?p.profile.filter(v=>!v.skip&&v.type===kind&&p.changes.includes(v.k)).map(v=>v.k):p.changes;
  let edits=candidates.filter(k=>s.tiles[k].roadProfile!==key).map(k=>({k,key}));
- if(key==='street-oneway'){
+ if(orientedProfile(key)){
   const cells=p.elevated?p.profile.filter(v=>!v.skip).map(v=>({x:v.x,y:v.y})):p.cells;
   if(cells.length<2)return {...p,error:"Drag at least two road parcels to set direction"};
-  if(p.elevated)return {...p,error:"One-way elevated roads are not supported yet"};
+  if(p.elevated)return {...p,error:"Directional elevated profiles are not supported yet"};
   const dir=(a,b)=>[Math.sign(b.x-a.x),Math.sign(b.y-a.y)];
   // Direction applies to existing same-class tiles as well as new ones.
   edits=cells.map((v,i)=>({k:id(v.x,v.y),key,flow:{in:dir(cells[Math.max(0,i-1)],i===0?cells[1]:v),out:dir(i===cells.length-1?cells[i-1]:v,cells[Math.min(cells.length-1,i+1)])}}))

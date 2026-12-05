@@ -2146,3 +2146,24 @@ import {DIRECTION_LAB_ID,DIRECTION_LAB_CASES} from './visual-lab.mjs';
  const loop=i(6,-3),loopEnd=i(7,-3);assert.ok(oneWayNeighbors(lab,loop).includes(loopEnd));assert.ok(!oneWayNeighbors(lab,loopEnd).includes(loop));
 }
 console.log('One-way direction, conversion, saved flow and legal return detours passed');
+
+import {directionalOffsets} from './traffic.mjs';
+import {ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES} from './visual-lab.mjs';
+{
+ const e=createEngine(24),s=e.fresh('asymmetric');for(const v of s.tiles){v.terrain='grass';v.elevation=0;}s.money=100000;
+ const a={x:13,y:12},b={x:19,y:12},k=e.id(16,12),path=[14,15,16,17,18].map(x=>e.id(x,12));
+ assert.equal(e.buildArea(s,a,b,'avenue','grid',0,{roadProfile:'avenue-oneway'}).error,null);
+ assert.ok(isOneWay(s.tiles[k]));assert.equal(roadProfile(s.tiles[k]).lanesForward,3);assert.equal(roadCapacity(s,k),9);
+ assert.ok(!oneWayNeighbors(s,k).includes(e.id(15,12)));
+ for(let i=0;i<3;i++)assert.ok(highwaySegments(s,path,i).every(v=>v.lane===i&&v.capacity===3));
+ assert.equal(e.buildArea(s,a,b,'avenue','grid',0,{convert:true,roadProfile:'avenue-asymmetric'}).error,null);
+ assert.equal(roadProfile(s.tiles[k]).lanesBackward,1);assert.equal(roadCapacity(s,k),9);
+ assert.equal(directionalOffsets(s.tiles[k],1,0).length,2);assert.equal(directionalOffsets(s.tiles[k],-1,0).length,1);
+ assert.ok(highwaySegments(s,path,2).every(v=>v.lane===1));
+ assert.ok(highwaySegments(s,[...path].reverse(),2).every(v=>v.lane===0));
+ assert.ok(oneWayNeighbors(s,k).includes(e.id(15,12)));
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(directionalOffsets(loaded.tiles[k],-1,0).length,1);
+ const big=createEngine(128),lab=makeRoadLab(big.fresh,ASYMMETRIC_LAB_ID);assert.equal(ASYMMETRIC_LAB_CASES.length,3);
+ assert.equal(JSON.stringify(lab),JSON.stringify(makeRoadLab(big.fresh,ASYMMETRIC_LAB_ID)));
+}
+console.log('Three-lane one-way and asymmetric directional capacity and persistence passed');

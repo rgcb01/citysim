@@ -50,7 +50,7 @@ try{
 
   assert.equal(await page.locator('[data-tool=street],[data-tool=road]').count(),0);
   assert.equal(await page.locator('[data-tool=avenue]').count(),1);
-  await selectBuildTool(page,'avenue');assert.equal(await page.locator('#road-profile option').count(),5);await page.locator('#road-profile').selectOption('avenue-concrete');assert.equal(await page.locator('#road-profile').inputValue(),'avenue-concrete');
+  await selectBuildTool(page,'avenue');assert.equal(await page.locator('#road-profile option').count(),7);await page.locator('#road-profile').selectOption('avenue-concrete');assert.equal(await page.locator('#road-profile').inputValue(),'avenue-concrete');
   assert.equal(await page.locator('[data-tool=highway]').count(),1);
   await selectBuildTool(page,'citystreet');await page.mouse.click(cx,cy+12);await inspect.click();await page.mouse.click(cx,cy+12);assert.equal(await title.textContent(),'Street');assert.match(await page.locator('#inspect-rows').innerText(),/High/);
   await page.locator('#close-inspector').click();
@@ -348,6 +348,11 @@ try{
   await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
   const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v4/);
   await writeFile('visual-artifacts/roads-v4-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
+ }
+ for(const name of ['v5-overview','v5-three','v5-asymmetric']){
+  await labPage.locator('#lab-case').selectOption(name);await labPage.locator('#lab-compare').click();await labPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await labPage.locator('#lab-current').getAttribute('src');assert.match(await labPage.locator('#lab-current-label').textContent(),/roads-v5/);
+  await writeFile('visual-artifacts/roads-v5-'+name.slice(3)+'.png',Buffer.from(png.split(',')[1],'base64'));await labPage.locator('#lab-close').click();
  }
  await labPage.locator('#lab-case').selectOption('overview');await labPage.locator('#lab-compare').click();
  assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);await labPage.locator('#lab-close').click();
