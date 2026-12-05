@@ -114,6 +114,21 @@ export function makeSpatialStudy(divisions=4){
  const roadError=targetRoads.flat().reduce((sum,[x,y])=>sum+Math.hypot(snapCenter(x)-x,snapCenter(y)-y),0)/targetRoads.flat().length;
  return {divisions,size,side,step,faces,roads,buildings,roadError,cellCount:side*side,vertexCount:(side+1)**2};
 }
+// Only the latest fixture of each family belongs in the public picker.
+// Keep older immutable fixtures available for regression captures.
+export const CURRENT_LAB_GROUPS=[
+ {id:URBAN_LAB_ID,label:'Roads · living city',cases:URBAN_LAB_CASES},
+ {id:BUILDING_LAB_ID,label:'Buildings',cases:BUILDING_LAB_CASES},
+ {id:STRESS_LAB_ID,label:'Performance',cases:STRESS_LAB_CASES},
+ {id:SPATIAL_LAB_ID,label:'Spatial resolution',cases:SPATIAL_LAB_CASES}
+];
+export const HISTORICAL_LAB_GROUPS=[
+ {id:LAB_ID,label:LAB_ID,cases:LAB_CASES},
+ {id:ADVANCED_LAB_ID,label:ADVANCED_LAB_ID,cases:ADVANCED_LAB_CASES},
+ {id:PROFILE_LAB_ID,label:PROFILE_LAB_ID,cases:PROFILE_LAB_CASES},
+ {id:DIRECTION_LAB_ID,label:DIRECTION_LAB_ID,cases:DIRECTION_LAB_CASES},
+ {id:ASYMMETRIC_LAB_ID,label:ASYMMETRIC_LAB_ID,cases:ASYMMETRIC_LAB_CASES}
+];
 export function makeRoadLab(fresh,fixture=LAB_ID,prepareCity=null){
  if(![LAB_ID,ADVANCED_LAB_ID,PROFILE_LAB_ID,DIRECTION_LAB_ID,ASYMMETRIC_LAB_ID,URBAN_LAB_ID,BUILDING_LAB_ID,STRESS_LAB_ID,SPATIAL_LAB_ID].includes(fixture))throw Error('Unknown road lab fixture');
  const s=fresh(fixture),N=s.size,c=Math.floor(N/2);
