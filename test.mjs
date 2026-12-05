@@ -2375,3 +2375,20 @@ import {spatialArcGeometry,planSpatialArc,spatialEdgeDistance} from './traffic.m
  assert.equal(removeSpatialRoad(curve.graph,curve.edge.id).segments.size,0);
 }
 console.log('Circular radius, arc length, one-way routing, arc picking and collision checks passed');
+
+import {spatialProfileGeometry} from './traffic.mjs';
+{
+ const local=spatialProfileGeometry('local'),wide=spatialProfileGeometry('highway-6'),green=spatialProfileGeometry('avenue-green'),asym=spatialProfileGeometry('avenue-3'),one=spatialProfileGeometry('avenue-3',true,false);
+ assert.equal(local.halfWidth,.19);assert.ok(wide.halfWidth>green.halfWidth&&green.halfWidth>local.halfWidth);
+ assert.deepEqual([asym.lanesForward,asym.lanesBackward],[2,1]);assert.deepEqual([one.lanesForward,one.lanesBackward],[3,0]);assert.equal(one.medianWidth,0);
+ const empty=createSpatialRoadGraph([],[]),a={x:-2.9375,y:-.9375},b={x:2.0625,y:-.9375};
+ const first=planSpatialRoad(empty,a,b,false,false,'highway-6');assert.equal(first.error,null);
+ const edge=first.graph.segments.get(first.edge.id);assert.equal(edge.profile,'highway-6');assert.equal(edge.geometry.lanesForward,3);assert.equal(edge.minutes,20);
+ assert.ok(planSpatialRoad(first.graph,{x:a.x,y:a.y+.5},{x:b.x,y:b.y+.5},false,false,'local').error);
+ assert.equal(planSpatialRoad(first.graph,{x:a.x,y:a.y+1.25},{x:b.x,y:b.y+1.25},false,false,'local').error,null);
+ const cross=planSpatialRoad(first.graph,{x:.0625,y:-1.6875},{x:.0625,y:1.6875},false,true,'street-2');
+ assert.equal(cross.error,null);assert.equal([...cross.graph.segments.values()].filter(e=>e.profile==='highway-6').length,2);
+ const arc=planSpatialArc(empty,{x:-.9375,y:.0625},{x:1.0625,y:.0625},2,1,false,'avenue-green');assert.equal(arc.error,null);assert.equal(arc.graph.segments.get(arc.edge.id).geometry.median,'green');
+ assert.ok(planSpatialRoad(empty,a,b,false,false,'bad').error);
+}
+console.log('Spatial road profiles, asymmetric lanes, medians, width-aware clearance and split preservation passed');
