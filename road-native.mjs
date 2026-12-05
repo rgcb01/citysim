@@ -5,10 +5,23 @@ import {roadRuntime} from './road-runtime.mjs';
 import {roadConflicts,curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {roadTypes} from './traffic.mjs';
+import {cubicCrossings} from './road-intersections.mjs';
 const WIDTH=roadHalfWidth.citystreet,RESERVE=WIDTH+.13;
 export function nativeLinkMask(state,x,y){
  let mask=0;for(const e of state.roadTopology?.nativeLinks||[])mask|=curveFootprintMask(e.points,x,y,RESERVE);
  return mask;
+}
+function nearbyPathDistances(graph,data,starts){
+ const adj=new Map();
+ for(const e of data.edges){
+  const p=graph.edgePoints(e.id),length=p.slice(1).reduce((n,v,i)=>n+Math.hypot(v.x-p[i].x,v.y-p[i].y,v.z-p[i].z),0);
+  for(const [a,b] of [[e.from,e.to],[e.to,e.from]]){if(!adj.has(a))adj.set(a,[]);adj.get(a).push({b,length});}
+ }
+ return new Map(starts.map(start=>{
+  const best=new Map([[start,0]]),queue=[start];
+  for(let i=0;i<queue.length;i++){const a=queue[i],d=best.get(a);for(const {b,length} of adj.get(a)||[]){const next=d+length;if(next<=1.5&&next<(best.get(b)??Infinity)-1e-9){best.set(b,next);queue.push(b);}}}
+  return [start,best];
+ }));
 }
 export function planNativeConnection(state,from,to){
  const fail=error=>({error,cost:0});
@@ -20,7 +33,14 @@ export function planNativeConnection(state,from,to){
  if(data.edges.some(e=>e.from===from&&e.to===to||e.from===to&&e.to===from))return fail('Nodes are already connected');
  const points=Array.from({length:4},(_,i)=>({x:a.x+(b.x-a.x)*i/3,y:a.y+(b.y-a.y)*i/3,z:a.z}));
  const candidate=createRoadGraph(data),id=candidate.addEdge(from,to,{kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
- if(roadConflicts(candidate,id).length)return fail('Connection overlaps another road · use a shared endpoint');
+ try{
+  for(const edge of data.edges)for(const h of cubicCrossings(points,g.edgePoints(edge.id))){
+   if(h.type==='separated')continue;
+   const first=h.t<1e-6?from:h.t>1-1e-6?to:null,second=h.u<1e-6?edge.from:h.u>1-1e-6?edge.to:null;
+   if(!first||first!==second)return fail('Crossing needs a shared node or greater vertical clearance');
+  }
+  if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(g,data,[from,to])}).length)return fail('Connection overlaps another road · use a shared endpoint');
+ }catch(err){return fail('Cannot validate connection: '+err.message);}
  const cells=[];
  for(let y=Math.floor(Math.min(a.y,b.y)-RESERVE);y<=Math.floor(Math.max(a.y,b.y)+RESERVE);y++)for(let x=Math.floor(Math.min(a.x,b.x)-RESERVE);x<=Math.floor(Math.max(a.x,b.x)+RESERVE);x++){
   const mask=curveFootprintMask(points,x,y,RESERVE);if(!mask)continue;
