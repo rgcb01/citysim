@@ -2329,3 +2329,26 @@ import {planSpatialRoad,removeSpatialRoad,spatialEditorPoint} from './traffic.mj
  assert.ok(planSpatialRoad(empty,{x:5,y:0},{x:6,y:0}).error);
 }
 console.log('Independent road editor transactions, clearance, direction, routing and demolition passed');
+
+import {planSpatialJunctionRoad} from './traffic.mjs';
+{
+ const empty=createSpatialRoadGraph([],[]);
+ const base=planSpatialRoad(empty,{x:-2.9,y:-.8},{x:2.1,y:-.8},true);
+ assert.equal(base.error,null);
+ const cross=planSpatialJunctionRoad(base.graph,{x:.1,y:-1.8},{x:.1,y:1.8});
+ assert.equal(cross.error,null);assert.equal(cross.graph.nodes.size,5);assert.equal(cross.graph.segments.size,4);assert.equal(cross.junctions.length,1);
+ assert.ok(spatialRoadRoute(cross.graph,base.edge.a,cross.b.id));
+ assert.equal(spatialRoadRoute(cross.graph,base.edge.b,base.edge.a),null);
+ assert.equal(base.graph.segments.size,1);
+ const tee=planSpatialRoad(base.graph,{x:.1,y:1.8},{x:.1,y:base.a.y+.04},false,true);
+ assert.equal(tee.error,null);assert.equal(tee.graph.nodes.size,4);assert.equal(tee.graph.segments.size,3);
+ assert.ok(spatialRoadRoute(tee.graph,base.edge.a,tee.a.id));
+ const shallow=planSpatialJunctionRoad(base.graph,{x:-2,y:base.a.y-.25},{x:2,y:base.a.y+.25});
+ assert.ok(shallow.error);assert.equal(shallow.graph,base.graph);
+ const parallel=planSpatialJunctionRoad(base.graph,{x:-2.9,y:base.a.y+.5},{x:2.1,y:base.a.y+.5});
+ assert.equal(parallel.error,null);assert.equal(parallel.graph.segments.size,2);
+ const multi=planSpatialJunctionRoad(parallel.graph,{x:.1,y:-1.8},{x:.1,y:1.8});
+ assert.equal(multi.error,null);assert.equal(multi.graph.segments.size,7);assert.equal(multi.junctions.length,2);
+ assert.ok(planSpatialRoad(base.graph,{x:.1,y:-1.8},{x:.1,y:1.8},false,false).error);
+}
+console.log('Automatic T/X junctions, multi-crossing, directional split and atomic rejection passed');

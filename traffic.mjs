@@ -198,7 +198,8 @@ export function spatialEditorPoint(graph,p){
  if(nearest)return {...nearest.n};
  return {x:(Math.floor(p.x*8)+.5)/8,y:(Math.floor(p.y*8)+.5)/8,deck:0};
 }
-export function planSpatialRoad(graph,from,to,oneWay=false){
+export function planSpatialRoad(graph,from,to,oneWay=false,autoJunctions=false){
+ if(autoJunctions)return planSpatialJunctionRoad(graph,from,to,oneWay);
  const a=spatialEditorPoint(graph,from),b=spatialEditorPoint(graph,to);
  const fail=error=>({error,a,b,graph});
  if(!a||!b||[a,b].some(p=>p.x< -4||p.x>=4||p.y< -2||p.y>=3))return fail('Outside the test area');
@@ -222,6 +223,76 @@ export function planSpatialRoad(graph,from,to,oneWay=false){
  const edge={id:'e:'+ai+'>'+bi,a:ai,b:bi,type:'road',forward:true,backward:!oneWay};
  edges.push(edge);
  return {error:null,a,b,edge,graph:createSpatialRoadGraph(nodes,edges)};
+}
+// Ground-level junction transaction. Project endpoints onto nearby roads,
+ // split crossed edges in their original direction, and validate every
+ // new piece using the existing clearance/angle rules before committing.
+export function planSpatialJunctionRoad(graph,from,to,oneWay=false){
+ const EPS=1e-8,round=v=>Math.round(v*1e9)/1e9;
+ const nodes=new Map(graph.nodes),cuts=new Map(),newCuts=[];
+ const fail=error=>({error,a,b,graph});
+ function nodeAt(x,y,preferred){
+  const matches=[...nodes.values()].filter(p=>p.deck===0&&Math.hypot(x-p.x,y-p.y)<EPS);
+  if(matches.length>1)return null;
+  if(matches.length)return matches[0];
+  const p={id:preferred??'n:'+round(x)+','+round(y)+',0',x:round(x),y:round(y),deck:0};nodes.set(p.id,p);return p;
+ }
+ function addCut(edge,u,p){if(u<=EPS||u>=1-EPS)return;const list=cuts.get(edge.id)||[];if(!list.some(v=>v.p.id===p.id))list.push({u,p});cuts.set(edge.id,list);}
+ function endpoint(raw){
+  const snapped=spatialEditorPoint(graph,raw);if(!snapped||snapped.id)return snapped;
+  let best=null;
+  for(const e of graph.segments.values()){
+   if(e.deckStart!==0||e.deckEnd!==0)continue;
+   const dx=e.end.x-e.start.x,dy=e.end.y-e.start.y,u=((raw.x-e.start.x)*dx+(raw.y-e.start.y)*dy)/(e.length*e.length);
+   if(u<=EPS||u>=1-EPS)continue;
+   const x=e.start.x+dx*u,y=e.start.y+dy*u,d=Math.hypot(raw.x-x,raw.y-y);
+   if(d<=.115&&(!best||d<best.d))best={e,u,x,y,d};
+  }
+  if(!best)return snapped;
+  const p=nodeAt(best.x,best.y);if(!p)return null;addCut(best.e,best.u,p);return p;
+ }
+ const a=endpoint(from),b=endpoint(to);
+ if(!a||!b||[a,b].some(p=>p.deck!==0||p.x< -4||p.x>=4||p.y< -2||p.y>=3))return fail('Outside ground-level test area');
+ const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+ if(len<.25)return fail('Drag a longer segment');
+ const start=nodeAt(a.x,a.y,a.id),end=nodeAt(b.x,b.y,b.id);
+ if(!start||!end)return fail('Ambiguous junction');
+ newCuts.push({u:0,p:start},{u:1,p:end});
+ for(const e of graph.segments.values()){
+  if(e.deckStart!==0||e.deckEnd!==0)continue;
+  const ex=e.end.x-e.start.x,ey=e.end.y-e.start.y,det=dx*ey-dy*ex;
+  if(Math.abs(det)<EPS)continue; // collinear or parallel: normal clearance validation
+  const rx=e.start.x-a.x,ry=e.start.y-a.y,u=(rx*ey-ry*ex)/det,v=(rx*dy-ry*dx)/det;
+  if(u< -EPS||u>1+EPS||v< -EPS||v>1+EPS)continue;
+  const p=v<=EPS?e.start:v>=1-EPS?e.end:nodeAt(a.x+u*dx,a.y+u*dy);
+  if(!p)return fail('Ambiguous junction');
+  const existing=newCuts.find(c=>Math.abs(c.u-u)<EPS);
+  if(existing&&existing.p.id!==p.id)return fail('Ambiguous junction');
+  if(!existing)newCuts.push({u,p});
+  addCut(e,v,p);
+ }
+ const edges=[];
+ for(const e of graph.segments.values()){
+  const split=cuts.get(e.id);
+  if(!split?.length){edges.push(e);continue;}
+  const points=[{u:0,p:e.start},...split.sort((a,b)=>a.u-b.u),{u:1,p:e.end}];
+  for(let i=1;i<points.length;i++){
+   const p=points[i-1].p,q=points[i].p;
+   if(Math.hypot(p.x-q.x,p.y-q.y)<.25-EPS)return fail('Junctions too close');
+   edges.push({id:e.id+'~'+i,a:p.id,b:q.id,type:e.type,forward:e.forward,backward:e.backward});
+  }
+ }
+ newCuts.sort((a,b)=>a.u-b.u);
+ let draft=createSpatialRoadGraph([...nodes.values()],edges),built=[];
+ for(let i=1;i<newCuts.length;i++){
+  const p=newCuts[i-1].p,q=newCuts[i].p;
+  if(Math.hypot(p.x-q.x,p.y-q.y)<.25-EPS)return fail('Junctions too close');
+  const next=planSpatialRoad(draft,p,q,oneWay,false);
+  if(next.error)return fail(next.error);
+  draft=next.graph;built.push(next.edge);
+ }
+ const junctions=newCuts.filter(c=>cuts.size&&[...cuts.values()].some(list=>list.some(v=>v.p.id===c.p.id))).map(c=>c.p);
+ return {error:null,a:start,b:end,edge:built[0],edges:built,junctions,graph:draft};
 }
 export function removeSpatialRoad(graph,id){
  if(!graph.segments.has(id))return graph;
