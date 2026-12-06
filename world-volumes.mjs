@@ -1,3 +1,4 @@
+import {pierVolume} from './bridge-support-geometry.mjs';
 // Shared XYZ occupancy. Horizontal chunks select candidates; exact
 // convex footprint / swept-road tests and vertical intervals decide overlap.
 // The global Z envelope is broad phase only; individual adaptive curve
@@ -62,7 +63,7 @@ export function nativeBuildingHeight(kind){return (kind==='park'?1:kind==='facto
 export function nativeWorldVolumes(state){
  const volumes=createWorldVolumeIndex();
  for(const c of state.worldCavities||[])volumes.setPrism(c.id,{polygon:c.polygon,zMin:c.zMin,zMax:c.zMax,kind:'cavity'});
- for(const r of state.roadTopology?.nativeLinks||[])volumes.setRoad(r.id,{points:r.points});
+ for(const r of state.roadTopology?.nativeLinks||[]){volumes.setRoad(r.id,{points:r.points});for(const [i,p] of (r.piers||[]).entries())volumes.setPrism(r.id+':pier:'+i,pierVolume(r.points,p));}
  for(const b of state.nativeBuildings||[]){
   const z=b.elevation/3;
   volumes.setPrism(b.id,{polygon:rectangleFootprint(b),zMin:z-.05,zMax:z+1/27+nativeBuildingHeight(b.kind),kind:'building'});
