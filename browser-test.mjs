@@ -8,11 +8,22 @@ import {createEngine} from './simulation.mjs';
 const {fresh,place,buildArea,tick,id}=createEngine(24),largeId=(x,y)=>(y+52)*128+x+52;
 const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1'],{stdio:'ignore'});
 let browser;
+// Keep historical browser regression coverage in the test harness only.
+// The production client has no URL switch enabling legacy road construction.
+async function legacyPage(options){
+ const page=await browser.newPage(options);
+ await page.route('**/app.mjs*',async route=>{
+  const response=await route.fetch(),body=await response.text();
+  if(!body.includes('const legacyRoadEditing=false;'))throw Error('Missing legacy regression seam');
+  await route.fulfill({response,body:body.replace('const legacyRoadEditing=false;','const legacyRoadEditing=true;')});
+ });
+ return page;
+}
 try{
  for(let i=0;i<50;i++){try{if((await fetch('http://127.0.0.1:8765/')).ok)break;}catch{}if(i===49)throw Error('HTTP server unavailable');await new Promise(r=>setTimeout(r,100));}
  browser=await chromium.launch({headless:true});
  {
-  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
+  const page=await legacyPage({viewport:{width:1280,height:800}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>localStorage.setItem('citysim-v1','sentinel'));
   await page.goto('http://127.0.0.1:8765/graph-lab.html');
@@ -27,7 +38,7 @@ try{
   console.log('Public lab URL opens the real CitySim canvas, shared graph diagnostics and isolated fixture');
  }
  for(const viewport of [{width:1280,height:800},{width:820,height:700}]){
-  const page=await browser.newPage({viewport});
+  const page=await legacyPage({viewport});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify({version:4,seed:'browser-empty',day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:Array.from({length:576},(_,i)=>({terrain:'grass',elevation:0,kind:i===300?'road':null,zone:null}))}));});
   await page.goto('http://127.0.0.1:8765/?city=1');
@@ -136,7 +147,7 @@ try{
  assert.equal(place(city,14,13,'factory'),null);city.tiles[id(15,13)].terrain='grass';city.tiles[id(15,13)].elevation=0;
  for(let i=0;i<8;i++)tick(city);
  city.minute=420;
- const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
+ const page=await legacyPage({viewport:{width:1280,height:800}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},city);
  await page.goto('http://127.0.0.1:8765/?city=1');
@@ -223,7 +234,7 @@ try{
  const earthEngine=createEngine(128),earth=earthEngine.fresh('browser-earthworks');
  for(let y=60;y<=70;y++)for(let x=60;x<=70;x++){const t=earth.tiles[earthEngine.id(x,y)];t.terrain='grass';t.elevation=0;}
  earth.tiles[earthEngine.id(66,65)].elevation=2;
- const earthPage=await browser.newPage({viewport:{width:1280,height:800}}),earthErrors=[];
+ const earthPage=await legacyPage({viewport:{width:1280,height:800}}),earthErrors=[];
  earthPage.on('pageerror',e=>earthErrors.push(e.message));
  await earthPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},earth);
  await earthPage.goto('http://127.0.0.1:8765/?city=1');
@@ -247,7 +258,7 @@ try{
  console.log('Large-map terrain leveling drag, cost preview and save passed');
  const roadEngine=createEngine(128),roadsCity=roadEngine.fresh('browser-road-layout');
  for(let y=60;y<=74;y++)for(let x=60;x<=74;x++){const t=roadsCity.tiles[roadEngine.id(x,y)];t.terrain='grass';t.elevation=0;}
- const roadPage=await browser.newPage({viewport:{width:1280,height:800}}),roadErrors=[];
+ const roadPage=await legacyPage({viewport:{width:1280,height:800}}),roadErrors=[];
  roadPage.on('pageerror',e=>roadErrors.push(e.message));
  await roadPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
  await roadPage.goto('http://127.0.0.1:8765/?city=1');
@@ -318,7 +329,7 @@ try{
  assert.ok(highwaySave.tiles[roadEngine.id(69,64)].gradeLinks.some(p=>p[0]===1&&p[1]===0));
  assert.deepEqual(roadErrors,[]);
  await roadPage.close();
- const chainPage=await browser.newPage({viewport:{width:1280,height:800}}),chainErrors=[];
+ const chainPage=await legacyPage({viewport:{width:1280,height:800}}),chainErrors=[];
  chainPage.on('pageerror',e=>chainErrors.push(e.message));
  await chainPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
  await chainPage.goto('http://127.0.0.1:8765/?city=1');await chainPage.locator('#pause').click();await selectBuildTool(chainPage,'citystreet');
@@ -330,13 +341,13 @@ try{
  assert.equal(chainSaved.tiles[roadEngine.id(67,64)].kind,'road');assert.equal(chainSaved.tiles[roadEngine.id(67,67)].kind,'road');assert.equal(chainSaved.tiles[roadEngine.id(66,66)].kind,null);
  await chainPage.mouse.click(cx,cy+84);await chainPage.mouse.click(cx+24,cy+96,{button:'right'});assert.match(await chainPage.locator('#notice').textContent(),/Continuous road ended/);
  assert.deepEqual(chainErrors,[]);await chainPage.close();
- const pairPage=await browser.newPage({viewport:{width:1280,height:800}}),pairErrors=[];
+ const pairPage=await legacyPage({viewport:{width:1280,height:800}}),pairErrors=[];
  pairPage.on('pageerror',e=>pairErrors.push(e.message));await pairPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
  await pairPage.goto('http://127.0.0.1:8765/?city=1');await pairPage.locator('#pause').click();await selectBuildTool(pairPage,'citystreet');await pairPage.locator('#road-action').selectOption('parallel');await pairPage.locator('#road-parallel-gap').selectOption('3');
  const pm=await pairPage.locator('#map').boundingBox(),px=pm.x+pm.width/2,py=pm.y+pm.height*.45;
  await pairPage.mouse.move(px+48,py+36);await pairPage.mouse.down();await pairPage.mouse.move(px+120,py+72,{steps:6});assert.match(await pairPage.locator('#road-hud-detail').textContent(),/Two roads/);await pairPage.mouse.up();await pairPage.locator('#save').click();
  const pairSaved=await pairPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));assert.equal(pairSaved.tiles[roadEngine.id(69,64)].kind,'road');assert.equal(pairSaved.tiles[roadEngine.id(69,67)].kind,'road');assert.equal(pairSaved.tiles[roadEngine.id(69,65)].kind,null);assert.deepEqual(pairErrors,[]);await pairPage.close();
- const curvePage=await browser.newPage({viewport:{width:1280,height:800}}),curveErrors=[];
+ const curvePage=await legacyPage({viewport:{width:1280,height:800}}),curveErrors=[];
  curvePage.on('pageerror',e=>curveErrors.push(e.message));await curvePage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
  await curvePage.goto('http://127.0.0.1:8765/?city=1');await curvePage.locator('#pause').click();await selectBuildTool(curvePage,'citystreet');await curvePage.locator('[data-road-shape="freecurve"]').click();
  const fm=await curvePage.locator('#map').boundingBox(),fx=fm.x+fm.width/2,fy=fm.y+fm.height*.45;
@@ -352,7 +363,7 @@ try{
  await curvePage.locator('#graph-toggle').click();
  assert.deepEqual(curveErrors,[]);await curvePage.close();
  console.log('Road layout, continuous clicks, fine-grid construction and elevation keyboard drag/save passed');
- const publicLab=await browser.newPage({viewport:{width:1600,height:1000}}),publicLabErrors=[];
+ const publicLab=await legacyPage({viewport:{width:1600,height:1000}}),publicLabErrors=[];
  publicLab.on('pageerror',e=>publicLabErrors.push(e.message));
  await publicLab.goto('http://127.0.0.1:8765/?city=1');
  await publicLab.locator('#lab-open').click();
@@ -364,7 +375,7 @@ try{
  await publicLab.locator('#lab-next').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'v6-overview');
  await publicLab.locator('#lab-next').click();assert.equal(await publicLab.locator('#lab-case').inputValue(),'v6-housing');
  await publicLab.locator('#lab-exit').click();assert.deepEqual(publicLabErrors,[]);await publicLab.close();
- const labPage=await browser.newPage({viewport:{width:1600,height:1000}}),labErrors=[];
+ const labPage=await legacyPage({viewport:{width:1600,height:1000}}),labErrors=[];
  labPage.on('pageerror',e=>labErrors.push(e.message));await labPage.goto('http://127.0.0.1:8765/?labHistory=1');
  await labPage.locator('#pause').click();await labPage.locator('#save').click();
  const normalSave=await labPage.evaluate(()=>localStorage.getItem('citysim-v1'));
@@ -460,6 +471,28 @@ try{
  assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);await labPage.locator('#lab-close').click();
  await labPage.locator('#lab-exit').click();assert.equal(await labPage.locator('#road-lab').isVisible(),false);assert.equal(await labPage.evaluate(()=>localStorage.getItem('citysim-v1')),normalSave);assert.deepEqual(labErrors,[]);await labPage.close();
  console.log('Road lab fixed-size deterministic capture and normal-save isolation passed');
+ // Unmodified production city: old road buttons absent; native tools always available.
+ {
+ const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>localStorage.setItem('citysim-v1',JSON.stringify({version:4,seed:'native-only',day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:Array.from({length:576},(_,i)=>({terrain:'grass',elevation:0,kind:i===300?'road':null,zone:null}))})));
+ await page.goto('http://127.0.0.1:8765/?city=1');
+ await page.locator('#pause').click();
+ for(const kind of ['citystreet','avenue','highway'])assert.equal(await page.locator('[data-tool='+kind+']').count(),0);
+ assert.equal(await page.locator('#graph-connect').isVisible(),true);assert.equal(await page.locator('#graph-curve').isVisible(),true);assert.equal(await page.locator('#graph-remove').isVisible(),true);
+ await page.locator('#graph-connect').click();
+ const box=await page.locator('#map').boundingBox(),cx=box.x+box.width/2,cy=box.y+box.height*.45;
+ await page.keyboard.press('Escape');
+ await page.locator('#graph-connect').click();
+ await page.mouse.click(cx-48,cy-72);await page.mouse.click(cx+48,cy-24);
+ assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await page.locator('#save').click();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(saved.nativeRoadOnly,true);assert.equal(saved.roadTopology.nativeLinks.length,1);
+ await page.locator('#lab-open').click();assert.equal(await page.locator('#lab-case').inputValue(),'n1-overview');
+ await page.locator('#lab-exit').click();assert.equal(await page.locator('#graph-connect').isVisible(),true);
+ assert.deepEqual(errors,[]);await page.close();
+ }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
  await focusPage.goto('http://127.0.0.1:8765/');await focusPage.locator('#road-lab').waitFor({state:'visible'});
