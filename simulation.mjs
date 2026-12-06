@@ -1340,7 +1340,7 @@ function accessRoads(s,k,roads=reachable(s)){
 }
 function roadTree(s,starts,roads=reachable(s)){
  const physical=nativePhysicalRoads(s);
- const prev=new Int32Array(N*N).fill(-1),distance=new Float64Array(N*N).fill(-1),queue=[];
+ const prev=new Int32Array(N*N).fill(-1),distance=physical.size?new Float64Array(N*N).fill(-1):new Int32Array(N*N).fill(-1),queue=[];
  if(!physical.size){
   for(const k of starts)if(roads.has(k)&&distance[k]<0){distance[k]=0;queue.push(k);}
   for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of roadNeighbors(s,k,N))if(roads.has(j)&&distance[j]<0){prev[j]=k;distance[j]=distance[k]+1;queue.push(j);}}
