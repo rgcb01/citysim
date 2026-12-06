@@ -40,3 +40,29 @@ import {createWorldVolumeIndex,nativeWorldVolumes,nativeBuildingHeight} from './
  assert.equal(JSON.stringify(s),before);assert.ok(nativeBuildingHeight('factory')>nativeBuildingHeight('home'));
 }
 console.log('World volumes: layered occupancy, vertical clearance, exact convex/swept footprints and native snapshot passed');
+
+import {inspectTerrainVolume} from './world-terrain-volume.mjs';
+import {initializeWorldTerrain} from './world-space.mjs';
+{
+ const n=16,s={size:n,tiles:Array.from({length:n*n},()=>({elevation:0,terrain:'grass'}))};
+ initializeWorldTerrain(s);
+ const polygon=[{x:7.25,y:7.5},{x:8.75,y:7.5},{x:8.75,y:8.5},{x:7.25,y:8.5}];
+ const q=(zMin,zMax,p=polygon)=>inspectTerrainVolume(s,{polygon:p,zMin,zMax});
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8, a+' != '+b);
+ let p=q(-1,1);assert.equal(p.error,null);assert.equal(p.relation,'intersecting');near(p.footprintArea,1.5);near(p.solidVolume,1.5);near(p.airVolume,1.5);
+ assert.equal(q(0,1).relation,'contact');assert.equal(q(1,2).relation,'above');assert.equal(q(-2,-1).relation,'buried');assert.equal(q(-1,0).relation,'buried-contact');
+ s.worldTerrain.waterLevel=.5;p=q(-1,1);near(p.waterVolume,.75);near(p.airVolume,.75);
+ // Analytic tilted plane z=x-8, crossing a chunk boundary. Over
+ // x=[7,9], y=[7,9], z=[0,1], solid volume is the triangular wedge.
+ for(let y=0;y<=n;y++)for(let x=0;x<=n;x++)s.worldTerrain.heights[y*(n+1)+x]=x-8;
+ s.worldTerrain.waterLevel=0;
+ const square=[{x:7,y:7},{x:9,y:7},{x:9,y:9},{x:7,y:9}];
+ p=q(0,1,square);near(p.minHeight,-1);near(p.maxHeight,1);near(p.solidVolume,1);near(p.airVolume,3);
+ p=q(-1,1,square);near(p.volume,8);near(p.solidVolume,4);near(p.waterVolume,1);near(p.airVolume,3);
+ const reversed=q(-1,1,[...square].reverse());near(reversed.solidVolume,p.solidVolume);near(reversed.waterVolume,p.waterVolume);
+ const diamond=[{x:8,y:7},{x:9,y:8},{x:8,y:9},{x:7,y:8}];
+ p=q(-1,1,diamond);near(p.footprintArea,2);near(p.solidVolume,2);near(p.waterVolume,1/3);near(p.airVolume,5/3);
+ assert.ok(q(0,1,square.map(v=>({...v,x:v.x-10}))).error);
+ assert.ok(q(1,1).error);
+}
+console.log('Terrain volume: exact clipped triangle extrema, solid/water/air partition, slopes, rotations and chunk seams passed');

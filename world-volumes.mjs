@@ -6,7 +6,7 @@ import {createWorldIndex,worldPolygonBounds} from './world-space.mjs';
 import {convexFootprintsOverlap,rectangleFootprint,NATIVE_ROAD_RESERVE} from './construction-space.mjs';
 import {prepareRoadFootprint,roadIntersectsPolygon} from './road-clearance.mjs';
 const EPS=1e-9;
-function validConvex(p){
+export function validConvex(p){
  if(!Array.isArray(p)||p.length<3||p.length>64||p.some(v=>!v||![v.x,v.y].every(Number.isFinite)))return false;
  let sign=0;
  for(let i=0;i<p.length;i++){
