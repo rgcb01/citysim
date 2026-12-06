@@ -430,6 +430,6 @@ console.log('Native frontage: actual free endpoint, zoning, building access, ser
  const citizen={id:3,home,job:shop,route},trips=dailyRoutine(citizen,s),trip=trips[0],car=carPosition(citizen,(trip.start+trip.end)/2,24,trips);assert.ok(car?.nativeConnector);assert.ok(Math.abs(car.y-12.62)<1e-7);
  assert.equal(s.roadTopology.graph.nodes.length,savedNodes);
  const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(nativePort(loaded,mid),port);assert.deepEqual(e.accessRoads(loaded,home),[mid]);
- assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(nativePort(loaded,mid),null);assert.ok(!e.active(loaded,home,e.reachable(loaded)));assert.equal(loaded.tiles[home].zone,'residential');
+ assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(nativePort(loaded,mid),null);assert.ok(!e.active(loaded,home,e.reachable(loaded)));assert.equal(loaded.tiles[e.id(18,11)].zone,'residential');
 }
 console.log('Native segment frontage: continuous zoning, intermediate service and traffic access, stable saved nodes and removal passed');
