@@ -1234,6 +1234,7 @@ function parallelRoadPlan(s,from,to,kind,level,options){
  return {cells,paths,parallel:true,spacing:gap,cost,error:null,changes:combine('changes'),links:combine('links'),anchors:combine('anchors'),micro:[],fine:false,gradeEdges:combine('gradeEdges'),profileEdits:combine('profileEdits'),ramps:(p.ramps||0)+(q.ramps||0)};
 }
 function plan(s,from,to,kind,mode="grid",level=0,options=null){
+ if(s.nativeRoadOnly===true&&isRoadTool(kind))return {error:'Legacy road construction is disabled. Use native roads.',cost:0,changes:[]};
  const p=planLegacy(s,from,to,kind,mode,level,options);
  if(p.error||!isRoadTool(kind)||!(s.nativeBuildings?.length||s.nativeParcels?.length))return p;
  // The retired parcel road tools use a conservative one-cell buffer until
@@ -1271,7 +1272,7 @@ function buildNativeConnection(s,from,to,options=null){
  const p=commitNativeConnection(s,from,to,options);if(p.error)return p;
  s.money-=p.cost;capitalSpend(s,'roads',p.cost);syncCitizens(s);return p;
 }
-function buildArea(s,from,to,kind,mode="grid",level=0,options=null){beginRoadMutation(s);try{return buildAreaLegacy(s,from,to,kind,mode,level,options);}finally{syncCityRoadGraph(s);}}
+function buildArea(s,from,to,kind,mode="grid",level=0,options=null){if(s.nativeRoadOnly===true&&isRoadTool(kind))return {error:'Legacy road construction is disabled. Use native roads.',cost:0,changes:[]};beginRoadMutation(s);try{return buildAreaLegacy(s,from,to,kind,mode,level,options);}finally{syncCityRoadGraph(s);}}
 function buildAreaLegacy(s,from,to,kind,mode="grid",level=0,options=null){
  const p=plan(s,from,to,kind,mode,level,options);if(p.error)return p;
  if(p.wallEdit){for(const e of p.edges){if(p.remove)delete s.tiles[e.owner][e.field];else s.tiles[e.owner][e.field]=true;}s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;}
