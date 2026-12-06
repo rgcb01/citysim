@@ -65,6 +65,20 @@ export function convexFootprintsOverlap(a,b){
 export function inspectBuildingFootprint(state,rectangle,{legacyRoadBlocked=()=>false,otherFootprints=[]}={}){
  const fail=error=>({error,polygon:[],cells:[],blockers:[],elevation:null});
  let polygon;try{polygon=rectangleFootprint(rectangle);}catch{return fail('Invalid building footprint');}
+ return inspectLandPolygon(state,polygon,{legacyRoadBlocked,otherFootprints});
+}
+// Convex world-space lots use exactly the same land constraints as buildings.
+export function inspectLandPolygon(state,polygon,{legacyRoadBlocked=()=>false,otherFootprints=[],otherPolygons=[]}={}){
+ const fail=error=>({error,polygon:[],cells:[],blockers:[],elevation:null});
+ if(!Array.isArray(polygon)||polygon.length<3||polygon.length>16||polygon.some(p=>!p||![p.x,p.y].every(Number.isFinite)))return fail('Invalid land polygon');
+ let sign=0;
+ for(let i=0;i<polygon.length;i++){
+  const a=polygon[i],b=polygon[(i+1)%polygon.length],c=polygon[(i+2)%polygon.length];
+  const turn=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
+  if(Math.abs(turn)<1e-9)return fail('Degenerate land polygon');
+  if(sign&&Math.sign(turn)!==sign)return fail('Non-convex land polygon');
+  sign=Math.sign(turn);
+ }
  const N=state.size,bounds=polygonBounds(polygon);
  if(!Number.isInteger(N)||bounds.xMin< -1e-9||bounds.yMin< -1e-9||bounds.xMax>N+1e-9||bounds.yMax>N+1e-9)return fail('Building leaves the map');
  const cells=[],blockers=[],levels=new Set();
@@ -85,6 +99,7 @@ export function inspectBuildingFootprint(state,rectangle,{legacyRoadBlocked=()=>
  for(const footprint of otherFootprints){
   if(convexFootprintsOverlap(polygon,rectangleFootprint(footprint)))blockers.push({type:'free-building',id:footprint.id});
  }
+ for(const other of otherPolygons)if(convexFootprintsOverlap(polygon,other.polygon))blockers.push({type:'parcel',id:other.id});
  return {error:blockers.length?'Building footprint is obstructed':null,polygon,cells,blockers,elevation:levels.size===1?[...levels][0]:null};
 }
 
