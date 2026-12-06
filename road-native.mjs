@@ -1,3 +1,4 @@
+import {cubicMotionPoint} from './road-motion.mjs';
 import {makeMotionCurve} from './road-motion.mjs';
 // Initial graph-native construction: a straight ordinary street between
 // two existing persistent nodes. Shared by gameplay and the integrated lab.
@@ -75,7 +76,10 @@ export function planNativeConnection(state,from,to,options=null){
    if(h.type!=='junction')return fail('Crossing needs greater vertical clearance');
    if(!nativeIds.has(edge.id))return fail('Snap to an existing legacy road node');
    if(first&&second)return fail('Coincident endpoints must share a node');
+   const v=cubicMotionPoint(points,h.t),w=cubicMotionPoint(g.edgePoints(edge.id),h.u),sine=Math.abs(v.dx*w.dy-v.dy*w.dx)/(Math.hypot(v.dx,v.dy)*Math.hypot(w.dx,w.dy));
+   if(sine<.35)return fail('Intersection angle is too shallow');
    const node=first||second||nodeAt(h.point);
+   if(!junctions.some(j=>j.id===node))junctions.push({...h.point,id:node});
    cut(incoming,h.t,node);
    if(!cuts.has(edge.id))cuts.set(edge.id,[]);
    cut(cuts.get(edge.id),h.u,node);
@@ -108,6 +112,7 @@ export function planNativeConnection(state,from,to,options=null){
   if(landCellConflict(t,{road:true,z:a.z}))return fail('Connection needs clear level land');
   cells.push({k,mask});
  }
+ if(nextLinks.length>2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
  const cost=Math.ceil(length*roadTypes.citystreet.cost);
  if(state.money<cost)return fail('Not enough funds');
  return {error:null,id,from,to,points,cost,cells,freeNodes,nextId,nextLinks,junctions,newIds};
