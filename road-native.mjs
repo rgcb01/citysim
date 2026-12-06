@@ -36,7 +36,7 @@ function nearbyPathDistances(graph,data,starts){
  }));
 }
 export function planNativeConnection(state,from,to,options=null){
- if(options?.profile==='tunnel-approach')return planNativeTunnelApproach(state,from,to);
+ if(options?.profile==='tunnel-approach'||options?.profile==='tunnel-access')return planNativeTunnelApproach(state,from,to,{build:options.profile==='tunnel-access'});
  const fail=error=>({error,cost:0});
  const N=state.size||Math.sqrt(state.tiles.length),shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
  let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[],elevated=options?.profile==='elevated',ramp=options?.profile==='ramp',tunnel=options?.profile==='tunnel',vertical=elevated||ramp||tunnel;
@@ -195,10 +195,14 @@ export function commitNativeConnection(state,from,to,options=null){
  syncCityRoadGraph(state,{enable:true});
  const topology=state.roadTopology;
  state.roadTopology={...topology,nextId:p.nextId,freeNodes:[...(topology.freeNodes||[]),...p.freeNodes],nativeLinks:p.nextLinks};
+ if(options?.profile==='tunnel-access')state.worldTerrain={...state.worldTerrain,revision:state.worldTerrain.revision+1};
  syncCityRoadGraph(state,{rebuild:true});return p;
 }
 export function removeNativeConnection(state,id){
  if(!state.roadTopology?.nativeLinks?.some(e=>e.id===id))return false;
- state.roadTopology={...state.roadTopology,nativeLinks:state.roadTopology.nativeLinks.filter(e=>e.id!==id)};
+ const link=state.roadTopology.nativeLinks.find(e=>e.id===id);
+ const removed=state.roadTopology.nativeLinks.filter(e=>e.id===id||link.profile==='tunnel'&&e.profile==='tunnel-access'&&(e.to===link.from||e.to===link.to));
+ state.roadTopology={...state.roadTopology,nativeLinks:state.roadTopology.nativeLinks.filter(e=>!removed.includes(e))};
+ if(removed.some(e=>e.profile==='tunnel-access')&&state.worldTerrain)state.worldTerrain={...state.worldTerrain,revision:state.worldTerrain.revision+1};
  syncCityRoadGraph(state,{enable:true,rebuild:true});return true;
 }
