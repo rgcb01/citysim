@@ -1,3 +1,4 @@
+import {validWorldTerrain,expandWorldTerrain,syncLegacyTerrainChanges} from './world-space.mjs';
 import {detectNativeBlocks as extractNativeBlocks,planNativeBlockInterior as inspectNativeBlockInterior} from './native-blocks.mjs';
 import {cubicMotionPoint,makeMotionCurve,sampleMotionCurve} from './road-motion.mjs';
 import {nativeRoadObstacles,parcelPolygon,inspectBuildingFootprint,nativeBuildingCellOccupied,validNativeBuildingGeometry,NATIVE_ROAD_RESERVE,inspectLandPolygon,nativeParcelCellOccupied} from './construction-space.mjs';
@@ -185,6 +186,7 @@ function expandLegacyMap(s){
  }
  const citizens=old.citizens.map(c=>({...c,home:mapKey(c.home),job:mapKey(c.job),shop:mapKey(c.shop),route:Array.isArray(c.route)?c.route.map(mapKey).filter(k=>k!==null):null,shoppingRoute:Array.isArray(c.shoppingRoute)?c.shoppingRoute.map(mapKey).filter(k=>k!==null):null}));
  const next={...old,size:N,tiles,citizens};
+ if(old.worldTerrain!==undefined){if(!validWorldTerrain(old.worldTerrain,24))return null;next.worldTerrain=expandWorldTerrain({...old,size:24},next,offset);}
  if(Array.isArray(old.nativeBuildings))next.nativeBuildings=old.nativeBuildings.map(b=>({...b,x:b.x+offset,y:b.y+offset}));
  if(Array.isArray(old.nativeParcels))next.nativeParcels=old.nativeParcels.map(b=>({...b,polygon:b.polygon.map(p=>({x:p.x+offset,y:p.y+offset}))}));
  if(old.lastIndustry?.consumption?.householdTrade?.stores){
@@ -196,7 +198,7 @@ function expandLegacyMap(s){
 }
 function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles))return null;
  if(N===128&&s.tiles.length===576){s=expandLegacyMap(s);if(!s)return null;}
- if(s.tiles.length!==N*N)return null;s.size=N;if(!validNativeParcelSave(s)||!validNativeBuildingSave(s))return null;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeRawStocks(s);normalizeGeology(s);normalizeModules(s);normalizeUrbanLots(s);normalizeDistricts(s);normalizeWalls(s);s.taxRates=taxRates(s);normalizeBudget(s);initializeInventories(s);syncCitizens(s);return s;}const next={...s,version:4,size:N,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeRawStocks(next);normalizeGeology(next);normalizeModules(next);normalizeUrbanLots(next);normalizeDistricts(next);normalizeWalls(next);next.taxRates=taxRates(next);normalizeBudget(next);initializeInventories(next);syncCitizens(next);return next;}
+ if(s.tiles.length!==N*N)return null;s.size=N;if(s.worldTerrain!==undefined&&!validWorldTerrain(s.worldTerrain,N))return null;if(!validNativeParcelSave(s)||!validNativeBuildingSave(s))return null;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeRawStocks(s);normalizeGeology(s);normalizeModules(s);normalizeUrbanLots(s);normalizeDistricts(s);normalizeWalls(s);s.taxRates=taxRates(s);normalizeBudget(s);initializeInventories(s);syncCitizens(s);return s;}const next={...s,version:4,size:N,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeRawStocks(next);normalizeGeology(next);normalizeModules(next);normalizeUrbanLots(next);normalizeDistricts(next);normalizeWalls(next);next.taxRates=taxRates(next);normalizeBudget(next);initializeInventories(next);syncCitizens(next);return next;}
 function reachable(s){
  const root=id(center,center),found=new Set([root]),queue=[root],physical=nativePhysicalRoads(s);
  for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of [...roadNeighbors(s,k,N),...(physical.get(k)?.keys()||[])])if(!found.has(j)){found.add(j);queue.push(j);}}
@@ -1309,6 +1311,7 @@ function buildAreaLegacy(s,from,to,kind,mode="grid",level=0,options=null){
     // Geological deposits stay with the parcel, regardless of surface cover.
    }else if(t.terrain==="forest")t.terrain="grass";
   }
+  syncLegacyTerrainChanges(s,p.changes);
   s.money-=p.cost;capitalSpend(s,"earthworks",p.cost);return p;
  }
  for(const k of p.changes){const t=s.tiles[k];if(isRoadTool(kind)){t.kind="road";if(t.roadType!==kind){delete t.roadProfile;delete t.roadFlow;}t.roadType=kind;t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;}else{t.zone=kind;delete t.zoneDensity;delete t.zoneFrontage;}}
