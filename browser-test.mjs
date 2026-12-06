@@ -512,6 +512,41 @@ try{
  await focusPage.mouse.click(px,py-2*z);assert.match(await focusPage.locator('#native-building-status').textContent(),/Building demolished · nb:1/);
  await focusPage.locator('#lab-reset').click();
  }
+
+ {
+ await focusPage.locator('#native-building-tools summary').click();
+ await focusPage.locator('#native-parcel-tools summary').click();
+ await focusPage.locator('#native-parcel-zone').selectOption('residential');
+ await focusPage.locator('#native-parcel-side').selectOption('left');
+ await focusPage.locator('#native-parcel-zone-tool').click();
+ await focusPage.locator('#lab-camera').click();
+ const box=await focusPage.locator('#map').boundingBox(),z=3.3*Math.min(box.width/1600,box.height/1000);
+ const cx=box.x+box.width/2,cy=box.y+box.height/2;
+ await focusPage.mouse.move(cx,cy);
+ assert.match(await focusPage.locator('#native-parcel-status').textContent(),/5 clear lots/);
+ await focusPage.mouse.click(cx,cy);
+ assert.match(await focusPage.locator('#native-parcel-status').textContent(),/5 lots created/);
+ const px=cx+36*z,py=cy-18*z;
+ await focusPage.locator('#native-parcel-build').click();
+ await focusPage.mouse.move(px,py);
+ assert.match(await focusPage.locator('#native-parcel-status').textContent(),/Building fits/);
+ await focusPage.mouse.click(px,py);
+ assert.match(await focusPage.locator('#native-parcel-status').textContent(),/Lot building placed · nb:1/);
+ await focusPage.locator('#native-parcel-remove').click();
+ await focusPage.mouse.click(px,py);
+ assert.match(await focusPage.locator('#native-parcel-status').textContent(),/Remove the building/);
+ await focusPage.mouse.click(px+1.58*24*z,py+1.58*12*z);
+ assert.match(await focusPage.locator('#native-parcel-status').textContent(),/Lot cleared/);
+ await focusPage.locator('#lab-compare').click();
+ const zoningCapture=await focusPage.locator('#lab-current').getAttribute('src');
+ assert.notEqual(zoningCapture,images.get('n1-clearance'));
+ await writeNative('visual-artifacts/native-construction-v1/adaptive-zoning.png',Buffer.from(zoningCapture.split(',')[1],'base64'));
+ await focusPage.locator('#lab-close').click();
+ await focusPage.locator('#lab-reset').click();
+ await focusPage.locator('#lab-compare').click();
+ assert.equal(await focusPage.locator('#lab-current').getAttribute('src'),images.get('n1-clearance'));
+ await focusPage.locator('#lab-close').click();
+ }
  assert.equal(await focusPage.evaluate(()=>localStorage.getItem('citysim-v1')),'protected-save');assert.deepEqual(focusErrors,[]);await focusPage.close();
  console.log('Native construction stress: all ten fixed captures, occupancy, persistent comparison, deterministic reset and save isolation passed');
 }finally{await browser?.close();server.kill();}
