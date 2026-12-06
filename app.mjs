@@ -1,6 +1,6 @@
 import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.56';
 import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.56';
-import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.56';
+import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,urbanFacadeFrame,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.56';
 import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.56';
 import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.56';
 import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.56';
@@ -675,9 +675,7 @@ function urbanGroundRect(x,y,w,h,color){
  polygon([localProject(x,y,.5),localProject(x+w,y,.5),localProject(x+w,y+h,.5),localProject(x,y+h,.5)],color);
 }
 function drawUrbanFootprint(bounds,b,root){
- const facing=urbanFront(state,root,roadCache).side,turn={south:0,west:1,north:2,east:3}[facing];
- const x=bounds.x,y=bounds.y,w=turn%2?bounds.height:bounds.width,h=turn%2?bounds.width:bounds.height;
- const world=(u,v)=>{u-=x;v-=y;return turn===0?[x+u,y+v]:turn===1?[x+h-v,y+u]:turn===2?[x+w-u,y+h-v]:[x+v,y+w-u];};
+ const {turn,x,y,w,h,world}=urbanFacadeFrame(bounds,urbanFront(state,root,roadCache).side);
  const at=(u,v,z=0)=>localProject(...world(u,v),z);
  const localSides=cameraFrontSides((rotation+turn)%4);
  const visible=(dx,dy)=>localSides.some(p=>p[0]===dx&&p[1]===dy);
@@ -732,7 +730,8 @@ function drawUrbanFootprint(bounds,b,root){
    const mid=Y+D/2,peak=H+8;
    polygon([at(X,Y,H),at(wallX,Y,H),at(wallX,mid,peak),at(X,mid,peak)],c(v===0?'#9e7763':'#75877e'));
    polygon([at(X,mid,peak),at(wallX,mid,peak),at(wallX,wallY,H),at(X,wallY,H)],c(v===0?'#bc9076':'#97a69a'));
-   polygon([at(wallX,Y,H),at(wallX,mid,peak),at(wallX,wallY,H)],roof);
+   if(visible(1,0))polygon([at(wallX,Y,H),at(wallX,mid,peak),at(wallX,wallY,H)],roof);
+   if(visible(-1,0))polygon([at(X,Y,H),at(X,mid,peak),at(X,wallY,H)],roof);
   }else if(garden||d>1&&v===2){
    volume(X+W*.24,Y+D*.24,W*.52,D*.52,H+5,c('#d0d7c9'));
   }else if(d>1&&!res&&!b.retail){
