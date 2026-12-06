@@ -1,5 +1,6 @@
+import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
 import {planNativeTunnelApproach} from './road-tunnel-approach.mjs';
-import {tunnelVolume} from './road-tunnel-geometry.mjs';
+import {tunnelVolume,tunnelAccessCut} from './road-tunnel-geometry.mjs';
 import {inspectTerrainVolume} from './world-terrain-volume.mjs';
 import {nativeWorldVolumes} from './world-volumes.mjs';
 import {planBridgePiers} from './bridge-supports.mjs';
@@ -36,7 +37,28 @@ function nearbyPathDistances(graph,data,starts){
  }));
 }
 export function planNativeConnection(state,from,to,options=null){
- if(options?.profile==='tunnel-approach')return planNativeTunnelApproach(state,from,to);
+ if(options?.profile==='tunnel-approach'){
+  const p=planNativeTunnelApproach(state,from,to);if(p.error||p.requiresDrainage)return p;
+  const fail=error=>({...p,error,cost:0});
+  if(!state.worldTerrain)return fail('Initialize native terrain first');
+  const shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),topology=(roadRuntime(state)?state:shadow).roadTopology,links=topology.nativeLinks||[],nodes=runtime.graph.serialize().nodes;
+  const tunnel=links.find(e=>e.profile==='tunnel'&&(e.from===to||e.to===to));
+  if(!tunnel||links.some(e=>e.profile==='tunnel-access'&&e.to===to))return fail('Tunnel endpoint already has an access');
+  let nextId=topology.nextId,freeNodes=[],ground=p.points[0];
+  if(typeof from!=='string'){
+   if(nodes.some(n=>Math.hypot(n.x-ground.x,n.y-ground.y,n.z-ground.z)<.025))return fail('Select the existing ground node');
+   from='rn:'+nextId++;freeNodes.push({id:from,...ground});
+  }
+  const id='re:'+nextId++,link={id,from,to,kind:'citystreet',points:p.points,profile:'tunnel-access',tunnelId:tunnel.id},cut=tunnelAccessCut(link,tunnel);
+  if(!cut)return fail('Invalid dry access geometry');
+  const work=inspectTerrainEarthwork(state,cut);
+  if(work.error||work.minDelta< -1e-8||work.wetArea>1e-8||Math.min(...cut.polygon.map(v=>cut.level+cut.gradeX*v.x+cut.gradeY*v.y))<work.waterLevel-1e-8)return fail('Access requires a dry cut without fill');
+  if(links.length>=2048||(topology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
+  const cost=Math.ceil(makeMotionCurve(p.points).length*100+work.cut*30);
+  if(state.money<cost)return fail('Not enough funds');
+  const portal=cubicMotionPoint(p.points,cut.endT);
+  return {...p,error:null,previewOnly:false,cost,cut:work.cut,coveredVolume:0,openPolygon:cut.polygon,coveredPolygon:[],portal:{x:portal.x,y:portal.y,z:cut.level+cut.gradeX*portal.x+cut.gradeY*portal.y},id,from,to,freeNodes,nextId,nextLinks:[...links,link],junctions:[],newIds:[id],terrainChanged:true};
+ }
  const fail=error=>({error,cost:0});
  const N=state.size||Math.sqrt(state.tiles.length),shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
  let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[],elevated=options?.profile==='elevated',ramp=options?.profile==='ramp',tunnel=options?.profile==='tunnel',vertical=elevated||ramp||tunnel;
@@ -195,10 +217,13 @@ export function commitNativeConnection(state,from,to,options=null){
  syncCityRoadGraph(state,{enable:true});
  const topology=state.roadTopology;
  state.roadTopology={...topology,nextId:p.nextId,freeNodes:[...(topology.freeNodes||[]),...p.freeNodes],nativeLinks:p.nextLinks};
+ if(p.terrainChanged)state.worldTerrain={...state.worldTerrain,revision:state.worldTerrain.revision+1};
  syncCityRoadGraph(state,{rebuild:true});return p;
 }
 export function removeNativeConnection(state,id){
  if(!state.roadTopology?.nativeLinks?.some(e=>e.id===id))return false;
- state.roadTopology={...state.roadTopology,nativeLinks:state.roadTopology.nativeLinks.filter(e=>e.id!==id)};
+ const removed=state.roadTopology.nativeLinks.filter(e=>e.id===id||e.tunnelId===id);
+ state.roadTopology={...state.roadTopology,nativeLinks:state.roadTopology.nativeLinks.filter(e=>e.id!==id&&e.tunnelId!==id)};
+ if(removed.some(e=>e.profile==='tunnel-access')&&state.worldTerrain)state.worldTerrain={...state.worldTerrain,revision:state.worldTerrain.revision+1};
  syncCityRoadGraph(state,{enable:true,rebuild:true});return true;
 }
