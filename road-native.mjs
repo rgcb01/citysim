@@ -1,3 +1,6 @@
+import {planBridgePiers} from './bridge-supports.mjs';
+import {pierVolume} from './bridge-support-geometry.mjs';
+import {roadIntersectsPolygon} from './road-clearance.mjs';
 import {inspectWorldCorridor} from './world-corridors.mjs';
 import {makeNativeVerticalProfile} from './road-vertical.mjs';
 import {worldCellIsLevel} from './world-space.mjs';
@@ -81,9 +84,11 @@ export function planNativeConnection(state,from,to,options=null){
    if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,data,[from,to]),radiusForEdge:v=>nativeIds.has(v.id)||v.id===id?RESERVE:v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
   }catch(err){return fail('Cannot validate elevated connection: '+err.message);}
   if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
-  const cost=Math.ceil(length*roadTypes.citystreet.cost*(ramp?2:3));
+  const supports=ramp?{piers:[],cost:0}:planBridgePiers(state,points);
+  if(supports.error)return fail(supports.error);
+  const cost=Math.ceil(length*roadTypes.citystreet.cost*(ramp?2:3))+supports.cost;
   if(state.money<cost)return fail('Not enough funds');
-  return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...oldLinks,{id,from,to,kind:'citystreet',points,profile:ramp?'ramp':'elevated'}],junctions:[],newIds:[id],corridor};
+  return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...oldLinks,{id,from,to,kind:'citystreet',points,profile:ramp?'ramp':'elevated',...(ramp?{}:{piers:supports.piers})}],junctions:[],newIds:[id],corridor};
  }
  const cuts=new Map(),incoming=[];
  const interior=t=>t>1e-6&&t<1-1e-6;
@@ -143,6 +148,7 @@ export function planNativeConnection(state,from,to,options=null){
   }
  }catch(err){return fail('Cannot validate connection: '+err.message);}
  const cells=[],footprint=roadLandFootprint(points);
+ if(oldLinks.some(e=>(e.piers||[]).some(p=>roadIntersectsPolygon(footprint.shape,pierVolume(e.points,p).polygon))))return fail('Connection intersects a bridge pier');
  if(nativeBuildingRoadObstacles(state,footprint.shape).length)return fail('Connection intersects a native building');
  if(nativeParcelRoadObstacles(state,footprint.shape).length)return fail('Connection intersects a native parcel');
  for(const {x,y,mask} of footprint.cells){
