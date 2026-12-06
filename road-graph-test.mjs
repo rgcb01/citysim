@@ -523,7 +523,7 @@ console.log('Native junctions: atomic multi-crossing, T junctions, curved subdiv
 
 import {makeNativeConstructionLab,NATIVE_STRESS_CASES} from './visual-lab.mjs';
 {
- const e=createEngine(64),s=makeNativeConstructionLab(e.fresh,e.buildNativeConnection,e.place);
+ const e=createEngine(128),s=makeNativeConstructionLab(e.fresh,e.buildNativeConnection,e.place);
  assert.equal(s.constructionLab,true);assert.equal(s.minute,720);assert.equal(s.pop,0);assert.equal(s.citizens.length,0);
  assert.equal(s.tiles.filter(t=>t.kind==='road').length,0);assert.ok(s.roadTopology.nativeLinks.length>30);
  assert.equal(NATIVE_STRESS_CASES.length,10);assert.equal(s.tiles.filter(t=>t.kind==='park').length,4);
