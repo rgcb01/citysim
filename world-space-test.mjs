@@ -140,3 +140,19 @@ console.log('World terrain brushes: radial edits, shared seams, persistence, ato
  s.worldTerrain={...s.worldTerrain,waterLevel:.5};assert.equal(worldCellIsLevel(s,2,2,0),false);
 }
 console.log('World water: exact clipped shorelines, depth queries, dry/wet construction guards, excavation and reclamation passed');
+
+{
+ const e=createEngine(24),s=e.fresh('world-live-compatibility');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;s.nativeRoadOnly=true;initializeWorldTerrain(s);
+ const initial=JSON.stringify(s);
+ assert.ok(e.buildArea(s,{x:4,y:4},{x:5,y:5},'flatten').error);
+ assert.equal(JSON.stringify(s),initial);
+ assert.equal(applyWorldBrush(s,{x:8,y:8,radius:2,strength:1,mode:'lower'}).error,null);
+ assert.ok(e.place(s,8,8,'park'));
+ assert.ok(e.plan(s,{x:8,y:8},{x:8,y:8},'residential').error);
+ assert.ok(e.plan(s,{x:8,y:8},{x:9,y:8},'footpath').error);
+ assert.equal(e.place(s,3,3,'park'),null);
+ assert.equal(e.plan(s,{x:4,y:4},{x:4,y:4},'residential').error,null);
+}
+console.log('World live terrain: legacy earthwork disabled and compatibility construction guarded by native surface');
