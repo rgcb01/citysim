@@ -1,3 +1,4 @@
+import './road-ramp-test.mjs';
 import './road-elevated-test.mjs';
 import './road-vertical-test.mjs';
 import './world-corridor-test.mjs';
