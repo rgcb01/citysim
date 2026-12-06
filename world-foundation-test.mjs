@@ -31,5 +31,6 @@ import {planWorldFoundation,planWorldExcavation} from './world-foundation.mjs';
  s.tiles[8*24+8].kind='park';assert.ok(planWorldExcavation(s,{polygon,zMin:-2,zMax:-1,mode:'buried'}).error);
  const elsewhere=polygon.map(v=>({...v,y:v.y+8}));assert.equal(planWorldFoundation(s,{polygon:elsewhere}).error,null);
  s.money=0;assert.equal(planWorldFoundation(s,{polygon:elsewhere}).error,'Not enough funds');
+ assert.equal(planWorldExcavation(s,{polygon:elsewhere,zMin:-2,zMax:-1,mode:'buried'}).error,'Not enough funds');
 }
 console.log('World foundations: exact cut/fill, support envelopes, excavation cover, water, existing occupancy, budget and pure previews passed');
