@@ -175,6 +175,47 @@ export function makePlayableRoadLab(fresh,buildArea,prepareCity=null){
  road([0,12],[-4,8],'citystreet','diagonal');road([0,12],[4,8],'citystreet','diagonal');road([0,12],[0,17]);
  s.money=1000000;if(prepareCity)prepareCity(s);return s;
 }
+// Stable regression fixture. Append new cases in unused areas or introduce
+// another fixture ID; do not change existing geometry or camera framing.
+export const NATIVE_STRESS_ID='native-construction-v1';
+export const NATIVE_STRESS_CASES=[
+ {id:'n1-overview',name:'All native construction cases',x:0,y:0,zoom:.75,notes:'Production native roads only · no city simulation'},
+ {id:'n1-lines',name:'01 · Straight and diagonal',x:-16,y:-16,zoom:3.3,notes:'Inspect endpoints, curb width and diagonal alignment.'},
+ {id:'n1-curves',name:'02 · Free curves',x:0,y:-16,zoom:3.3,notes:'Inspect both curve directions, smooth edges and stripe continuity.'},
+ {id:'n1-cross',name:'03 · Automatic X junction',x:16,y:-16,zoom:3.3,notes:'Four native branches; check asphalt and corners.'},
+ {id:'n1-tee',name:'04 · Automatic T junction',x:-16,y:0,zoom:3.3,notes:'Endpoint snaps to an existing segment; inspect sidewalk joins.'},
+ {id:'n1-multiple',name:'05 · Multiple crossings',x:0,y:0,zoom:3.3,notes:'One construction crosses two existing roads atomically.'},
+ {id:'n1-parallel',name:'06 · Parallel roads',x:16,y:0,zoom:3.3,notes:'Separate roads with close spacing, including subparcel positioning.'},
+ {id:'n1-chain',name:'07 · Connected curves',x:-16,y:16,zoom:3.3,notes:'Check tangent continuity and joins between independently built curves.'},
+ {id:'n1-clearance',name:'08 · Road and building clearance',x:0,y:16,zoom:3.3,notes:'Real building and road placement; use occupancy overlay to inspect reservations.'},
+ {id:'n1-blocks',name:'09 · Connected blocks',x:16,y:16,zoom:3.3,notes:'Nine automatic intersections; look for gaps, overlapping curb and abrupt cuts.'}
+];
+export function makeNativeConstructionLab(fresh,buildNative,place){
+ const s=makeRoadLab(fresh,SPATIAL_LAB_ID),c=Math.floor(s.size/2);
+ s.seed=NATIVE_STRESS_ID;s.constructionLab=true;s.money=1000000;s.pop=0;s.citizens=[];s.minute=720;
+ // The fixture never authors road tiles or graph edges directly.
+ delete s.roadTopology;delete s.roadGeometry;
+ const p=(cx,cy,x,y)=>({x:c+cx+x,y:c+cy+y,z:0});
+ const road=(cx,cy,a,b,control=null)=>{
+  const r=buildNative(s,typeof a==='string'?a:p(cx,cy,...a),typeof b==='string'?b:p(cx,cy,...b),control?{control:p(cx,cy,...control)}:null);
+  if(r.error)throw Error('Native fixture '+cx+','+cy+' '+a+' → '+b+': '+r.error);
+  return r;
+ };
+ road(-16,-16,[-5,-3],[5,-3]);road(-16,-16,[-5,0],[5,4]);
+ road(0,-16,[-5,-3],[5,-3],[0,0]);road(0,-16,[-5,3],[5,3],[0,0]);
+ road(16,-16,[-5,0],[5,0]);road(16,-16,[0,-5],[0,5]);
+ road(-16,0,[-5,0],[5,0]);road(-16,0,[0,-5],[0,0]);
+ for(const y of [-3,3])road(0,0,[-5,y],[5,y]);
+ road(0,0,[0,-5],[0,5]);
+ for(const y of [-2.95,-2.05,.9,2.7])road(16,0,[-5,y],[5,y]);
+ const chain=road(-16,16,[-6,-2],[0,0],[-3,0]);road(-16,16,chain.to,[6,2],[3,0]);
+ road(0,16,[-5,0],[5,0]);
+ for(const x of [-4,-1,2,4]){const error=place(s,c+x,c+18,'park');if(error)throw Error('Native clearance building: '+error);}
+ for(const y of [-4,0,4])road(16,16,[-6,y],[6,y]);
+ for(const x of [-4,0,4])road(16,16,[x,-6],[x,6]);
+ s.money=1000000;return s;
+}
+export const NATIVE_STRESS_GROUP={id:NATIVE_STRESS_ID,label:'Native construction · stress test',cases:NATIVE_STRESS_CASES};
 export const CURRENT_LAB_GROUPS=[
  {id:URBAN_LAB_ID,label:'Roads · living city',cases:URBAN_LAB_CASES},
  {id:BUILDING_LAB_ID,label:'Buildings',cases:BUILDING_LAB_CASES},
