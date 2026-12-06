@@ -2,7 +2,7 @@
 // Every edited vertex affects all adjacent triangles. Reserve those cells
 // conservatively until full terrain/structure volume collision is available.
 import {deriveWorldTerrain,validWorldTerrain,WORLD_CHUNK_SIZE,createWorldSurface} from './world-space.mjs';
-import {parcelPolygon,nativeRoadObstacles,nativeBuildingObstacles,nativeParcelObstacles} from './construction-space.mjs';
+import {parcelPolygon,nativeRoadObstacles,nativeBuildingObstacles,nativeParcelObstacles,convexFootprintsOverlap} from './construction-space.mjs';
 const MODES=['raise','lower','smooth','level'];
 export function planWorldBrush(state,{x,y,radius=3,strength=.25,mode='raise',target}={}){
  const fail=error=>({error,changes:[],cells:[],chunks:[],cost:0});
@@ -28,7 +28,7 @@ export function planWorldBrush(state,{x,y,radius=3,strength=.25,mode='raise',tar
  const blockers=[];
  for(const k of cells){
   const t=state.tiles[k],poly=parcelPolygon(k%n,Math.floor(k/n));
-  if(!t||t.kind||t.zone||t.urbanOwner!==undefined||t.wallEast||t.wallSouth||t.overpass||t.roadDeck||t.terrain==='water'||old.materials[k]==='water'||nativeRoadObstacles(state,poly).length||nativeBuildingObstacles(state,poly).length||nativeParcelObstacles(state,poly).length)blockers.push(k);
+  if(!t||t.kind||t.zone||t.urbanOwner!==undefined||t.wallEast||t.wallSouth||t.overpass||t.roadDeck||t.terrain==='water'||old.materials[k]==='water'||nativeRoadObstacles(state,poly).length||nativeBuildingObstacles(state,poly).length||nativeParcelObstacles(state,poly).length||(state.worldCavities||[]).some(c=>convexFootprintsOverlap(poly,c.polygon)))blockers.push(k);
  }
  const volume=changes.reduce((s,c)=>s+Math.abs(c.after-c.before),0),cost=Math.ceil(volume*30);
  const error=blockers.length?'Terrain brush intersects protected land':!changes.length?'No terrain changes':!Number.isFinite(state.money)||state.money<cost?'Not enough funds':null;
