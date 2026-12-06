@@ -452,3 +452,20 @@ import {urbanFacadeFrame} from './road-geometry.mjs';
  assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(e.urbanFront(loaded,h).road,null);
 }
 console.log('Urban facade: four bounded rotations, native frontage, opposite sides and reload passed');
+
+import {nativeAlignment} from './road-graph.mjs';
+{
+ const e=createEngine(24),s=e.fresh('native-curve');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;const a=e.id(12,12);s.tiles[a].kind='road';syncCityRoadGraph(s,{enable:true});
+ const from=s.roadTopology.anchors[a],end=point(20.5,12.5),control=point(16.5,18.5-1),o={control};
+ const before=JSON.stringify(s),p=e.planNativeConnection(s,from,end,o);assert.equal(p.error,null);assert.equal(JSON.stringify(s),before);
+ assert.ok(p.cost>e.planNativeConnection(s,from,end).cost);
+ const r=e.buildNativeConnection(s,from,end,o);assert.equal(r.error,null);
+ const middle=cubicRoadPoint(r.points,.5);assert.ok(middle.y>14.5);assert.ok(e.roadMicroMask(s,e.id(Math.floor(middle.x),Math.floor(middle.y))));
+ const k=e.id(Math.floor(middle.x),Math.floor(middle.y)),port=nativePort(s,k);assert.ok(port);assert.ok(port.y>14);
+ assert.ok(e.reachable(s).has(k));assert.ok(nativeTrafficTransition(s,a,k));
+ assert.deepEqual(e.migrate(JSON.parse(JSON.stringify(s))).roadTopology.nativeLinks,s.roadTopology.nativeLinks);
+ assert.equal(nativeAlignment(point(0,0),point(8,0),point(-1,5)),null);
+ assert.ok(e.removeNativeConnection(s,r.id));assert.equal(nativePort(s,k),null);
+}
+console.log('Native curve: exact controls, cost, footprint, access and persistence passed');
