@@ -698,3 +698,40 @@ console.log('Persistent native parcels: stable geometry, no duplicate reservatio
  assert.ok(e.removeNativeBuilding(loaded,built.building.id));assert.ok(e.removeNativeParcel(loaded,lot.id));
 }
 console.log('Native parcel buildings: automatic fitting, zone compatibility, ownership, containment, rollback and persistence passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-blocks');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const road=(a,b,options=null)=>{const r=e.buildNativeConnection(s,a,b,options);assert.equal(r.error,null);return r;};
+ const a=road(point(4,4),point(12,4));
+ const b=road(a.to,point(12,12));
+ const c=road(b.to,point(4,12));
+ assert.equal(e.detectNativeBlocks(s).length,0);
+ const d=road(c.to,a.from);
+ let blocks=e.detectNativeBlocks(s);
+ assert.equal(blocks.length,1);assert.ok(Math.abs(blocks[0].area-64)<1e-7);
+ assert.equal(blocks[0].roadIds.length,4);
+ const initial=JSON.stringify(s);
+ assert.deepEqual(e.detectNativeBlocks(s),blocks);assert.equal(JSON.stringify(s),initial);
+ const spur=road(point(8,4),point(8,7));
+ blocks=e.detectNativeBlocks(s);assert.equal(blocks.length,1);assert.ok(Math.abs(blocks[0].area-64)<1e-7);
+ assert.ok(blocks[0].interiorRoadIds.includes(spur.id));
+ assert.ok(e.removeNativeConnection(s,spur.id));
+ const split=road(point(8,4),point(8,12));
+ blocks=e.detectNativeBlocks(s);assert.equal(blocks.length,2);assert.ok(blocks.every(f=>Math.abs(f.area-32)<1e-7));
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);assert.deepEqual(e.detectNativeBlocks(loaded),blocks);
+ assert.ok(e.removeNativeConnection(s,split.id));assert.equal(e.detectNativeBlocks(s).length,1);
+ assert.ok(e.removeNativeConnection(s,b.id));assert.equal(e.detectNativeBlocks(s).length,0);
+}
+{
+ const e=createEngine(24),s=e.fresh('curved-native-block');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const a=e.buildNativeConnection(s,point(5,6),point(13,6),{control:point(9,3)});assert.equal(a.error,null);
+ const b=e.buildNativeConnection(s,a.to,point(13,14));assert.equal(b.error,null);
+ const c=e.buildNativeConnection(s,b.to,point(5,14));assert.equal(c.error,null);
+ const d=e.buildNativeConnection(s,c.to,a.from);assert.equal(d.error,null);
+ const blocks=e.detectNativeBlocks(s);assert.equal(blocks.length,1);assert.ok(blocks[0].area>64);assert.ok(blocks[0].polygon.some(p=>p.y<5.9));
+}
+console.log('Native blocks: open chains, closed faces, interior spurs, subdivision, removal, curved boundaries and reload passed');
