@@ -1,3 +1,4 @@
+import {initializeWorldTerrain} from './world-space.mjs';
 import {rectangleFootprint} from './construction-space.mjs';
 import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.60';
 import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,makeNativeConstructionLab,NATIVE_STRESS_ID,NATIVE_STRESS_GROUP,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.60';
@@ -11,7 +12,7 @@ const labQuery=new URLSearchParams(location.search),showLabHistory=labQuery.get(
 const legacyRoadEditing=false;
 const nativeFocus=labQuery.get('lab')==='native'||(!labQuery.has('city')&&!showLabHistory&&(!legacyRoadEditing||labQuery.get('lab')!=='structures'));
 let state=fresh(nativeFocus?'construction-workspace':randomSeed());if(!nativeFocus)try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
-state.nativeRoadOnly=!legacyRoadEditing;
+state.nativeRoadOnly=!legacyRoadEditing;if(!legacyRoadEditing)initializeWorldTerrain(state);
 let rotation=0;
 let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 const labGroups=nativeFocus?[NATIVE_STRESS_GROUP]:showLabHistory?[...HISTORICAL_LAB_GROUPS,...CURRENT_LAB_GROUPS]:legacyRoadEditing?CURRENT_LAB_GROUPS:[NATIVE_STRESS_GROUP];
@@ -1515,7 +1516,7 @@ window.addEventListener('keydown',e=>{if(isRoadTool(tool)&&!e.target.matches?.('
 $('camera-left').onclick=()=>rotateCamera(-1);$('camera-right').onclick=()=>rotateCamera(1);
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';refresh();};$('speed').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('speed').textContent=speed+'×';};
 function save(){if(labSession){say('Lab is temporary. Use Capture PNG or return to your city.');return;}try{localStorage.setItem('citysim-v1',JSON.stringify(state));say('Town saved locally');}catch{say('Local storage unavailable');}}
-$('save').onclick=save;$('reset').onclick=()=>{if(labSession){resetLab();return;}const seed=prompt('Enter a world seed, or leave blank for a random map. This replaces the local save.','');if(seed!==null){state=fresh(seed.trim()||randomSeed());state.nativeRoadOnly=!legacyRoadEditing;setGraphSplitMode(false);selected=null;hover=null;brush=null;drag=null;moduleBuild=null;inspectOpen=false;pan={x:0,y:0};zoom=1;save();refresh();}};
+$('save').onclick=save;$('reset').onclick=()=>{if(labSession){resetLab();return;}const seed=prompt('Enter a world seed, or leave blank for a random map. This replaces the local save.','');if(seed!==null){state=fresh(seed.trim()||randomSeed());state.nativeRoadOnly=!legacyRoadEditing;if(!legacyRoadEditing)initializeWorldTerrain(state);setGraphSplitMode(false);selected=null;hover=null;brush=null;drag=null;moduleBuild=null;inspectOpen=false;pan={x:0,y:0};zoom=1;save();refresh();}};
 function labCamera(width=w,height=h){
  const view=allLabCases.find(v=>v.id===labCase)||allLabCases[0];
  $('lab-case-info').textContent=(allLabCases.indexOf(view)+1)+' / '+allLabCases.length+' · '+(view.notes||view.name);
@@ -1525,7 +1526,7 @@ function labCamera(width=w,height=h){
 function labClear(){selected=null;hover=null;brush=null;drag=null;moduleBuild=null;inspectOpen=false;tool='inspect';document.querySelectorAll('[data-tool]').forEach(el=>{el.classList.toggle('selected',el.dataset.tool==='inspect');el.setAttribute('aria-pressed',String(el.dataset.tool==='inspect'));});}
 function resetLab(){
  setGraphSplitMode(false);
- const prepare=s=>{initializeInventories(s);syncCitizens(s);};state=focusedLab()?makeNativeConstructionLab(fresh,buildNativeConnection,place):labFixture()===PLAYABLE_ROAD_LAB_ID?makePlayableRoadLab(fresh,buildArea,prepare):makeRoadLab(fresh,labFixture(),prepare);if(labFixture()===URBAN_LAB_ID)state.minute=allLabCases.find(v=>v.id===labCase).minute;$('lab-fixture-label').textContent='LAB · '+labFixture();paused=true;$('pause').textContent='Resume';roadLevel=$('lab-tunnels').checked?-1:0;$('road-level').value=String(roadLevel);state.nativeRoadOnly=!legacyRoadEditing;labClear();labCamera();refresh();setOverlay('none');updateSpatialInfo();say('Lab · '+labFixture()+' · fixed fixture');
+ const prepare=s=>{initializeInventories(s);syncCitizens(s);};state=focusedLab()?makeNativeConstructionLab(fresh,buildNativeConnection,place):labFixture()===PLAYABLE_ROAD_LAB_ID?makePlayableRoadLab(fresh,buildArea,prepare):makeRoadLab(fresh,labFixture(),prepare);if(labFixture()===URBAN_LAB_ID)state.minute=allLabCases.find(v=>v.id===labCase).minute;$('lab-fixture-label').textContent='LAB · '+labFixture();paused=true;$('pause').textContent='Resume';roadLevel=$('lab-tunnels').checked?-1:0;$('road-level').value=String(roadLevel);state.nativeRoadOnly=!legacyRoadEditing;if(!legacyRoadEditing)initializeWorldTerrain(state);labClear();labCamera();refresh();setOverlay('none');updateSpatialInfo();say('Lab · '+labFixture()+' · fixed fixture');
 }
 function syncNativeRoadButtons(){for(const key of ['graph-connect','graph-curve','graph-remove'])$(key).hidden=legacyRoadEditing&&!graphDiagnostic&&!focusedLab();$('graph-split').hidden=!graphDiagnostic&&!focusedLab();}
 function enterLab(){
