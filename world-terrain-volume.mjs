@@ -83,6 +83,7 @@ export function inspectTerrainVolume(state,{polygon,zMin,zMax}={}){
   }
  }
  if(footprintArea<=EPS)return fail('Degenerate terrain volume');
+ // The three volume classes partition the entire clipped prism.
  const volume=footprintArea*(zMax-zMin);
  solidVolume=Math.min(volume,Math.max(0,solidVolume));
  waterVolume=Math.min(volume-solidVolume,Math.max(0,waterVolume));

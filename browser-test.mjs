@@ -475,7 +475,7 @@ try{
  {
  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.addInitScript(()=>localStorage.setItem('citysim-v1',JSON.stringify({version:4,seed:'native-only',day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:Array.from({length:576},(_,i)=>({terrain:'grass',elevation:0,kind:i===300?'road':null,zone:null}))})));
+ await page.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify({version:4,seed:'native-only',day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:Array.from({length:576},(_,i)=>({terrain:'grass',elevation:0,kind:i===300?'road':null,zone:null}))}));});
  await page.goto('http://127.0.0.1:8765/?city=1');
  await page.locator('#pause').click();
  for(const kind of ['citystreet','avenue','highway'])assert.equal(await page.locator('[data-tool='+kind+']').count(),0);
@@ -489,8 +489,28 @@ try{
  await page.locator('#save').click();
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
  assert.equal(saved.nativeRoadOnly,true);assert.equal(saved.roadTopology.nativeLinks.length,1);
+ assert.equal(await page.locator('[data-tool=flatten]').count(),0);
+ await page.locator('[data-group=terrain]').click();
+ await page.locator('#world-brush-tools summary').click();
+ assert.equal(await page.locator('#city-world-brush-slot #world-brush-tools').isVisible(),true);
+ await page.locator('#world-brush-radius').fill('2');await page.locator('#world-brush-strength').fill('1');
+ await page.locator('#world-brush-mode').selectOption('lower');await page.locator('#world-brush-active').click();
+ await page.mouse.move(cx+96,cy+60);
+ assert.match(await page.locator('#world-brush-status').textContent(),/vertices ·/);
+ await page.mouse.click(cx+96,cy+60);
+ assert.match(await page.locator('#world-brush-status').textContent(),/vertices changed/);
+ await page.locator('#save').click();
+ const edited=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.equal(edited.worldTerrain.revision,saved.worldTerrain.revision+1);
+ assert.ok(edited.worldTerrain.heights.some(h=>h<0));assert.ok(edited.money<saved.money);
+ assert.ok(edited.pendingCapital.earthworks>0);
+ await page.reload();await page.locator('#pause').click();await page.locator('#save').click();
+ const reloaded=await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ assert.deepEqual(reloaded.worldTerrain,edited.worldTerrain);
  await page.locator('#lab-open').click();assert.equal(await page.locator('#lab-case').inputValue(),'n1-overview');
  await page.locator('#lab-exit').click();assert.equal(await page.locator('#graph-connect').isVisible(),true);
+ await page.locator('#save').click();
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')).worldTerrain),edited.worldTerrain);
  assert.deepEqual(errors,[]);await page.close();
  }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
