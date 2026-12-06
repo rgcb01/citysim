@@ -4,6 +4,7 @@
 // enclose a face and are removed from the half-edge traversal.
 import {splitCubic} from './road-graph.mjs';
 import {cubicMotionPoint} from './road-motion.mjs';
+import {NATIVE_ROAD_RESERVE,nativeRoadObstacles} from './construction-space.mjs';
 const EPS=1e-8;
 const area=p=>p.reduce((sum,v,i)=>{const q=p[(i+1)%p.length];return sum+v.x*q.y-q.x*v.y;},0)/2;
 function flatten(points){
@@ -98,4 +99,39 @@ export function detectNativeBlocks(state){
   }
  }
  return blocks.sort((a,b)=>a.id.localeCompare(b.id));
+}
+
+// Conservative convex interior: clip against every inward offset edge.
+// For concave blocks this is only a kernel, never the complete land polygon.
+// Holes and interior roads require polygon subtraction in a later stage.
+function clipInward(poly,a,b,offset){
+ const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+ if(len<EPS)return poly;
+ const dist=p=>(dx*(p.y-a.y)-dy*(p.x-a.x))/len-offset;
+ const result=[];
+ for(let i=0;i<poly.length;i++){
+  const p=poly[i],q=poly[(i+1)%poly.length],u=dist(p),v=dist(q);
+  if(u>=-EPS)result.push(p);
+  if((u>EPS&&v< -EPS)||(u< -EPS&&v>EPS)){const t=u/(u-v);result.push({x:p.x+t*(q.x-p.x),y:p.y+t*(q.y-p.y)});}
+ }
+ return result.filter((p,i)=>i===0||Math.hypot(p.x-result[i-1].x,p.y-result[i-1].y)>EPS);
+}
+export function planNativeBlockInterior(state,blockId,{setback=.1}={}){
+ const fail=(error,block=null)=>({error,block,polygon:[],area:0,coverage:0});
+ if(!Number.isFinite(setback)||setback<0||setback>3)return fail('Invalid block setback');
+ const block=detectNativeBlocks(state).find(b=>b.id===blockId);
+ if(!block)return fail('Choose a native block');
+ if(block.holes.length||block.interiorRoadIds.length)return fail('Block requires interior road or hole subtraction',block);
+ const boundary=block.polygon;
+ const xs=boundary.map(p=>p.x),ys=boundary.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+ const convex=boundary.every((p,i)=>{const q=boundary[(i+1)%boundary.length],r=boundary[(i+2)%boundary.length];return (q.x-p.x)*(r.y-q.y)-(q.y-p.y)*(r.x-q.x)>=-EPS;});
+ // The 0.02 margin exceeds the flattening tolerance. Independently
+ // verify clearance against the actual swept cubic roads before returning.
+ const offset=NATIVE_ROAD_RESERVE+setback+.02;
+ let polygon=[{x:x0,y:y0},{x:x1,y:y0},{x:x1,y:y1},{x:x0,y:y1}];
+ for(let i=0;i<boundary.length&&polygon.length>=3;i++)polygon=clipInward(polygon,boundary[i],boundary[(i+1)%boundary.length],offset);
+ const size=polygon.length>=3?area(polygon):0;
+ if(size<=EPS)return fail('No conservative interior remains',block);
+ if(nativeRoadObstacles(state,polygon).length)return fail('Interior overlaps a road footprint',block);
+ return {error:null,block,polygon,area:size,coverage:size/block.area,offset,conservative:!convex};
 }
