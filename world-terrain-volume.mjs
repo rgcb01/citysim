@@ -38,6 +38,31 @@ function positiveHeightIntegral(poly,level){
 function solidBetween(p,lo,hi){
  return hi>lo?Math.max(0,positiveHeightIntegral(p,lo)-positiveHeightIntegral(p,hi)):0;
 }
+// Exact proposed cut and fill to a horizontal plane. This is a planning
+// integral; a separate terrain operation must implement the cut/fill.
+export function inspectTerrainEarthwork(state,{polygon,level}={}){
+ if(!validConvex(polygon)||!Number.isFinite(level))return {error:'Invalid earthwork footprint'};
+ const bounds=worldPolygonBounds(polygon),n=state.size;
+ if(bounds.xMin<0||bounds.yMin<0||bounds.xMax>n||bounds.yMax>n)return {error:'Footprint leaves the world'};
+ const surface=createWorldSurface(state),sign=Math.sign(polygon.reduce((s,v,i)=>{const q=polygon[(i+1)%polygon.length];return s+v.x*q.y-v.y*q.x;},0));
+ let footprintArea=0,cut=0,fill=0,minHeight=Infinity,maxHeight=-Infinity,wetArea=0;
+ const waterLevel=surface.sample(0,0).waterLevel;
+ for(let y=Math.floor(bounds.yMin);y<Math.ceil(bounds.yMax);y++)for(let x=Math.floor(bounds.xMin);x<Math.ceil(bounds.xMax);x++){
+  const cell=surface.cellTriangles(x,y);
+  for(const triangle of cell.triangles){
+   const p=clipFootprint(triangle,polygon,sign),a=area(p);
+   if(a<=EPS)continue;
+   footprintArea+=a;
+   for(const v of p){minHeight=Math.min(minHeight,v.z);maxHeight=Math.max(maxHeight,v.z);}
+   cut+=positiveHeightIntegral(p,level);
+   fill+=positiveHeightIntegral(p.map(v=>({...v,z:-v.z})),-level);
+   if(cell.material==='water')wetArea+=area(clip(p,v=>waterLevel-v.z));
+   else if(p.some(v=>v.z<waterLevel-EPS))wetArea+=area(clip(p,v=>waterLevel-v.z));
+  }
+ }
+ if(footprintArea<=EPS)return {error:'Degenerate earthwork footprint'};
+ return {error:null,footprintArea,cut,fill,minHeight,maxHeight,meanHeight:level+(cut-fill)/footprintArea,wetArea,waterLevel};
+}
 export function inspectTerrainVolume(state,{polygon,zMin,zMax}={}){
  const fail=error=>({error});
  if(!validConvex(polygon)||!Number.isFinite(zMin)||!Number.isFinite(zMax)||zMax-zMin<=EPS)return fail('Invalid terrain volume');
