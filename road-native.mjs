@@ -5,7 +5,7 @@ import {makeMotionCurve} from './road-motion.mjs';
 import {createRoadGraph,syncCityRoadGraph,reconcileRoadTopology,nativeAlignment,splitCubic} from './road-graph.mjs';
 import {roadRuntime} from './road-runtime.mjs';
 import {roadConflicts} from './road-clearance.mjs';
-import {NATIVE_ROAD_RESERVE,roadLandFootprint,nativeOccupancyMask,landCellConflict,nativeBuildingRoadObstacles} from './construction-space.mjs';
+import {NATIVE_ROAD_RESERVE,roadLandFootprint,nativeOccupancyMask,landCellConflict,nativeBuildingRoadObstacles,nativeParcelRoadObstacles} from './construction-space.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {roadTypes} from './traffic.mjs';
 import {cubicCrossings} from './road-intersections.mjs';
@@ -107,6 +107,7 @@ export function planNativeConnection(state,from,to,options=null){
  }catch(err){return fail('Cannot validate connection: '+err.message);}
  const cells=[],footprint=roadLandFootprint(points);
  if(nativeBuildingRoadObstacles(state,footprint.shape).length)return fail('Connection intersects a native building');
+ if(nativeParcelRoadObstacles(state,footprint.shape).length)return fail('Connection intersects a native parcel');
  for(const {x,y,mask} of footprint.cells){
   if(x<0||y<0||x>=N||y>=N)return fail('Connection leaves the map');
   const k=y*N+x,t=state.tiles[k];

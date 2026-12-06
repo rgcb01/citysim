@@ -622,3 +622,79 @@ console.log('Native building entities: atomic placement, shared road clearance, 
  assert.ok(e.removeNativeConnection(s,curve.id));assert.equal(e.alignNativeBuilding(s,box(17,12)),null);
 }
 console.log('Native building alignment: road sides, tangent, curved clearance, pure preview, blocked sites and reload passed');
+
+{
+ const e=createEngine(24),s=e.fresh('adaptive-native-parcels');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const line=e.buildNativeConnection(s,point(3,6),point(13,6));assert.equal(line.error,null);
+ const snapshot=JSON.stringify(s);
+ const p=e.planNativeParcels(s,line.id,{width:1.4,depth:1.2});
+ assert.equal(p.error,null);assert.ok(p.parcels.length>=8);assert.equal(p.rejected.length,0);
+ assert.ok(p.parcels.some(v=>v.side==='left')&&p.parcels.some(v=>v.side==='right'));
+ assert.ok(p.parcels.every(v=>v.polygon.length===4&&v.zone==='residential'));
+ assert.deepEqual(e.planNativeParcels(s,line.id,{width:1.4,depth:1.2}),p);
+ assert.equal(JSON.stringify(s),snapshot);
+ const first=p.parcels[0],center=first.polygon.reduce((v,q)=>({x:v.x+q.x/4,y:v.y+q.y/4}),{x:0,y:0});
+ assert.equal(e.buildNativeBuilding(s,{...center,kind:'park',width:.2,depth:.2,angle:0}).error,null);
+ const blocked=e.planNativeParcels(s,line.id,{width:1.4,depth:1.2});
+ assert.ok(blocked.rejected.some(v=>v.id===first.id&&v.blockers.some(b=>b.type==='free-building')));
+ const curve=e.buildNativeConnection(s,point(3,14),point(13,14),{control:point(8,17)});assert.equal(curve.error,null);
+ const q=e.planNativeParcels(s,curve.id,{width:1.2,depth:.8,zone:'commercial'});
+ assert.ok(q.parcels.length>=4);assert.ok(q.parcels.every(v=>v.zone==='commercial'));
+ assert.ok(q.parcels.some(v=>Math.abs(v.frontage[0].y-v.frontage[1].y)>.05));
+ assert.ok(e.planNativeParcels(s,curve.id,{width:0}).error);
+ assert.ok(e.planNativeParcels(s,curve.id,{zone:'unknown'}).error);
+ assert.ok(e.removeNativeConnection(s,curve.id));assert.ok(e.planNativeParcels(s,curve.id).error);
+}
+console.log('Adaptive native frontage: deterministic arc-length lots, both sides, curved geometry, existing building blockers and pure preview passed');
+
+{
+ const e=createEngine(24),s=e.fresh('persistent-native-parcels');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const road=e.buildNativeConnection(s,point(3,6),point(13,6));assert.equal(road.error,null);
+ const opts={width:1.4,depth:2,side:'right',zone:'industrial'};
+ const preview=e.planNativeParcels(s,road.id,opts);assert.ok(preview.parcels.length>=4);
+ const result=e.buildNativeParcels(s,road.id,opts);assert.equal(result.error,null);
+ assert.equal(result.parcels.length,preview.parcels.length);
+ const first=result.parcels[0];assert.equal(first.id,'np:1');assert.equal(first.zone,'industrial');
+ assert.equal(first.sourceRoadId,road.id);assert.deepEqual(first.polygon,preview.parcels[0].polygon);
+ const saved=JSON.stringify(s);
+ assert.ok(e.buildNativeParcels(s,road.id,opts).error);assert.equal(JSON.stringify(s),saved);
+ const center=first.polygon.reduce((v,q)=>({x:v.x+q.x/4,y:v.y+q.y/4}),{x:0,y:0});
+ const box={...center,kind:'park',width:.2,depth:.2,angle:0};
+ assert.ok(e.planNativeBuilding(s,box).blockers.some(b=>b.type==='parcel'&&b.id===first.id));
+ const crossing=e.buildNativeConnection(s,point(center.x-.3,center.y),point(center.x+.3,center.y));
+ assert.ok(crossing.error);assert.equal(JSON.stringify(s),saved);
+ const loaded=e.migrate(JSON.parse(saved));assert.ok(loaded);assert.deepEqual(loaded.nativeParcels,s.nativeParcels);
+ const invalid=JSON.parse(saved);invalid.nativeParcels.push({...first});assert.equal(e.migrate(invalid),null);
+ assert.ok(e.removeNativeConnection(loaded,road.id));assert.deepEqual(loaded.nativeParcels,s.nativeParcels);
+ assert.ok(e.migrate(JSON.parse(JSON.stringify(loaded))));
+ assert.ok(e.removeNativeParcel(loaded,first.id));assert.equal(e.removeNativeParcel(loaded,first.id),false);
+ assert.equal(e.buildNativeBuilding(loaded,box).error,null);
+}
+console.log('Persistent native parcels: stable geometry, no duplicate reservations, reciprocal road/building clearance, save integrity and demolition passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-parcel-buildings');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const road=e.buildNativeConnection(s,point(3,6),point(13,6));assert.equal(road.error,null);
+ const lots=e.buildNativeParcels(s,road.id,{width:1.5,depth:2,side:'both',zone:'residential'});
+ assert.equal(lots.error,null);
+ const lot=lots.parcels[0],other=lots.parcels[1],snapshot=JSON.stringify(s);
+ const plan=e.planParcelBuilding(s,lot.id);assert.equal(plan.error,null);assert.equal(plan.building.kind,'home');assert.equal(plan.building.parcelId,lot.id);
+ assert.equal(JSON.stringify(s),snapshot);
+ assert.ok(e.planParcelBuilding(s,lot.id,{kind:'factory'}).error);
+ assert.ok(e.planParcelBuilding(s,lot.id,{width:10,depth:10,shrink:false}).error);
+ assert.ok(e.planNativeBuilding(s,{...plan.building,x:plan.building.x+10}).error);
+ assert.ok(e.planNativeBuilding(s,{...plan.building,parcelId:other.id}).error);
+ const built=e.buildParcelBuilding(s,lot.id);assert.equal(built.error,null);assert.equal(built.building.parcelId,lot.id);
+ const occupied=JSON.stringify(s);
+ assert.ok(e.buildParcelBuilding(s,lot.id).error);assert.equal(e.removeNativeParcel(s,lot.id),false);assert.equal(JSON.stringify(s),occupied);
+ const loaded=e.migrate(JSON.parse(occupied));assert.ok(loaded);assert.deepEqual(loaded.nativeBuildings,s.nativeBuildings);
+ const bad=JSON.parse(occupied);bad.nativeBuildings[0].parcelId=other.id;assert.equal(e.migrate(bad),null);
+ assert.ok(e.removeNativeBuilding(loaded,built.building.id));assert.ok(e.removeNativeParcel(loaded,lot.id));
+}
+console.log('Native parcel buildings: automatic fitting, zone compatibility, ownership, containment, rollback and persistence passed');
