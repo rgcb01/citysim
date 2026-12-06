@@ -134,6 +134,7 @@ export function createRoadGraph(snapshot=null){
  function nearest(position,options={}){
   const {maxDistance=Infinity,maxHeightDifference=Infinity}=options;let best=null;
   for(const id of nearbyEdges(position,options)){
+   if(options.edgeFilter&&!options.edgeFilter(id))continue;
    const limit=best?Math.min(maxDistance,best.distance):maxDistance;
    if(boxDistance(position,edgeBounds.get(id).box)>limit)continue;
    const hit=nearestCubic(edgePoints(id),position,maxHeightDifference,limit);

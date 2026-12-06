@@ -594,3 +594,31 @@ console.log('Free building preview: same-cell independent shapes, rotation, cont
  assert.ok(e.buildNativeBuilding(loaded,box(10,10)).error);assert.equal(JSON.stringify(loaded),poor);loaded.money=money;
 }
 console.log('Native building entities: atomic placement, shared road clearance, stable IDs, demolition, save integrity and legacy protection passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-building-alignment');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const box=(x,y)=>({kind:'park',x,y,width:.8,depth:.6,angle:0});
+ const a=e.buildNativeConnection(s,point(3,5),point(11,5));assert.equal(a.error,null);
+ const before=JSON.stringify(s);
+ const north=e.alignNativeBuilding(s,box(7,3.8)),south=e.alignNativeBuilding(s,box(7,6.2));
+ assert.ok(north&&south);assert.equal(north.roadId,a.id);assert.equal(south.roadId,a.id);
+ assert.equal(north.plan.error,null);assert.equal(south.plan.error,null);
+ assert.ok(north.spec.y<5&&south.spec.y>5);
+ assert.ok(Math.abs(Math.abs(north.spec.angle-south.spec.angle)-Math.PI)<1e-7);
+ assert.equal(JSON.stringify(s),before);
+ assert.equal(e.alignNativeBuilding(s,box(20,20)),null);
+ assert.equal(e.buildNativeBuilding(s,south.spec).error,null);
+ assert.ok(e.alignNativeBuilding(s,box(7,6.2)).plan.error);
+ const diagonal=e.buildNativeConnection(s,point(3,11),point(9,17));assert.equal(diagonal.error,null);
+ const d=e.alignNativeBuilding(s,box(5,15));assert.equal(d.roadId,diagonal.id);assert.equal(d.plan.error,null);
+ assert.ok(Math.abs(Math.abs(Math.cos(d.spec.angle))-Math.SQRT1_2)<1e-6);
+ const curve=e.buildNativeConnection(s,point(13,10),point(21,10),{control:point(17,14)});assert.equal(curve.error,null);
+ const f=e.alignNativeBuilding(s,box(15,13));assert.equal(f.roadId,curve.id);assert.equal(f.plan.error,null);
+ assert.ok(Math.abs(Math.sin(f.spec.angle))>.05);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);
+ assert.deepEqual(e.alignNativeBuilding(loaded,box(15,13))?.spec,f.spec);
+ assert.ok(e.removeNativeConnection(s,curve.id));assert.equal(e.alignNativeBuilding(s,box(17,12)),null);
+}
+console.log('Native building alignment: road sides, tangent, curved clearance, pure preview, blocked sites and reload passed');
