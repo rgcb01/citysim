@@ -1243,7 +1243,7 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
  if(s.nativeRoadOnly===true&&isRoadTool(kind))return {error:'Legacy road construction is disabled. Use native roads.',cost:0,changes:[]};
  if(s.nativeRoadOnly&&kind==='flatten')return {error:'Use the native world terrain brush',cost:0,changes:[]};
  const p=planLegacy(s,from,to,kind,mode,level,options);
- if(!p.error&&s.nativeRoadOnly&&(p.zoning||p.pedestrian)&&p.changes.some(k=>!compatibilityLand(s,k)))return {...p,error:'Construction needs dry, level native terrain'};
+ if(!p.error&&s.nativeRoadOnly&&(zones[kind]||p.pedestrian)&&p.changes.some(k=>!compatibilityLand(s,k)))return {...p,error:'Construction needs dry, level native terrain'};
  if(p.error||!isRoadTool(kind)||!(s.nativeBuildings?.length||s.nativeParcels?.length))return p;
  // The retired parcel road tools use a conservative one-cell buffer until
  // their complete geometry is ported to the native construction engine.
