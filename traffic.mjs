@@ -1,4 +1,4 @@
-import {graphDrivingNeighbors,graphMotionCurve,nativeTrafficTransition,hasNativeTraffic} from './road-runtime.mjs';
+import {graphDrivingNeighbors,graphMotionCurve,nativeTrafficTransition,hasNativeTraffic,nativePort} from './road-runtime.mjs';
 import {sampleMotionCurve} from './road-motion.mjs';
 // Daily routines are deterministic from the citizen identity and current assigned roads.
 export const MAX_VISIBLE_CARS=96;
@@ -112,6 +112,7 @@ export function drivingNeighbors(state,k,N=state.size||Math.sqrt(state.tiles?.le
 export const ROAD_SUBDIVISIONS=4;
 export function validRoadAnchor(a){return Array.isArray(a)&&a.length===2&&a.every(v=>Number.isFinite(v)&&v>=-.5&&v<=3.5);}
 export function roadPoint(state,k,N=state?.size||Math.sqrt(state?.tiles?.length||576)){
+ const port=nativePort(state,k);if(port)return {x:port.x,y:port.y};
  const a=state?.tiles?.[k]?.roadAnchor;
  return {x:k%N+(validRoadAnchor(a)?(a[0]+.5)/4:.5),y:Math.floor(k/N)+(validRoadAnchor(a)?(a[1]+.5)/4:.5)};
 }
@@ -122,7 +123,7 @@ export function fastestRoadTree(state,starts,roads=null,penalties=null,roundabou
  const less=(a,b)=>a.d<b.d||a.d===b.d&&a.k<b.k;
  function push(v){let i=heap.length;heap.push(v);while(i>0){const p=(i-1)>>1;if(!less(v,heap[p]))break;heap[i]=heap[p];i=p;}heap[i]=v;}
  function pop(){const root=heap[0],v=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&less(heap[j+1],heap[j]))j++;if(!less(heap[j],v))break;heap[i]=heap[j];i=j;}heap[i]=v;}return root;}
- for(const k of starts)if(Number.isInteger(k)&&state.tiles[k]?.kind==="road"&&(!roads||roads.has(k))&&distance[k]<0){distance[k]=0;push({k,d:0});}
+ for(const k of starts)if(Number.isInteger(k)&&(state.tiles[k]?.kind==="road"||nativePort(state,k))&&(!roads||roads.has(k))&&distance[k]<0){distance[k]=0;push({k,d:0});}
  while(heap.length){const {k,d}=pop();if(d!==distance[k])continue;
   for(const j of drivingNeighbors(state,k,N,roundabouts)){
    if(roads&&!roads.has(j))continue;
