@@ -531,3 +531,35 @@ import {makeNativeConstructionLab,NATIVE_STRESS_CASES} from './visual-lab.mjs';
  const snap=JSON.stringify(s.roadTopology),again=makeNativeConstructionLab(e.fresh,e.buildNativeConnection,e.place);assert.equal(JSON.stringify(again.roadTopology),snap);
 }
 console.log('Native stress fixture: production API only, deterministic, no parcel roads or citizens passed');
+
+{
+ const e=createEngine(24),s=e.fresh('free-building-preview');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const box=(x,y,width=.2,depth=.2,angle=0)=>({x,y,width,depth,angle});
+ const a={id:'future-a',...box(4.25,4.25,.3,.3)};
+ // Two disjoint buildings can occupy the same acceleration cell.
+ const sameCell=e.planFreeBuildingFootprint(s,box(4.75,4.75,.3,.3,Math.PI/4),[a]);
+ assert.equal(sameCell.error,null);assert.deepEqual(sameCell.cells,[e.id(4,4)]);
+ assert.equal(e.planFreeBuildingFootprint(s,box(4.25,4.25,.2,.2,Math.PI/4),[a]).blockers[0].type,'free-building');
+ // Edge-only contact between rectangles is not an intersection.
+ assert.equal(e.planFreeBuildingFootprint(s,box(4.5,4.25,.2,.2),[a]).error,null);
+ assert.ok(e.planFreeBuildingFootprint(s,box(.1,.1,1,1,Math.PI/4)).error);
+ assert.ok(e.planFreeBuildingFootprint(s,box(4,4,0,1)).error);
+ s.tiles[e.id(5,5)].zone='residential';
+ assert.equal(e.planFreeBuildingFootprint(s,box(5.5,5.5)).blockers[0].type,'zone');
+ s.tiles[e.id(5,5)].zone=null;s.tiles[e.id(5,5)].terrain='water';
+ assert.equal(e.planFreeBuildingFootprint(s,box(5.5,5.5)).blockers[0].type,'water');
+ s.tiles[e.id(5,5)].terrain='grass';s.tiles[e.id(5,5)].elevation=3;
+ assert.ok(e.planFreeBuildingFootprint(s,box(5,5.5,.5,.5)).blockers.some(v=>v.type==='grade'));
+ s.tiles[e.id(5,5)].elevation=0;
+ const road=e.buildNativeConnection(s,point(4,6),point(12,6));assert.equal(road.error,null);
+ const before=JSON.stringify(s);
+ const hit=e.planFreeBuildingFootprint(s,box(8,6.1,.25,.25,Math.PI/4));
+ assert.ok(hit.blockers.some(v=>v.type==='native-road'&&v.id===road.id));
+ assert.equal(e.planFreeBuildingFootprint(s,box(8,7.5,.5,.5,Math.PI/4)).error,null);
+ assert.equal(JSON.stringify(s),before);
+ assert.ok(e.removeNativeConnection(s,road.id));
+ assert.equal(e.planFreeBuildingFootprint(s,box(8,6.1,.25,.25,Math.PI/4)).error,null);
+}
+console.log('Free building preview: same-cell independent shapes, rotation, contact, grade, native road collision and pure inspection passed');
