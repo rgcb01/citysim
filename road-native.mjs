@@ -31,12 +31,12 @@ function nearbyPathDistances(graph,data,starts){
 export function planNativeConnection(state,from,to,options=null){
  const fail=error=>({error,cost:0});
  const N=state.size||Math.sqrt(state.tiles.length),shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
- let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[],elevated=options?.profile==='elevated';
+ let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[],elevated=options?.profile==='elevated',ramp=options?.profile==='ramp',vertical=elevated||ramp;
  function resolve(value){
   if(typeof value==='string')return nodes.get(value);
   if(!value||![value.x,value.y,value.z].every(Number.isFinite)||value.x<0||value.y<0||value.x>=N||value.y>=N)return null;
   const t=state.tiles[Math.floor(value.y)*N+Math.floor(value.x)];
-  if(!t||Math.abs(value.z)>32||!elevated&&(t.terrain==='water'||(t.elevation||0)/3!==value.z))return null;
+  if(!t||Math.abs(value.z)>32||!vertical&&(t.terrain==='water'||(t.elevation||0)/3!==value.z))return null;
   // Coincident nodes should be selected explicitly instead of duplicating them.
   if([...nodes.values()].some(n=>Math.hypot(n.x-value.x,n.y-value.y,n.z-value.z)<.025))return null;
   const p={id:'rn:'+nextId++,x:value.x,y:value.y,z:value.z};nodes.set(p.id,p);freeNodes.push(p);return p;
@@ -45,7 +45,7 @@ export function planNativeConnection(state,from,to,options=null){
  if(!a||!b||a.id===b.id)return fail('Choose distinct nodes or free points on level land');
  from=a.id;to=b.id;
  // Production remains flat until grade-aware junction persistence is ready.
- if(!elevated&&(Math.abs(a.z-b.z)>1e-9||options?.control&&Math.abs(options.control.z-a.z)>1e-9))return fail('Choose a level road');
+ if(!vertical&&(Math.abs(a.z-b.z)>1e-9||options?.control&&Math.abs(options.control.z-a.z)>1e-9))return fail('Choose a level road');
  const profile=makeNativeVerticalProfile(a,b,{control:options?.control??null});
  const points=profile.error?null:profile.points;
  if(!points)return fail('Use a level road of 0.25–12 parcels with a gentle forward curve');
@@ -57,14 +57,21 @@ export function planNativeConnection(state,from,to,options=null){
  let nextLinks=[],junctions=[],newIds=[];
  // Elevated links are deliberately independent decks for now. Interior
  // same-level crossings require a later grade-aware junction planner.
- if(elevated){
+ if(vertical){
+  // First ramp implementation: a dry, level approach strip, with one
+  // surface endpoint and one existing elevated deck endpoint. No cuts,
+  // tunnels, or unsupported floating endpoints are authorized.
+  const isGround=n=>worldCellIsLevel(state,Math.floor(n.x),Math.floor(n.y),n.z)&&state.tiles[Math.floor(n.y)*N+Math.floor(n.x)]?.terrain!=='water'&&(state.tiles[Math.floor(n.y)*N+Math.floor(n.x)]?.elevation||0)/3===n.z;
+  const low=a.z<b.z?a:b,high=low===a?b:a;
+  if(ramp&&(!isGround(low)||high.z-low.z<.73||!oldLinks.some(e=>e.profile==='elevated'&&(e.from===high.id||e.to===high.id))))return fail('Ramp needs a ground endpoint and an existing elevated deck node');
   const corridor=inspectWorldCorridor(state,{points,radius:RESERVE,ignore:[],clearance:.1});
   if(corridor.error)return fail(corridor.error);
-  if(corridor.minGroundClearance<.65||corridor.sections.some(s=>s.terrain.waterVolume>1e-8))return fail('Elevated deck requires .65 clearance above terrain and dry deck');
+  if(!ramp&&(corridor.minGroundClearance<.65||corridor.sections.some(s=>s.terrain.waterVolume>1e-8)))return fail('Elevated deck requires .65 clearance above terrain and dry deck');
+  if(ramp&&corridor.sections.some(s=>s.terrain.maxHeight>low.z+1e-8||s.terrain.minHeight<low.z-1e-8||s.terrain.waterVolume>1e-8))return fail('Ramp requires a dry level approach strip');
   const footprint=roadLandFootprint(points);
   for(const {x,y} of footprint.cells){
    if(x<0||y<0||x>=N||y>=N)return fail('Connection leaves the map');
-   const t=state.tiles[y*N+x];if(t.kind&&t.kind!=='road'||t.urbanOwner!==undefined)return fail('Elevated deck intersects legacy construction footprint');
+   const t=state.tiles[y*N+x];if(t.kind&&t.kind!=='road'||t.urbanOwner!==undefined||ramp&&(t.zone||t.terrain==='water'||!worldCellIsLevel(state,x,y,low.z)))return fail('Vertical road intersects protected land');
   }
   if(corridor.blockers.some(v=>v.kind!=='road'))return fail('Elevated deck intersects occupied volume');
   try{
@@ -74,9 +81,9 @@ export function planNativeConnection(state,from,to,options=null){
    if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,data,[from,to]),radiusForEdge:v=>nativeIds.has(v.id)||v.id===id?RESERVE:v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
   }catch(err){return fail('Cannot validate elevated connection: '+err.message);}
   if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
-  const cost=Math.ceil(length*roadTypes.citystreet.cost*3);
+  const cost=Math.ceil(length*roadTypes.citystreet.cost*(ramp?2:3));
   if(state.money<cost)return fail('Not enough funds');
-  return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...oldLinks,{id,from,to,kind:'citystreet',points,profile:'elevated'}],junctions:[],newIds:[id],corridor};
+  return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...oldLinks,{id,from,to,kind:'citystreet',points,profile:ramp?'ramp':'elevated'}],junctions:[],newIds:[id],corridor};
  }
  const cuts=new Map(),incoming=[];
  const interior=t=>t>1e-6&&t<1-1e-6;
@@ -100,9 +107,9 @@ export function planNativeConnection(state,from,to,options=null){
  try{
   for(const edge of data.edges)for(const h of cubicCrossings(points,g.edgePoints(edge.id))){
    if(h.type==='separated')continue;
-   if(oldLinks.some(v=>v.id===edge.id&&v.profile==='elevated'))return fail('Elevated junction editing is not supported yet');
    const first=endpoint(h.t,from,to),second=endpoint(h.u,edge.from,edge.to);
    if(first&&first===second)continue;
+   if(oldLinks.some(v=>v.id===edge.id&&v.profile))return fail('Vertical road junction editing is not supported yet');
    if(h.type!=='junction')return fail('Crossing needs greater vertical clearance');
    if(!nativeIds.has(edge.id))return fail('Snap to an existing legacy road node');
    if(first&&second)return fail('Coincident endpoints must share a node');
