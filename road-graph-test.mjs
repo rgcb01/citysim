@@ -367,3 +367,29 @@ console.log('Free native road endpoints: preview, arbitrary coordinates, extensi
  assert.ok(e.removeNativeConnection(loaded,second.id));assert.equal(nativeTrafficTransition(loaded,a,b),null);assert.equal(fastestRoadTree(loaded,[a]).distance[b],before);
 }
 console.log('Native network traffic: multi-edge free-node routing, exact motion, reverse paths, persistence and rerouting passed');
+
+import {nativePhysicalRoads} from './road-graph.mjs';
+{
+ const e=createEngine(24),s=e.fresh('native-district-access');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;s.tiles[e.id(12,12)].kind='road';
+ assert.equal(e.buildArea(s,{x:12,y:10},{x:12,y:14},'citystreet').error,null);
+ assert.equal(e.buildArea(s,{x:20,y:10},{x:20,y:14},'citystreet').error,null);
+ const a=e.id(12,12),b=e.id(20,12),p=e.id(11,12),w=e.id(11,13),h=e.id(21,12);
+ s.tiles[p].kind='power';s.tiles[w].kind='water';s.tiles[h].kind='home';
+ syncCityRoadGraph(s,{enable:true});e.syncCitizens(s);
+ assert.ok(!e.reachable(s).has(b));assert.ok(!e.active(s,h,e.reachable(s)));
+ const from=s.roadTopology.anchors[a],to=s.roadTopology.anchors[b];
+ const first=e.buildNativeConnection(s,from,point(16.5,12.5));assert.equal(first.error,null);assert.ok(!e.reachable(s).has(b));
+ const second=e.buildNativeConnection(s,first.to,to);assert.equal(second.error,null);
+ assert.ok(e.reachable(s).has(b));assert.ok(e.active(s,h,e.reachable(s)));assert.deepEqual(e.accessRoads(s,h),[b]);
+ assert.ok(Math.abs(nativePhysicalRoads(s).get(a).get(b)-8)<1e-8);
+ assert.ok(Math.abs(nativePhysicalRoads(s).get(b).get(a)-8)<1e-8);
+ assert.deepEqual(e.roadRoute(s,p,h),[a,b]);
+ const service=e.utilityNetwork(s).cells.get(h);assert.equal(service.connected,true);assert.ok(Math.abs(service.power.distance-8)<1e-8);assert.ok(service.power.supplied>0);assert.equal(service.water.distance,null);assert.equal(service.water.supplied,0);
+ const snapshot=JSON.stringify(s),shadow={...s,tiles:s.tiles.slice()};shadow.tiles[b]={...shadow.tiles[b],kind:null};
+ assert.ok(!e.reachable(shadow).has(e.id(20,13)));assert.equal(JSON.stringify(s),snapshot);
+ const loaded=e.migrate(JSON.parse(snapshot));assert.ok(e.reachable(loaded).has(b));assert.ok(Math.abs(e.utilityNetwork(loaded).cells.get(h).power.distance-8)<1e-8);
+ assert.ok(e.removeNativeConnection(loaded,first.id));assert.ok(!e.reachable(loaded).has(b));assert.ok(!e.active(loaded,h,e.reachable(loaded)));assert.equal(e.utilityNetwork(loaded).cells.get(h).power.supplied,0);
+}
+console.log('Native district access: isolated district activation, weighted utility ranges, pure preview, reload and disconnection passed');
