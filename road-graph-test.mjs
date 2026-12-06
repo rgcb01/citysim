@@ -457,7 +457,7 @@ import {nativeAlignment} from './road-graph.mjs';
 {
  const e=createEngine(24),s=e.fresh('native-curve');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
  s.money=100000;const a=e.id(12,12);s.tiles[a].kind='road';syncCityRoadGraph(s,{enable:true});
- const from=s.roadTopology.anchors[a],end=point(20.5,12.5),control=point(16.5,18.5-1),o={control};
+ const from=s.roadTopology.anchors[a],end=point(20.5,12.5),control=point(16.5,17.6),o={control};
  const before=JSON.stringify(s),p=e.planNativeConnection(s,from,end,o);assert.equal(p.error,null);assert.equal(JSON.stringify(s),before);
  assert.ok(p.cost>e.planNativeConnection(s,from,end).cost);
  const r=e.buildNativeConnection(s,from,end,o);assert.equal(r.error,null);
