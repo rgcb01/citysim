@@ -433,3 +433,22 @@ console.log('Native frontage: actual free endpoint, zoning, building access, ser
  assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(nativePort(loaded,mid),null);assert.ok(!e.active(loaded,home,e.reachable(loaded)));assert.equal(loaded.tiles[e.id(18,11)].zone,'residential');
 }
 console.log('Native segment frontage: continuous zoning, intermediate service and traffic access, stable saved nodes and removal passed');
+
+import {urbanFacadeFrame} from './road-geometry.mjs';
+{
+ const bounds={x:4,y:7,width:2,height:1};
+ for(const [side,target] of Object.entries({south:[5,8],north:[5,7],east:[6,7.5],west:[4,7.5]})){
+  const f=urbanFacadeFrame(bounds,side);assert.deepEqual(f.world(f.x+f.w/2,f.y+f.h),target);
+  const corners=[[0,0],[f.w,0],[f.w,f.h],[0,f.h]].map(([u,v])=>f.world(f.x+u,f.y+v).join(','));
+  assert.deepEqual(corners.sort(),['4,7','4,8','6,7','6,8']);
+ }
+ const e=createEngine(24),s=e.fresh('native-frontage-orientation');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;const a=e.id(12,12);s.tiles[a].kind='road';syncCityRoadGraph(s,{enable:true});
+ const r=e.buildNativeConnection(s,s.roadTopology.anchors[a],point(20.5,12.5));assert.equal(r.error,null);
+ assert.equal(e.place(s,16,11,'home'),null);assert.equal(e.place(s,16,13,'shop'),null);
+ const h=e.id(16,11),shop=e.id(16,13),before=JSON.stringify(s);
+ assert.equal(e.urbanFront(s,h).side,'south');assert.equal(e.urbanFront(s,shop).side,'north');assert.equal(e.urbanFront(s,h).road,e.id(16,12));assert.equal(JSON.stringify(s),before);
+ const loaded=e.migrate(JSON.parse(before));assert.deepEqual(e.urbanFront(loaded,h),e.urbanFront(s,h));
+ assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(e.urbanFront(loaded,h).road,null);
+}
+console.log('Urban facade: four bounded rotations, native frontage, opposite sides and reload passed');
