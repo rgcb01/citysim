@@ -526,7 +526,7 @@ import {makeNativeConstructionLab,NATIVE_STRESS_CASES} from './visual-lab.mjs';
  const e=createEngine(128),s=makeNativeConstructionLab(e.fresh,e.buildNativeConnection,e.place);
  assert.equal(s.constructionLab,true);assert.equal(s.minute,720);assert.equal(s.pop,0);assert.equal(s.citizens.length,0);
  assert.equal(s.tiles.filter(t=>t.kind==='road').length,0);assert.ok(s.roadTopology.nativeLinks.length>30);
- assert.equal(NATIVE_STRESS_CASES.length,11);assert.equal(s.tiles.filter(t=>t.kind==='park').length,4);
+ assert.equal(NATIVE_STRESS_CASES.length,12);assert.equal(s.tiles.filter(t=>t.kind==='park').length,4);
  const g=roadRuntime(s).graph;assert.ok(g.serialize().nodes.filter(n=>g.neighbors(n.id).length===4).length>=12);
  const snap=JSON.stringify(s.roadTopology),again=makeNativeConstructionLab(e.fresh,e.buildNativeConnection,e.place);assert.equal(JSON.stringify(again.roadTopology),snap);
 }

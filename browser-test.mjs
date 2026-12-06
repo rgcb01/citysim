@@ -496,7 +496,7 @@ try{
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
  await focusPage.goto('http://127.0.0.1:8765/');await focusPage.locator('#road-lab').waitFor({state:'visible'});
- assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),11);
+ assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),12);
  assert.equal(await focusPage.locator('#construction-dock').isVisible(),false);assert.equal(await focusPage.locator('#pause').isDisabled(),true);
  assert.equal(await focusPage.locator('#graph-connect').isVisible(),true);assert.equal(await focusPage.locator('#graph-curve').isVisible(),true);
  assert.match(await focusPage.locator('#graph-info').textContent(),/nodes · .*segments/);
@@ -580,6 +580,27 @@ try{
  assert.equal(await focusPage.locator('#lab-current').getAttribute('src'),images.get('n1-clearance'));
  await focusPage.locator('#lab-close').click();
  }
+ {
+ await focusPage.locator('#native-parcel-tools summary').click();
+ await focusPage.locator('#lab-case').selectOption('n1-world-water');
+ await focusPage.locator('#world-brush-tools summary').click();
+ await focusPage.locator('#world-brush-mode').selectOption('raise');
+ await focusPage.locator('#world-brush-radius').fill('3');
+ await focusPage.locator('#world-brush-strength').fill('1');
+ await focusPage.locator('#world-brush-active').click();
+ await focusPage.locator('#lab-camera').click();
+ const box=await focusPage.locator('#map').boundingBox(),cx=box.x+box.width/2,cy=box.y+box.height/2;
+ // The water plane is visible at the center of the fixed basin; picking
+ // resolves its underlying bed for native terrain editing.
+ await focusPage.mouse.move(cx,cy);
+ assert.match(await focusPage.locator('#world-brush-status').textContent(),/vertices ·/);
+ await focusPage.mouse.click(cx,cy);
+ assert.match(await focusPage.locator('#world-brush-status').textContent(),/vertices changed/);
+ await focusPage.locator('#lab-reset').click();
+ await focusPage.locator('#lab-compare').click();
+ assert.equal(await focusPage.locator('#lab-current').getAttribute('src'),images.get('n1-world-water'));
+ await focusPage.locator('#lab-close').click();
+ }
  assert.equal(await focusPage.evaluate(()=>localStorage.getItem('citysim-v1')),'protected-save');assert.deepEqual(focusErrors,[]);await focusPage.close();
- console.log('Native construction stress: all eleven fixed captures, occupancy, persistent comparison, deterministic reset and save isolation passed');
+ console.log('Native construction stress: all twelve fixed captures, occupancy, persistent comparison, deterministic reset and save isolation passed');
 }finally{await browser?.close();server.kill();}

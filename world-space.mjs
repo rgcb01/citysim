@@ -97,6 +97,21 @@ export function expandWorldTerrain(oldState,newState,offset){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++)next.materials[(y+offset)*N+x+offset]=old.materials[y*n+x];
  return {...next,revision:old.revision+1,waterLevel:old.waterLevel};
 }
+// Clip a terrain triangle against the horizontal water plane. Land exactly
+// at sea level is dry unless it carries a migrated water material.
+export function clipWorldWater(triangle,level,explicitWater=false){
+ if(!Number.isFinite(level)||!triangle.some(p=>p.z<level-1e-9||explicitWater&&p.z<=level+1e-9))return [];
+ const out=[];
+ for(let i=0;i<triangle.length;i++){
+  const a=triangle[i],b=triangle[(i+1)%triangle.length],inside=a.z<=level,next=b.z<=level;
+  if(inside)out.push({x:a.x,y:a.y,z:level});
+  if(inside!==next){const t=(level-a.z)/(b.z-a.z);out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:level});}
+ }
+ const clean=out.filter((p,i)=>i===0||Math.hypot(p.x-out[i-1].x,p.y-out[i-1].y)>1e-9);
+ if(clean.length>1&&Math.hypot(clean[0].x-clean.at(-1).x,clean[0].y-clean.at(-1).y)<1e-9)clean.pop();
+ const area=Math.abs(clean.reduce((s,p,i)=>{const q=clean[(i+1)%clean.length];return s+p.x*q.y-p.y*q.x;},0))/2;
+ return area>1e-9?clean:[];
+}
 export function createWorldSurface(state){
  const n=state?.size,snapshot=state?.worldTerrain??deriveWorldTerrain(state);
  if(!validWorldTerrain(snapshot,n))throw Error('Invalid world terrain snapshot');
@@ -109,12 +124,14 @@ export function createWorldSurface(state){
   const dx=u+v<=1?b-a:d-c,dy=u+v<=1?c-a:d-b;
   const height=u+v<=1?a+dx*u+dy*v:d+dx*(u-1)+dy*(v-1);
   const length=Math.hypot(dx,dy,1);
-  return {x,y,z:height,material:snapshot.materials[j*n+i],waterLevel:snapshot.waterLevel,normal:{x:-dx/length,y:-dy/length,z:1/length},slope:Math.hypot(dx,dy)};
+  const material=snapshot.materials[j*n+i],waterDepth=Math.max(0,snapshot.waterLevel-height);
+  return {x,y,z:height,material,waterLevel:snapshot.waterLevel,waterDepth,submerged:height<snapshot.waterLevel-1e-9||material==='water'&&height<=snapshot.waterLevel+1e-9,normal:{x:-dx/length,y:-dy/length,z:1/length},slope:Math.hypot(dx,dy)};
  }
  function cellTriangles(x,y){
   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=n||y>=n)return null;
   const a={x,y,z:z(x,y)},b={x:x+1,y,z:z(x+1,y)},c={x,y:y+1,z:z(x,y+1)},d={x:x+1,y:y+1,z:z(x+1,y+1)};
-  return {triangles:[[a,b,c],[b,d,c]],material:snapshot.materials[y*n+x]};
+  const triangles=[[a,b,c],[b,d,c]],material=snapshot.materials[y*n+x];
+  return {triangles,material,water:triangles.map(t=>clipWorldWater(t,snapshot.waterLevel,material==='water')).filter(p=>p.length)};
  }
  function chunk(cx,cy){
   if(!Number.isSafeInteger(cx)||!Number.isSafeInteger(cy)||cx<0||cy<0)return null;
@@ -147,7 +164,7 @@ export function pickWorldTriangle(world,screen,x,y){
 export function worldCellIsLevel(state,x,y,z){
  const terrain=state.worldTerrain;if(!terrain)return true;
  const n=state.size,step=n+1;
- if(x<0||y<0||x>=n||y>=n||terrain.materials[y*n+x]==='water')return false;
+ if(x<0||y<0||x>=n||y>=n||terrain.materials[y*n+x]==='water'||z<terrain.waterLevel-1e-9)return false;
  const k=y*step+x;
  return [k,k+1,k+step,k+step+1].every(i=>Math.abs(terrain.heights[i]-z)<1e-7);
 }
