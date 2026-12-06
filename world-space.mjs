@@ -43,22 +43,64 @@ export function createWorldIndex(chunkSize=WORLD_CHUNK_SIZE){
  return {set,remove,query,chunkSize};
 }
 
-// Continuous terrain adapter for the current save format. Shared lattice
-// vertices use adjacent cell samples; two triangles per cell interpolate
-// elevations. Mesh and point queries use exactly the same triangles.
-// This is derived data until terrain rendering and editing migrate.
-export function createWorldSurface(state){
- const n=state?.size;
- if(!Number.isSafeInteger(n)||n<1||n>1024||!Array.isArray(state.tiles)||state.tiles.length!==n*n)throw Error('Invalid world terrain');
- const step=n+1,heights=new Float64Array(step*step);
- for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
-  let sum=0,count=0;
-  for(let j=y-1;j<=y;j++)for(let i=x-1;i<=x;i++)if(i>=0&&j>=0&&i<n&&j<n){
-   const elevation=state.tiles[j*n+i]?.elevation??0;if(!Number.isFinite(elevation))throw Error('Invalid terrain elevation');
-   sum+=elevation;count++;
-  }
-  heights[y*step+x]=sum/count*WORLD_ELEVATION_SCALE;
+// Versioned native terrain snapshot. Heights are shared vertices; surface
+// cover is a sampled material field, independent of construction geometry.
+export const WORLD_TERRAIN_VERSION=1;
+const MATERIALS=['grass','sand','forest','water'];
+const validSize=n=>Number.isSafeInteger(n)&&n>=1&&n<=1024;
+const validHeight=h=>Number.isFinite(h)&&Math.abs(h)<=10000;
+export function validWorldTerrain(snapshot,size){
+ return !!snapshot&&snapshot.version===WORLD_TERRAIN_VERSION&&validSize(size)&&snapshot.size===size&&Number.isSafeInteger(snapshot.revision)&&snapshot.revision>=0&&validHeight(snapshot.waterLevel)&&Array.isArray(snapshot.heights)&&snapshot.heights.length===(size+1)**2&&snapshot.heights.every(validHeight)&&Array.isArray(snapshot.materials)&&snapshot.materials.length===size*size&&snapshot.materials.every(v=>MATERIALS.includes(v));
+}
+function vertexHeight(state,x,y){
+ const n=state.size;let sum=0,count=0;
+ for(let j=y-1;j<=y;j++)for(let i=x-1;i<=x;i++)if(i>=0&&j>=0&&i<n&&j<n){
+  const elevation=state.tiles[j*n+i]?.elevation??0;if(!Number.isFinite(elevation))throw Error('Invalid terrain elevation');
+  sum+=elevation;count++;
  }
+ return sum/count*WORLD_ELEVATION_SCALE;
+}
+export function deriveWorldTerrain(state){
+ const n=state?.size;
+ if(!validSize(n)||!Array.isArray(state.tiles)||state.tiles.length!==n*n)throw Error('Invalid world terrain');
+ const heights=[],materials=state.tiles.map(t=>MATERIALS.includes(t.terrain)?t.terrain:'grass');
+ for(let y=0;y<=n;y++)for(let x=0;x<=n;x++)heights.push(vertexHeight(state,x,y));
+ const snapshot={version:WORLD_TERRAIN_VERSION,size:n,revision:0,waterLevel:0,heights,materials};
+ if(!validWorldTerrain(snapshot,n))throw Error('Invalid terrain snapshot');
+ return snapshot;
+}
+export function initializeWorldTerrain(state){
+ if(state.worldTerrain===undefined)state.worldTerrain=deriveWorldTerrain(state);
+ else if(!validWorldTerrain(state.worldTerrain,state.size))throw Error('Invalid saved world terrain');
+ return state.worldTerrain;
+}
+// Compatibility bridge: update only legacy-edited cells and their shared
+// vertices. Untouched authoritative samples survive the operation.
+export function syncLegacyTerrainChanges(state,cells){
+ if(state.worldTerrain===undefined||!cells.length)return;
+ const old=initializeWorldTerrain(state),n=state.size,step=n+1,heights=old.heights.slice(),materials=old.materials.slice(),vertices=new Set();
+ for(const k of cells){
+  if(!Number.isInteger(k)||k<0||k>=n*n)throw Error('Invalid terrain change');
+  const x=k%n,y=Math.floor(k/n);materials[k]=MATERIALS.includes(state.tiles[k].terrain)?state.tiles[k].terrain:'grass';
+  for(const j of [y,y+1])for(const i of [x,x+1])vertices.add(j*step+i);
+ }
+ for(const k of vertices)heights[k]=vertexHeight(state,k%step,Math.floor(k/step));
+ state.worldTerrain={...old,revision:old.revision+1,heights,materials};
+}
+// Preserve the saved region when expanding an old 24×24 map. Outer land
+// uses the deterministic legacy generator; seam vertices belong to the save.
+export function expandWorldTerrain(oldState,newState,offset){
+ const old=oldState.worldTerrain,n=oldState.size,N=newState.size;
+ if(!validWorldTerrain(old,n)||!Number.isInteger(offset)||offset<0||offset+n>N)throw Error('Invalid world terrain expansion');
+ const next=deriveWorldTerrain(newState);
+ for(let y=0;y<=n;y++)for(let x=0;x<=n;x++)next.heights[(y+offset)*(N+1)+x+offset]=old.heights[y*(n+1)+x];
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)next.materials[(y+offset)*N+x+offset]=old.materials[y*n+x];
+ return {...next,revision:old.revision+1,waterLevel:old.waterLevel};
+}
+export function createWorldSurface(state){
+ const n=state?.size,snapshot=state?.worldTerrain??deriveWorldTerrain(state);
+ if(!validWorldTerrain(snapshot,n))throw Error('Invalid world terrain snapshot');
+ const step=n+1,heights=snapshot.heights;
  const z=(x,y)=>heights[y*step+x];
  function sample(x,y){
   if(![x,y].every(Number.isFinite)||x<0||y<0||x>n||y>n)return null;
@@ -67,7 +109,7 @@ export function createWorldSurface(state){
   const dx=u+v<=1?b-a:d-c,dy=u+v<=1?c-a:d-b;
   const height=u+v<=1?a+dx*u+dy*v:d+dx*(u-1)+dy*(v-1);
   const length=Math.hypot(dx,dy,1);
-  return {x,y,z:height,normal:{x:-dx/length,y:-dy/length,z:1/length},slope:Math.hypot(dx,dy)};
+  return {x,y,z:height,material:snapshot.materials[j*n+i],waterLevel:snapshot.waterLevel,normal:{x:-dx/length,y:-dy/length,z:1/length},slope:Math.hypot(dx,dy)};
  }
  function chunk(cx,cy){
   if(!Number.isSafeInteger(cx)||!Number.isSafeInteger(cy)||cx<0||cy<0)return null;
@@ -77,7 +119,8 @@ export function createWorldSurface(state){
   const vertices=[],triangles=[];
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)vertices.push({x,y,z:z(x,y)});
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const a=(y-y0)*width+x-x0,b=a+1,c=a+width,d=c+1;triangles.push([a,b,c],[b,d,c]);}
-  return {cx,cy,vertices,triangles};
+  const materials=[];for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)materials.push(snapshot.materials[y*n+x]);
+  return {cx,cy,vertices,triangles,materials,waterLevel:snapshot.waterLevel};
  }
- return {size:n,chunkSize:WORLD_CHUNK_SIZE,sample,chunk};
+ return {size:n,revision:snapshot.revision,chunkSize:WORLD_CHUNK_SIZE,sample,chunk};
 }
