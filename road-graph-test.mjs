@@ -409,3 +409,27 @@ import {nativePort} from './road-runtime.mjs';
  assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(nativePort(loaded,b),null);assert.ok(!e.active(loaded,home,e.reachable(loaded)));assert.equal(loaded.tiles[zone].zone,'residential');
 }
 console.log('Native frontage: actual free endpoint, zoning, building access, services, persistence and disconnection passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-segment-frontage');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;const a=e.id(12,12),mid=e.id(16,12),end=e.id(21,12),power=e.id(11,12),home=e.id(16,11),shop=e.id(19,13);
+ s.tiles[a].kind='road';s.tiles[power].kind='power';syncCityRoadGraph(s,{enable:true});
+ const r=e.buildNativeConnection(s,s.roadTopology.anchors[a],point(21.5,12.5));assert.equal(r.error,null);
+ const savedNodes=s.roadTopology.graph.nodes.length,port=nativePort(s,mid);
+ assert.ok(port);assert.equal(port.edge,r.id);assert.ok(Math.abs(port.x-16.5)<1e-8);assert.ok(Math.abs(port.y-12.5)<1e-8);
+ assert.equal(s.tiles[mid].kind,null);assert.ok(e.reachable(s).has(mid));assert.ok(e.reachable(s).has(end));
+ assert.deepEqual(e.accessRoads(s,home),[mid]);assert.deepEqual(e.accessRoads(s,shop),[e.id(19,12)]);
+ assert.equal(e.buildArea(s,{x:14,y:11},{x:20,y:11},'residential','grid',0,{frontage:true,density:1}).error,null);
+ for(let x=14;x<=20;x++)assert.equal(s.tiles[e.id(x,11)].zone,'residential');
+ assert.equal(e.place(s,16,11,'home'),null);assert.equal(e.place(s,19,13,'shop'),null);
+ assert.ok(e.active(s,home,e.reachable(s)));assert.ok(e.active(s,shop,e.reachable(s)));
+ assert.ok(Math.abs(e.utilityNetwork(s).cells.get(home).power.distance-4)<1e-8);
+ const route=e.roadRoute(s,home,shop);assert.equal(route[0],mid);assert.equal(route.at(-1),e.id(19,12));
+ assert.ok(Math.abs(fastestRoadTree(s,[mid]).distance[e.id(19,12)]-30)<1e-7);
+ const citizen={id:3,home,job:shop,route},trips=dailyRoutine(citizen,s),trip=trips[0],car=carPosition(citizen,(trip.start+trip.end)/2,24,trips);assert.ok(car?.nativeConnector);assert.ok(Math.abs(car.y-12.62)<1e-7);
+ assert.equal(s.roadTopology.graph.nodes.length,savedNodes);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(nativePort(loaded,mid),port);assert.deepEqual(e.accessRoads(loaded,home),[mid]);
+ assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(nativePort(loaded,mid),null);assert.ok(!e.active(loaded,home,e.reachable(loaded)));assert.equal(loaded.tiles[e.id(18,11)].zone,'residential');
+}
+console.log('Native segment frontage: continuous zoning, intermediate service and traffic access, stable saved nodes and removal passed');

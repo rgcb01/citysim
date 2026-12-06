@@ -1,7 +1,7 @@
 import {hasNativeTraffic,nativePort} from './road-runtime.mjs';
 import {nativeLinkMask,planNativeConnection as planNativeLink,commitNativeConnection,removeNativeConnection as removeNativeLink} from './road-native.mjs';
 import {inspectAlignmentCrossings} from './road-intersections.mjs';
-import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry,nativePhysicalRoads} from './road-graph.mjs?v=0.13.54';
+import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry,nativePhysicalRoads,nativeAccessPorts} from './road-graph.mjs?v=0.13.55';
 import {curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
@@ -772,19 +772,24 @@ function elevatedPlan(s,from,to,kind,mode,level,bridge=false){
 // road contacts count only in this opt-in mode; ordinary zoning stays intact.
 // Match lot boundaries to actual native endpoint coordinates, not a
 // neighboring road-shaped parcel. The road footprint itself is unbuildable.
+const frontagePortCache=new WeakMap();
 function nativeFrontage(s,k,roads){
- if(!s.roadTopology?.freeNodes?.length)return [];
+ if(!s.roadTopology?.nativeLinks?.length)return [];
  const x=k%N,y=Math.floor(k/N),tile=s.tiles[k],result=[];
  if(!tile||tile.terrain==='water')return result;
+ let ports=frontagePortCache.get(roads);
+ if(!ports){ports=nativeAccessPorts(s);frontagePortCache.set(roads,ports);}
  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
   if(!dx&&!dy||!validCell({x:x+dx,y:y+dy}))continue;
   const j=id(x+dx,y+dy);if(!roads.has(j)||s.tiles[j].kind||s.tiles[j].zone||s.tiles[j].urbanOwner!==undefined)continue;
-  const p=nativePort(s,j)??s.roadTopology.freeNodes.find(n=>Math.floor(n.x)===x+dx&&Math.floor(n.y)===y+dy);
-  if(!p||p.z!==(tile.elevation||0)/3)continue;
+  const p=ports.get(j);if(!p||p.z!==(tile.elevation||0)/3)continue;
   const gap=Math.hypot(Math.max(0,x-p.x,p.x-x-1),Math.max(0,y-p.y,p.y-y-1));
-  if(gap<=.72)result.push(j);
+  if(gap<=.72)result.push({j,d:Math.hypot(p.x-x-.5,p.y-y-.5)});
  }
- return result;
+ // A lot enters at the nearest available point, not a diagonal
+ // neighbor on the same street that would bypass travel distance.
+ result.sort((a,b)=>a.d-b.d||a.j-b.j);
+ return result.length?[result[0].j]:[];
 }
 function frontageRoads(s,k,roads=reachable(s)){
  const x=k%N,y=Math.floor(k/N),p={x:x+.5,y:y+.5},result=[];
