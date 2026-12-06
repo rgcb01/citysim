@@ -62,13 +62,13 @@ export function convexFootprintsOverlap(a,b){
 }
 // Read-only placement query for free-angle buildings. Legacy parcel assets
 // remain whole-cell blockers during migration, not the new footprint's shape.
-export function inspectBuildingFootprint(state,rectangle,{legacyRoadBlocked=()=>false,otherFootprints=[]}={}){
+export function inspectBuildingFootprint(state,rectangle,{legacyRoadBlocked=()=>false,otherFootprints=[],ownerParcel=null}={}){
  const fail=error=>({error,polygon:[],cells:[],blockers:[],elevation:null});
  let polygon;try{polygon=rectangleFootprint(rectangle);}catch{return fail('Invalid building footprint');}
- return inspectLandPolygon(state,polygon,{legacyRoadBlocked,otherFootprints});
+ return inspectLandPolygon(state,polygon,{legacyRoadBlocked,otherFootprints,ownerParcel});
 }
 // Convex world-space lots use exactly the same land constraints as buildings.
-export function inspectLandPolygon(state,polygon,{legacyRoadBlocked=()=>false,otherFootprints=[],otherPolygons=[]}={}){
+export function inspectLandPolygon(state,polygon,{legacyRoadBlocked=()=>false,otherFootprints=[],otherPolygons=[],ownerParcel=null}={}){
  const fail=error=>({error,polygon:[],cells:[],blockers:[],elevation:null});
  if(!Array.isArray(polygon)||polygon.length<3||polygon.length>16||polygon.some(p=>!p||![p.x,p.y].every(Number.isFinite)))return fail('Invalid land polygon');
  let sign=0;
@@ -97,7 +97,8 @@ export function inspectLandPolygon(state,polygon,{legacyRoadBlocked=()=>false,ot
  if(levels.size>1)blockers.push({type:'grade',id:null});
  for(const id of nativeRoadObstacles(state,polygon))blockers.push({type:'native-road',id});
  for(const id of nativeBuildingObstacles(state,polygon))blockers.push({type:'free-building',id});
- for(const id of nativeParcelObstacles(state,polygon))blockers.push({type:'parcel',id});
+ for(const id of nativeParcelObstacles(state,polygon))if(id!==ownerParcel)blockers.push({type:'parcel',id});
+ if(ownerParcel!==null){const lot=(state.nativeParcels||[]).find(p=>p.id===ownerParcel);if(!lot||!convexContainsFootprint(lot.polygon,polygon,.05))blockers.push({type:'parcel-boundary',id:ownerParcel});}
  for(const footprint of otherFootprints){
   if(convexFootprintsOverlap(polygon,rectangleFootprint(footprint)))blockers.push({type:'free-building',id:footprint.id});
  }
@@ -145,4 +146,17 @@ function polygonRoadObstacles(index,footprint){
 }
 export function validNativeBuildingGeometry(b){
  return !!b&&[b.x,b.y,b.width,b.depth,b.angle].every(Number.isFinite)&&b.width>=.1&&b.depth>=.1&&b.width<=32&&b.depth<=32;
+}
+
+// A convex lot contains a footprint iff each vertex satisfies every inward
+// half-plane, including a fixed minimum edge clearance in world units.
+export function convexContainsFootprint(lot,footprint,margin=0){
+ if(!Array.isArray(lot)||lot.length<3||!Array.isArray(footprint)||!footprint.length||!Number.isFinite(margin)||margin<0)return false;
+ const area=lot.reduce((a,p,i)=>{const q=lot[(i+1)%lot.length];return a+p.x*q.y-p.y*q.x;},0),sign=Math.sign(area);
+ if(!sign)return false;
+ for(let i=0;i<lot.length;i++){
+  const a=lot[i],b=lot[(i+1)%lot.length],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+  if(len<1e-9||footprint.some(p=>sign*(dx*(p.y-a.y)-dy*(p.x-a.x))/len<margin-1e-9))return false;
+ }
+ return true;
 }
