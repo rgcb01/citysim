@@ -1,3 +1,4 @@
+import {cutHeight,cutContains,cutTerrainTriangles,cutWallFaces} from './world-cut-geometry.mjs';
 // Shared world-coordinate primitives. Chunk boundaries never constrain
 // geometry. An AABB index is only a broad phase: callers perform their
 // exact curve/polygon/volume collision tests on the returned candidates.
@@ -116,13 +117,27 @@ export function createWorldSurface(state){
  const n=state?.size,snapshot=state?.worldTerrain??deriveWorldTerrain(state);
  if(!validWorldTerrain(snapshot,n))throw Error('Invalid world terrain snapshot');
  const step=n+1,heights=snapshot.heights;
+ const cutCells=new Map();
+ for(const cut of state.worldCuts||[]){
+  const b=worldPolygonBounds(cut.polygon);
+  for(let y=Math.max(0,Math.floor(b.yMin));y<Math.min(n,Math.ceil(b.yMax));y++)for(let x=Math.max(0,Math.floor(b.xMin));x<Math.min(n,Math.ceil(b.xMax));x++){
+   const k=y*n+x,list=cutCells.get(k)||[];list.push(cut);cutCells.set(k,list);
+  }
+ }
  const z=(x,y)=>heights[y*step+x];
  function sample(x,y){
   if(![x,y].every(Number.isFinite)||x<0||y<0||x>n||y>n)return null;
   const i=Math.min(n-1,Math.floor(x)),j=Math.min(n-1,Math.floor(y)),u=x-i,v=y-j;
   const a=z(i,j),b=z(i+1,j),c=z(i,j+1),d=z(i+1,j+1);
-  const dx=u+v<=1?b-a:d-c,dy=u+v<=1?c-a:d-b;
-  const height=u+v<=1?a+dx*u+dy*v:d+dx*(u-1)+dy*(v-1);
+  let dx=u+v<=1?b-a:d-c,dy=u+v<=1?c-a:d-b;
+  let height=u+v<=1?a+dx*u+dy*v:d+dx*(u-1)+dy*(v-1);
+  // Include both adjacent cells at exact integer boundaries.
+  const cuts=[...(cutCells.get(j*n+i)||[])];
+  if(u===0&&i>0)cuts.push(...(cutCells.get(j*n+i-1)||[]));
+  if(v===0&&j>0)cuts.push(...(cutCells.get((j-1)*n+i)||[]));
+  if(u===0&&v===0&&i>0&&j>0)cuts.push(...(cutCells.get((j-1)*n+i-1)||[]));
+  const cut=cuts.find(c=>cutContains(c,x,y));
+  if(cut){height=cutHeight(cut,x,y);dx=cut.gradeX;dy=cut.gradeY;}
   const length=Math.hypot(dx,dy,1);
   const material=snapshot.materials[j*n+i],waterDepth=Math.max(0,snapshot.waterLevel-height);
   return {x,y,z:height,material,waterLevel:snapshot.waterLevel,waterDepth,submerged:height<snapshot.waterLevel-1e-9||material==='water'&&height<=snapshot.waterLevel+1e-9,normal:{x:-dx/length,y:-dy/length,z:1/length},slope:Math.hypot(dx,dy)};
@@ -130,8 +145,9 @@ export function createWorldSurface(state){
  function cellTriangles(x,y){
   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=n||y>=n)return null;
   const a={x,y,z:z(x,y)},b={x:x+1,y,z:z(x+1,y)},c={x,y:y+1,z:z(x,y+1)},d={x:x+1,y:y+1,z:z(x+1,y+1)};
-  const triangles=[[a,b,c],[b,d,c]],material=snapshot.materials[y*n+x];
-  return {triangles,material,water:triangles.map(t=>clipWorldWater(t,snapshot.waterLevel,material==='water')).filter(p=>p.length)};
+  const raw=[[a,b,c],[b,d,c]],material=snapshot.materials[y*n+x],cuts=cutCells.get(y*n+x)||[];
+  const triangles=cuts.length?cutTerrainTriangles(raw,cuts):raw,walls=cuts.flatMap(c=>raw.flatMap(t=>cutWallFaces(t,c)));
+  return {triangles,material,walls,water:triangles.map(t=>clipWorldWater(t,snapshot.waterLevel,material==='water')).filter(p=>p.length)};
  }
  function chunk(cx,cy){
   if(!Number.isSafeInteger(cx)||!Number.isSafeInteger(cy)||cx<0||cy<0)return null;
@@ -142,6 +158,17 @@ export function createWorldSurface(state){
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)vertices.push({x,y,z:z(x,y)});
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const a=(y-y0)*width+x-x0,b=a+1,c=a+width,d=c+1;triangles.push([a,b,c],[b,d,c]);}
   const materials=[];for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)materials.push(snapshot.materials[y*n+x]);
+  if(cutCells.size){
+   const affected=Array.from({length:y1-y0},(_,j)=>Array.from({length:x1-x0},(_,i)=>cutCells.has((y0+j)*n+x0+i)).some(Boolean)).some(Boolean);
+   if(affected){
+    vertices.length=0;triangles.length=0;const walls=[];
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+     const cell=cellTriangles(x,y);for(const t of cell.triangles){const k=vertices.length;vertices.push(...t);triangles.push([k,k+1,k+2]);}
+     walls.push(...cell.walls);
+    }
+    return {cx,cy,vertices,triangles,materials,walls,waterLevel:snapshot.waterLevel};
+   }
+  }
   return {cx,cy,vertices,triangles,materials,waterLevel:snapshot.waterLevel};
  }
  return {size:n,revision:snapshot.revision,chunkSize:WORLD_CHUNK_SIZE,sample,cellTriangles,chunk};
@@ -165,6 +192,7 @@ export function worldCellIsLevel(state,x,y,z){
  const terrain=state.worldTerrain;if(!terrain)return true;
  const n=state.size,step=n+1;
  if(x<0||y<0||x>=n||y>=n||terrain.materials[y*n+x]==='water'||z<terrain.waterLevel-1e-9)return false;
+ if((state.worldCuts||[]).some(c=>{const b=worldPolygonBounds(c.polygon);return b.xMin<x+1&&b.xMax>x&&b.yMin<y+1&&b.yMax>y;}))return false;
  const k=y*step+x;
  return [k,k+1,k+step,k+step+1].every(i=>Math.abs(terrain.heights[i]-z)<1e-7);
 }
