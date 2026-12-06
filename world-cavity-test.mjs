@@ -13,6 +13,7 @@ import {applyWorldBrush} from './world-terrain-edit.mjs';
  const p=e.planWorldCavity(s,opts);assert.equal(p.error,null);assert.equal(p.volume.solidVolume,4);assert.equal(JSON.stringify(s),original);
  const result=e.buildWorldCavity(s,opts);assert.equal(result.error,null);assert.equal(result.cavity.id,'wc:1');assert.equal(s.money,100000-result.cost);assert.equal(s.pendingCapital.earthworks,result.cost);
  assert.equal(JSON.stringify(s.worldTerrain),terrain);
+ assert.equal(s.nextWorldCavityId,2);
  const q=inspectTerrainVolume(s,{polygon,zMin:-3,zMax:1});assert.equal(q.cavityVolume,4);assert.equal(q.solidVolume,8);assert.equal(q.airVolume,8);
  const half=polygon.map(v=>({...v,x:v.x+1}));assert.equal(inspectTerrainVolume(s,{polygon:half,zMin:-1.5,zMax:-.5}).cavityVolume,1);
  assert.equal(nativeWorldVolumes(s).queryPrism(opts)[0].kind,'cavity');
