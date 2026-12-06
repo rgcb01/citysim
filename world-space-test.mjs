@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createWorldIndex,worldBoundsOverlap,worldPolygonBounds,createWorldSurface,initializeWorldTerrain,validWorldTerrain,syncLegacyTerrainChanges,pickWorldTriangle,WORLD_CHUNK_SIZE} from './world-space.mjs';
+import {createWorldIndex,worldBoundsOverlap,worldPolygonBounds,createWorldSurface,initializeWorldTerrain,validWorldTerrain,syncLegacyTerrainChanges,pickWorldTriangle,clipWorldWater,worldCellIsLevel,WORLD_CHUNK_SIZE} from './world-space.mjs';
 {
  const index=createWorldIndex(),entries=new Map();
  // Deterministic arbitrary, negative, boundary-crossing and stacked bounds.
@@ -110,3 +110,33 @@ import {planWorldBrush,applyWorldBrush} from './world-terrain-edit.mjs';
  const poor={...s,money:0};const snapshot=JSON.stringify(poor);assert.ok(applyWorldBrush(poor,{x:3,y:3,radius:2}).error);assert.equal(JSON.stringify(poor),snapshot);
 }
 console.log('World terrain brushes: radial edits, shared seams, persistence, atomic protection and level-only construction guards passed');
+
+{
+ const t=[{x:0,y:0,z:-1},{x:1,y:0,z:1},{x:0,y:1,z:1}],p=clipWorldWater(t,0);
+ assert.equal(p.length,3);assert.ok(p.every(v=>v.z===0));
+ const a=Math.abs(p.reduce((s,v,i)=>{const q=p[(i+1)%p.length];return s+v.x*q.y-v.y*q.x;},0))/2;
+ assert.ok(Math.abs(a-.125)<1e-12);
+ assert.deepEqual(clipWorldWater(t,-2),[]);
+ assert.equal(clipWorldWater(t,2).length,3);
+ const flat=t.map(v=>({...v,z:0}));assert.deepEqual(clipWorldWater(flat,0),[]);assert.equal(clipWorldWater(flat,0,true).length,3);
+ const quad=clipWorldWater(t.map((v,i)=>({...v,z:i===2?1:-1})),0);assert.equal(quad.length,4);
+}
+{
+ const e=createEngine(24),s=e.fresh('world-water');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;initializeWorldTerrain(s);
+ const opt={x:8,y:8,radius:3,strength:1};
+ assert.equal(applyWorldBrush(s,{...opt,mode:'lower'}).error,null);
+ let surface=createWorldSurface(s);assert.equal(surface.sample(8,8).waterDepth,1);assert.equal(surface.sample(8,8).submerged,true);
+ assert.equal(surface.sample(2,2).submerged,false);assert.ok(surface.cellTriangles(8,8).water.length);
+ assert.equal(worldCellIsLevel(s,8,8,0),false);
+ assert.ok(e.planNativeConnection(s,{x:4,y:8,z:0},{x:12,y:8,z:0}).error);
+ assert.ok(e.planNativeBuilding(s,{x:8,y:8,width:.2,depth:.2,angle:0,kind:'park'}).error);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);assert.equal(createWorldSurface(loaded).sample(8,8).waterDepth,1);
+ assert.equal(applyWorldBrush(s,{...opt,mode:'raise'}).error,null);
+ surface=createWorldSurface(s);assert.equal(surface.sample(8,8).waterDepth,0);assert.equal(surface.sample(8,8).submerged,false);
+ assert.deepEqual(surface.cellTriangles(8,8).water,[]);assert.equal(worldCellIsLevel(s,8,8,0),true);
+ // A horizontal surface below water must be rejected even if flat.
+ s.worldTerrain={...s.worldTerrain,waterLevel:.5};assert.equal(worldCellIsLevel(s,2,2,0),false);
+}
+console.log('World water: exact clipped shorelines, depth queries, dry/wet construction guards, excavation and reclamation passed');
