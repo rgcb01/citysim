@@ -1,3 +1,4 @@
+import {roadTunnelVolumes} from './road-tunnel-geometry.mjs';
 // Exact intersection of a convex vertical prism with the piecewise-planar
 // heightfield. Clip triangles in XY first, then integrate linear heights
 // over the clipped polygons. Terrain is solid below the surface; the static
@@ -91,7 +92,7 @@ export function inspectTerrainVolume(state,{polygon,zMin,zMax}={},surfaceOverrid
  // intersection with the query removes solid material without changing
  // the ground surface or introducing water into a sealed cavity.
  let cavityVolume=0;
- for(const cavity of state.worldCavities||[]){
+ for(const cavity of [...(state.worldCavities||[]),...roadTunnelVolumes(state)]){
   const height=Math.min(zMax,cavity.zMax)-Math.max(zMin,cavity.zMin);
   if(height<=EPS)continue;
   const sign=Math.sign(cavity.polygon.reduce((sum,v,i)=>{const q=cavity.polygon[(i+1)%cavity.polygon.length];return sum+v.x*q.y-v.y*q.x;},0));

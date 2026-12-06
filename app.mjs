@@ -2,10 +2,10 @@ import {pierVolume} from './bridge-support-geometry.mjs';
 import {planWorldBrush,applyWorldBrush} from './world-terrain-edit.mjs';
 import {initializeWorldTerrain,createWorldSurface,pickWorldTriangle} from './world-space.mjs';
 import {rectangleFootprint} from './construction-space.mjs';
-import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.70';
+import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.71';
 import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,makeNativeConstructionLab,NATIVE_STRESS_ID,NATIVE_STRESS_GROUP,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.67';
 import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,urbanFacadeFrame,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.60';
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,capitalSpend,EARTHWORK_COST,roadMicroMask,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,planNativeBuilding,alignNativeBuilding,buildNativeBuilding,removeNativeBuilding,planNativeParcels,buildNativeParcels,removeNativeParcel,planParcelBuilding,buildParcelBuilding,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.70';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,capitalSpend,EARTHWORK_COST,roadMicroMask,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,planNativeBuilding,alignNativeBuilding,buildNativeBuilding,removeNativeBuilding,planNativeParcels,buildNativeParcels,removeNativeParcel,planParcelBuilding,buildParcelBuilding,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.71';
 import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.60';
 import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.60';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
@@ -32,10 +32,10 @@ function graphPointer(e){
 function nativePointerTarget(e){
  if(!diagnosticGraph)return null;
  const {x,y}=graphPointer(e);let hit=null,dist=11;const offset=Number($('native-deck-height').value)||0;
- if(!e.altKey)for(const n of diagnosticGraph.serialize().nodes){if(n.z<0&&roadLevel>=0)continue;if(offset&&Math.abs(n.z-(activeWorldSurface()?.sample(n.x,n.y)?.z??0)-offset)>.2)continue;const p=graphScreen(n),d=Math.hypot(p[0]-x,p[1]-y);if(d<dist){dist=d;hit=n;}}
+ if(!e.altKey)for(const n of diagnosticGraph.serialize().nodes){if(n.z<0&&roadLevel>=0&&offset>=0)continue;if(offset&&Math.abs(n.z-(activeWorldSurface()?.sample(n.x,n.y)?.z??0)-offset)>.2)continue;const p=graphScreen(n),d=Math.hypot(p[0]-x,p[1]-y);if(d<dist){dist=d;hit=n;}}
  if(hit)return hit.id;
  let ground=activeWorldSurface()?pickGroundWorld(x,y):null;
- if(ground?.water&&!offset)return null;
+ if(ground?.water&&offset===0)return null;
  if(!ground){
   const cell=unproject(x,y,groundFaces);if(!inside(cell))return null;
   const o=origin(),z=heightAt(cell.x,cell.y),diff=(x-o.x)/(24*zoom),sum=((y-o.y)/zoom+z)/12;
@@ -178,13 +178,13 @@ function connectGraphAtPointer(e){
  if(!graphStart){graphStart=hit;graphPreview=null;say('Choose the destination · Alt disables node snapping');render();return;}
  if(graphCurveMode&&!graphEnd){graphEnd=hit;graphPreview=null;say('Choose the curve control point');render();return;}
  const control=graphCurveMode?nativeTargetPoint(hit):null;
- const p=buildNativeConnection(state,graphStart,graphCurveMode?graphEnd:hit,{control,profile:$('native-deck-height').value==='ramp'?'ramp':Number($('native-deck-height').value)>0?'elevated':undefined});
+ const p=buildNativeConnection(state,graphStart,graphCurveMode?graphEnd:hit,{control,profile:$('native-deck-height').value==='ramp'?'ramp':Number($('native-deck-height').value)<0?'tunnel':Number($('native-deck-height').value)>0?'elevated':undefined});
  if(p.error){say(p.error);render();return;}
  graphStart=null;graphPreview=null;graphEnd=null;say('Road built · $'+p.cost);refresh();
 }
 function previewNativeConnection(e){
  if(!graphStart)return;
- const target=nativePointerTarget(e);graphPreview=target?{target:graphEnd??target,plan:planNativeConnection(state,graphStart,graphEnd??target,{control:graphEnd?nativeTargetPoint(target):null,profile:$('native-deck-height').value==='ramp'?'ramp':Number($('native-deck-height').value)>0?'elevated':undefined})}:null;
+ const target=nativePointerTarget(e);graphPreview=target?{target:graphEnd??target,plan:planNativeConnection(state,graphStart,graphEnd??target,{control:graphEnd?nativeTargetPoint(target):null,profile:$('native-deck-height').value==='ramp'?'ramp':Number($('native-deck-height').value)<0?'tunnel':Number($('native-deck-height').value)>0?'elevated':undefined})}:null;
  if(graphPreview)say(graphPreview.plan.error||'Free road · $'+graphPreview.plan.cost);
 }
 function drawNativePreview(){
@@ -197,8 +197,18 @@ function drawNativePreview(){
 }
 function removeGraphAtPointer(e){
  const {x,y}=graphPointer(e);let best=null,dist=10;
- for(const n of state.roadTopology?.nativeLinks||[]){let a=graphScreen(n.points[0]);for(let i=1;i<=32;i++){const b=graphScreen(cubicRoadPoint(n.points,i/32)),dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);if(d<dist){best=n.id;dist=d;}a=b;}}
+ for(const n of state.roadTopology?.nativeLinks||[]){if((n.profile==='tunnel')!==(Number($('native-deck-height').value)<0))continue;let a=graphScreen(n.points[0]);for(let i=1;i<=32;i++){const b=graphScreen(cubicRoadPoint(n.points,i/32)),dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);if(d<dist){best=n.id;dist=d;}a=b;}}
  if(best&&removeNativeConnection(state,best)){say('Connection removed');refresh();}else say('Click a native connection');
+}
+function drawNativeTunnelOverlay(){
+ if(Number($('native-deck-height').value)>=0)return;
+ ctx.save();ctx.setLineDash([7,4]);ctx.lineCap='round';
+ for(const e of state.roadTopology?.nativeLinks||[]){
+  if(e.profile!=='tunnel')continue;
+  ctx.beginPath();for(let i=0;i<=32;i++){const p=cubicRoadPoint(e.points,i/32),ground=activeWorldSurface()?.sample(p.x,p.y),q=project(p.x,p.y,(ground?.z??0)*27+5);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);}
+  ctx.strokeStyle='#957bc9';ctx.lineWidth=6*zoom;ctx.stroke();
+ }
+ ctx.restore();
 }
 function drawNativeBridgePiers(){
  const old=pickCell;pickCell=null;
@@ -215,7 +225,7 @@ function drawNativeBridgePiers(){
 function drawNativeConnections(pass,elevated=false){
  const old=pickCell;pickCell=null;
  for(const e of state.roadTopology?.nativeLinks||[]){
-  if((e.profile==='elevated'||e.profile==='ramp')!==elevated)continue;
+  if(e.profile==='tunnel'||(e.profile==='elevated'||e.profile==='ramp')!==elevated)continue;
   const half=roadHalfWidth.citystreet,base=graphRoadSampler(e.points,half,half,0,0),sample=(t,extra=0)=>{const p=base(t,extra),z=cubicRoadPoint(e.points,t).z*27+1;return {...p,z,left:[p.left[0],p.left[1],z],right:[p.right[0],p.right[1],z]};},m=roadMaterials.citystreet;
   if(pass==='base'){paintRibbon(sample,0,1,.13,'#c6c8bc');paintRibbon(sample,0,1,.035,m.edge);}
   else if(pass==='asphalt')paintRibbon(sample,0,1,0,m.surface);
@@ -1223,7 +1233,7 @@ function render(){
  }
  for(const car of frameCars)if(car.nativeConnector||raisedRoad(state.tiles[car.from])||raisedRoad(state.tiles[car.to]))drawCar(car);
  if(focusedLab()&&labSettings.occupancy){ctx.save();ctx.globalAlpha=.45;for(const {x,y,k} of visible){const mask=roadMicroMask(state,k);if(!mask)continue;for(let i=0;i<16;i++)if(mask&(1<<i)){const u=x+(i%4)/4,v=y+Math.floor(i/4)/4,z=heightAt(x,y)+2;polygon([project(u,v,z),project(u+.25,v,z),project(u+.25,v+.25,z),project(u,v+.25,z)],'#5789bd','#f1f4f0');}}ctx.restore();}
- drawNativeParcels();drawNativeBuildings();if(labShow('roads')){drawNativeBridgePiers();for(const pass of ['base','asphalt','markings'])drawNativeConnections(pass,true);}drawGraphDiagnostic();drawNativePreview();drawNativeBuildingPreview();drawNativeParcelPreview();drawWorldBrush();
+ drawNativeParcels();drawNativeBuildings();if(labShow('roads')){drawNativeBridgePiers();for(const pass of ['base','asphalt','markings'])drawNativeConnections(pass,true);}drawNativeTunnelOverlay();drawGraphDiagnostic();drawNativePreview();drawNativeBuildingPreview();drawNativeParcelPreview();drawWorldBrush();
  // Below-ground view is a surface projection: avoids drawing tunnels over
  // unrelated lower screen parcels, and keeps the normal terrain picker.
  if(roadLevel<0&&labShow('roads')){ctx.save();ctx.setLineDash([5*zoom,4*zoom]);
