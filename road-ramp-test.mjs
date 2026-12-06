@@ -17,6 +17,7 @@ import {roadRuntime} from './road-runtime.mjs';
  assert.equal(s.roadTopology.nativeLinks.find(v=>v.id===ramp.id).profile,'ramp');
  const graph=syncCityRoadGraph(s,{rebuild:true});
  assert.ok(graphNodeRoute(graph,street.from,deck.to));
+ assert.equal(s.roadTopology.nativeLinks.length,3);
  assert.ok(![...roadRuntime(s).ports.values()].some(v=>v.z>0));
  const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);
  assert.ok(graphNodeRoute(syncCityRoadGraph(loaded,{rebuild:true}),street.from,deck.to));
