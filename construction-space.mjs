@@ -13,7 +13,7 @@ export function rectangleFootprint({x,y,width,depth,angle=0}){
 }
 function polygonBounds(p){return {xMin:Math.min(...p.map(v=>v.x)),xMax:Math.max(...p.map(v=>v.x)),yMin:Math.min(...p.map(v=>v.y)),yMax:Math.max(...p.map(v=>v.y))};}
 function eachCell(b,visit){
- for(let y=Math.floor(b.yMin);y<=Math.floor(b.yMax);y++)for(let x=Math.floor(b.xMin);x<=Math.floor(b.xMax);x++)visit(x,y);
+ for(let y=Math.floor(b.yMin-1e-9);y<=Math.floor(b.yMax+1e-9);y++)for(let x=Math.floor(b.xMin-1e-9);x<=Math.floor(b.xMax+1e-9);x++)visit(x,y);
 }
 export function roadLandFootprint(points,r=NATIVE_ROAD_RESERVE){
  const shape=prepareRoadFootprint(points,r),cells=[];
