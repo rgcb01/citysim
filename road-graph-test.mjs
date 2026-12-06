@@ -563,3 +563,34 @@ console.log('Native stress fixture: production API only, deterministic, no parce
  assert.equal(e.planFreeBuildingFootprint(s,box(8,6.1,.25,.25,Math.PI/4)).error,null);
 }
 console.log('Free building preview: same-cell independent shapes, rotation, contact, grade, native road collision and pure inspection passed');
+
+{
+ const e=createEngine(24),s=e.fresh('persistent-native-buildings');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const box=(x,y,width=.2,depth=.2,angle=0)=>({kind:'park',x,y,width,depth,angle});
+ const a=e.buildNativeBuilding(s,box(4.25,4.25,.3,.3));assert.equal(a.error,null);assert.equal(a.building.id,'nb:1');assert.equal(s.money,99991);
+ const b=e.buildNativeBuilding(s,box(4.75,4.75,.3,.3,Math.PI/4));assert.equal(b.error,null);assert.equal(b.building.id,'nb:2');
+ assert.equal(s.tiles[e.id(4,4)].kind,null);
+ const before=JSON.stringify(s);
+ assert.ok(e.buildNativeBuilding(s,box(4.25,4.25)).error);
+ assert.equal(JSON.stringify(s),before);
+ assert.ok(e.place(s,4,4,'park'));
+ const c=e.buildNativeBuilding(s,box(8,6,.4,.4,Math.PI/4));assert.equal(c.error,null);
+ const snapshot=JSON.stringify(s);
+ assert.ok(e.buildNativeConnection(s,point(4,6),point(12,6)).error);
+ assert.equal(JSON.stringify(s),snapshot);
+ // Road and building may share an index cell if their polygons do not intersect.
+ const d=e.buildNativeBuilding(s,box(8.5,7.9,.2,.2));assert.equal(d.error,null);
+ assert.ok(e.removeNativeBuilding(s,c.building.id));
+ const road=e.buildNativeConnection(s,point(4,6),point(12,6));assert.equal(road.error,null);
+ assert.ok(e.buildNativeBuilding(s,box(8,6)).error);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);
+ assert.deepEqual(loaded.nativeBuildings,s.nativeBuildings);assert.equal(loaded.nextNativeBuildingId,s.nextNativeBuildingId);
+ const bad=JSON.parse(JSON.stringify(s));bad.nativeBuildings.push({...bad.nativeBuildings[0]});assert.equal(e.migrate(bad),null);
+ assert.ok(e.removeNativeBuilding(loaded,a.building.id));assert.equal(e.removeNativeBuilding(loaded,a.building.id),false);
+ const next=e.buildNativeBuilding(loaded,box(4.25,4.25,.3,.3));assert.equal(next.error,null);assert.equal(next.building.id,'nb:5');
+ const money=loaded.money;loaded.money=0;const poor=JSON.stringify(loaded);
+ assert.ok(e.buildNativeBuilding(loaded,box(10,10)).error);assert.equal(JSON.stringify(loaded),poor);loaded.money=money;
+}
+console.log('Native building entities: atomic placement, shared road clearance, stable IDs, demolition, save integrity and legacy protection passed');
