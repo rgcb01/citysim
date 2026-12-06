@@ -349,3 +349,21 @@ console.log('Native connector traffic: shortcut routing, split approaches, bidir
  assert.ok(e.removeNativeConnection(saved,built.id));assert.equal(saved.roadTopology.freeNodes.length,2);assert.ok(e.removeNativeConnection(saved,ext.id));assert.ok(!saved.roadTopology.freeNodes);
 }
 console.log('Free native road endpoints: preview, arbitrary coordinates, extension, crossings, persistence and orphan pruning passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-network-routing');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ for(const [a,b] of [[{x:4,y:5},{x:4,y:12}],[{x:4,y:12},{x:12,y:12}],[{x:12,y:5},{x:12,y:12}]])assert.equal(e.buildArea(s,a,b,'citystreet').error,null);
+ syncCityRoadGraph(s,{enable:true});const a=e.id(4,6),b=e.id(12,6),from=s.roadTopology.anchors[a],to=s.roadTopology.anchors[b],before=fastestRoadTree(s,[a]).distance[b];
+ const first=e.buildNativeConnection(s,from,point(7.5,6.5));assert.equal(first.error,null);
+ const second=e.buildNativeConnection(s,first.to,point(9.5,6.5));assert.equal(second.error,null);
+ assert.equal(nativeTrafficTransition(s,a,b),null);
+ const third=e.buildNativeConnection(s,second.to,to);assert.equal(third.error,null);
+ const v=nativeTrafficTransition(s,a,b);assert.ok(v);assert.deepEqual(v.edgeIds,[first.id,second.id,third.id]);assert.equal(v.motion.parts.length,3);assert.ok(Math.abs(v.motion.length-8)<1e-8);
+ assert.deepEqual(nativeTrafficTransition(s,b,a).edgeIds,[third.id,second.id,first.id]);
+ const tree=fastestRoadTree(s,[a]);assert.ok(tree.distance[b]<before);assert.deepEqual(fastestRoadPath(tree,[b]),[a,b]);
+ const c={id:3,home:1,job:2,route:[a,b]},trips=dailyRoutine(c,s),trip=trips[0],car=carPosition(c,(trip.start+trip.end)/2,24,trips);
+ assert.ok(car.nativeConnector);assert.ok(Math.abs(car.x-8.5)<.01);assert.ok(Math.abs(car.y-6.62)<.01);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(nativeTrafficTransition(loaded,a,b).edgeIds,v.edgeIds);
+ assert.ok(e.removeNativeConnection(loaded,second.id));assert.equal(nativeTrafficTransition(loaded,a,b),null);assert.equal(fastestRoadTree(loaded,[a]).distance[b],before);
+}
+console.log('Native network traffic: multi-edge free-node routing, exact motion, reverse paths, persistence and rerouting passed');
