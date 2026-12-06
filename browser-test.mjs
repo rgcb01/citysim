@@ -492,6 +492,7 @@ try{
  await focusPage.locator('#lab-compare').click();const occupancy=await focusPage.locator('#lab-current').getAttribute('src');assert.notEqual(occupancy,images.get('n1-clearance'));
  await writeNative('visual-artifacts/native-construction-v1/n1-clearance-occupancy.png',Buffer.from(occupancy.split(',')[1],'base64'));await focusPage.locator('#lab-close').click();
 
+ {
  // Real canvas interaction, using the fixed clearance case camera.
  await focusPage.locator('#lab-occupancy').uncheck();await focusPage.locator('#lab-visual-options summary').click();
  await focusPage.locator('#native-building-tools summary').click();
@@ -510,6 +511,7 @@ try{
  await focusPage.locator('#native-building-remove').click();
  await focusPage.mouse.click(px,py-2*z);assert.match(await focusPage.locator('#native-building-status').textContent(),/Building demolished · nb:1/);
  await focusPage.locator('#lab-reset').click();
+ }
  assert.equal(await focusPage.evaluate(()=>localStorage.getItem('citysim-v1')),'protected-save');assert.deepEqual(focusErrors,[]);await focusPage.close();
  console.log('Native construction stress: all ten fixed captures, occupancy, persistent comparison, deterministic reset and save isolation passed');
 }finally{await browser?.close();server.kill();}
