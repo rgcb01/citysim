@@ -2,7 +2,7 @@
 // a compatibility projection and an acceleration index, not road geometry.
 import {prepareRoadFootprint,roadIntersectsPolygon,preparedRoadMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
-import {createWorldIndex,worldPolygonBounds as polygonBounds} from './world-space.mjs';
+import {createWorldIndex,worldPolygonBounds as polygonBounds,worldCellIsLevel} from './world-space.mjs';
 export const NATIVE_ROAD_RESERVE=roadHalfWidth.citystreet+.13;
 const cache=new WeakMap(),EMPTY=[];
 const cellKey=(x,y)=>x+':'+y;
@@ -88,6 +88,7 @@ export function inspectLandPolygon(state,polygon,{legacyRoadBlocked=()=>false,ot
   const k=y*N+x,t=state.tiles[k];cells.push(k);
   if(!t){blockers.push({type:'outside',id:k});return;}
   levels.add(t.elevation||0);
+  if(!worldCellIsLevel(state,x,y,(t.elevation||0)/3))blockers.push({type:'grade',id:k});
   if(t.terrain==='water')blockers.push({type:'water',id:k});
   if(t.kind==='road'||legacyRoadBlocked(k))blockers.push({type:'legacy-road',id:k});
   else if(t.kind||t.urbanOwner!==undefined)blockers.push({type:'building',id:k});
