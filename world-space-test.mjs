@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createWorldIndex,worldBoundsOverlap,worldPolygonBounds,createWorldSurface,initializeWorldTerrain,validWorldTerrain,syncLegacyTerrainChanges,WORLD_CHUNK_SIZE} from './world-space.mjs';
+import {createWorldIndex,worldBoundsOverlap,worldPolygonBounds,createWorldSurface,initializeWorldTerrain,validWorldTerrain,syncLegacyTerrainChanges,pickWorldTriangle,WORLD_CHUNK_SIZE} from './world-space.mjs';
 {
  const index=createWorldIndex(),entries=new Map();
  // Deterministic arbitrary, negative, boundary-crossing and stacked bounds.
@@ -68,3 +68,23 @@ import {createEngine} from './simulation.mjs';
  assert.equal(expanded.worldTerrain.waterLevel,.25);
 }
 console.log('World terrain persistence: authoritative saved vertices, material field, water level, validation, local compatibility edits and map expansion passed');
+
+{
+ const n=8,s={size:n,tiles:Array.from({length:n*n},(_,i)=>({elevation:(i%n)+Math.floor(i/n)*.5,terrain:'grass'}))};
+ const surface=createWorldSurface(s),cell=surface.cellTriangles(3,4);
+ assert.equal(cell.triangles.length,2);assert.equal(cell.material,'grass');
+ for(const rotation of [0,1,2,3]){
+  const project=({x,y,z})=>{const a=[x,n-y,n-x,y][rotation],b=[y,x,n-y,n-x][rotation];return [(a-b)*24,(a+b)*12-z*27];};
+  for(const world of cell.triangles){
+   const point={x:0,y:0,z:0};
+   for(let i=0;i<3;i++)for(const axis of ['x','y','z'])point[axis]+=world[i][axis]*[.2,.3,.5][i];
+   const p=project(point),hit=pickWorldTriangle(world,world.map(project),...p);
+   assert.ok(hit);
+   for(const axis of ['x','y','z'])assert.ok(Math.abs(hit[axis]-point[axis])<1e-10);
+   assert.ok(Math.abs(hit.z-surface.sample(hit.x,hit.y).z)<1e-10);
+   assert.equal(pickWorldTriangle(world,world.map(project),p[0]+500,p[1]),null);
+  }
+ }
+ assert.equal(surface.cellTriangles(-1,0),null);
+}
+console.log('World terrain rendering: shared triangle geometry and exact screen-to-world picking at four rotations passed');

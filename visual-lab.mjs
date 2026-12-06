@@ -188,7 +188,8 @@ export const NATIVE_STRESS_CASES=[
  {id:'n1-parallel',name:'06 · Parallel roads',x:16,y:0,zoom:3.3,notes:'Separate roads with close spacing, including subparcel positioning.'},
  {id:'n1-chain',name:'07 · Connected curves',x:-16,y:16,zoom:3.3,notes:'Check tangent continuity and joins between independently built curves.'},
  {id:'n1-clearance',name:'08 · Road and building clearance',x:0,y:16,zoom:3.3,notes:'Real building and road placement; use occupancy overlay to inspect reservations.'},
- {id:'n1-blocks',name:'09 · Connected blocks',x:16,y:16,zoom:3.3,notes:'Nine automatic intersections; look for gaps, overlapping curb and abrupt cuts.'}
+ {id:'n1-blocks',name:'09 · Connected blocks',x:16,y:16,zoom:3.3,notes:'Nine automatic intersections; look for gaps, overlapping curb and abrupt cuts.'},
+ {id:'n1-world-surface',name:'10 · Continuous terrain',x:32,y:0,zoom:3.3,notes:'Shared triangle mesh across chunk seams; continuous slopes and exact ground picking.'}
 ];
 export function makeNativeConstructionLab(fresh,buildNative,place){
  const s=makeRoadLab(fresh,SPATIAL_LAB_ID),c=Math.floor(s.size/2);
@@ -213,6 +214,11 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
  for(const x of [-4,-1,2,4]){const error=place(s,c+x,c+18,'park');if(error)throw Error('Native clearance building: '+error);}
  for(const y of [-4,0,4])road(16,16,[-6,y],[6,y]);
  for(const x of [-4,0,4])road(16,16,[x,-6],[x,6]);
+ // A deterministic relief patch, away from all road test cases.
+ if(s.size>=96)for(let y=c-8;y<=c+8;y++)for(let x=c+24;x<=c+40;x++){
+  const dx=(x-c-32)/8,dy=(y-c)/8;
+  s.tiles[y*s.size+x].elevation=Math.max(0,Math.round(12*(1-dx*dx-dy*dy)));
+ }
  s.money=1000000;return s;
 }
 export const NATIVE_STRESS_GROUP={id:NATIVE_STRESS_ID,label:'Native construction · stress test',cases:NATIVE_STRESS_CASES};

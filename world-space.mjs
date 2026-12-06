@@ -111,6 +111,11 @@ export function createWorldSurface(state){
   const length=Math.hypot(dx,dy,1);
   return {x,y,z:height,material:snapshot.materials[j*n+i],waterLevel:snapshot.waterLevel,normal:{x:-dx/length,y:-dy/length,z:1/length},slope:Math.hypot(dx,dy)};
  }
+ function cellTriangles(x,y){
+  if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=n||y>=n)return null;
+  const a={x,y,z:z(x,y)},b={x:x+1,y,z:z(x+1,y)},c={x,y:y+1,z:z(x,y+1)},d={x:x+1,y:y+1,z:z(x+1,y+1)};
+  return {triangles:[[a,b,c],[b,d,c]],material:snapshot.materials[y*n+x]};
+ }
  function chunk(cx,cy){
   if(!Number.isSafeInteger(cx)||!Number.isSafeInteger(cy)||cx<0||cy<0)return null;
   const x0=cx*WORLD_CHUNK_SIZE,y0=cy*WORLD_CHUNK_SIZE;
@@ -122,5 +127,17 @@ export function createWorldSurface(state){
   const materials=[];for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)materials.push(snapshot.materials[y*n+x]);
   return {cx,cy,vertices,triangles,materials,waterLevel:snapshot.waterLevel};
  }
- return {size:n,revision:snapshot.revision,chunkSize:WORLD_CHUNK_SIZE,sample,chunk};
+ return {size:n,revision:snapshot.revision,chunkSize:WORLD_CHUNK_SIZE,sample,cellTriangles,chunk};
+}
+
+// Invert an orthographic projected triangle with barycentric coordinates.
+// Faces are evaluated in the renderer's front-to-back pick order.
+export function pickWorldTriangle(world,screen,x,y){
+ const [a,b,c]=screen,[p,q,r]=world;
+ const det=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
+ if(Math.abs(det)<1e-9)return null;
+ const u=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/det;
+ const v=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/det,w=1-u-v;
+ if(Math.min(u,v,w)<-1e-8)return null;
+ return {x:u*p.x+v*q.x+w*r.x,y:u*p.y+v*q.y+w*r.y,z:u*p.z+v*q.z+w*r.z};
 }
