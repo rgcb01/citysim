@@ -393,3 +393,19 @@ import {nativePhysicalRoads} from './road-graph.mjs';
  assert.ok(e.removeNativeConnection(loaded,first.id));assert.ok(!e.reachable(loaded).has(b));assert.ok(!e.active(loaded,h,e.reachable(loaded)));assert.equal(e.utilityNetwork(loaded).cells.get(h).power.supplied,0);
 }
 console.log('Native district access: isolated district activation, weighted utility ranges, pure preview, reload and disconnection passed');
+
+import {nativePort} from './road-runtime.mjs';
+{
+ const e=createEngine(24),s=e.fresh('native-frontage');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;const a=e.id(12,12),b=e.id(17,12),home=e.id(17,11),zone=e.id(17,13),power=e.id(11,12),water=e.id(12,11);
+ s.tiles[a].kind='road';s.tiles[power].kind='power';s.tiles[water].kind='water';
+ syncCityRoadGraph(s,{enable:true});const r=e.buildNativeConnection(s,s.roadTopology.anchors[a],point(17.5,12.5));assert.equal(r.error,null);
+ assert.equal(s.tiles[b].kind,null);assert.equal(nativePort(s,b).id,r.to);assert.ok(e.reachable(s).has(b));assert.deepEqual(e.accessRoads(s,home),[b]);
+ assert.equal(e.buildArea(s,{x:17,y:13},{x:17,y:13},'residential','grid',0,{frontage:true,density:1}).error,null);assert.equal(s.tiles[zone].zone,'residential');
+ assert.equal(e.place(s,17,11,'home'),null);assert.ok(e.active(s,home,e.reachable(s)));assert.deepEqual(e.roadRoute(s,power,home),[a,b]);
+ const service=e.utilityNetwork(s).cells.get(home);assert.equal(service.connected,true);assert.ok(Math.abs(service.power.distance-5)<1e-8);assert.ok(service.power.supplied>0);assert.ok(service.water.supplied>0);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(nativePort(loaded,b).id,r.to);assert.deepEqual(e.accessRoads(loaded,home),[b]);assert.equal(loaded.tiles[b].kind,null);
+ assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(nativePort(loaded,b),null);assert.ok(!e.active(loaded,home,e.reachable(loaded)));assert.equal(loaded.tiles[zone].zone,'residential');
+}
+console.log('Native frontage: actual free endpoint, zoning, building access, services, persistence and disconnection passed');
