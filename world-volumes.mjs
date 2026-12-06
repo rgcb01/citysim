@@ -1,7 +1,7 @@
 // Shared XYZ occupancy. Horizontal chunks select candidates; exact
 // convex footprint / swept-road tests and vertical intervals decide overlap.
-// A road's global z envelope is conservative for slopes; native roads are
-// still level. No terrain excavation or elevated construction is enabled here.
+// The global Z envelope is broad phase only; individual adaptive curve
+// pieces provide conservative local vertical bounds in the narrow phase.
 import {createWorldIndex,worldPolygonBounds} from './world-space.mjs';
 import {convexFootprintsOverlap,rectangleFootprint,NATIVE_ROAD_RESERVE} from './construction-space.mjs';
 import {prepareRoadFootprint,roadIntersectsPolygon} from './road-clearance.mjs';
@@ -40,7 +40,7 @@ export function createWorldVolumeIndex(chunkSize){
  function setRoad(id,{points,radius=NATIVE_ROAD_RESERVE,below=.08,above=.15,kind='road'}={}){
   if(!Array.isArray(points)||points.length!==4||points.some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))||![radius,below,above].every(Number.isFinite)||radius<=0||below<0||above<0||below+above<=EPS)throw Error('Invalid swept road volume');
   const p=points.map(v=>({...v})),shape=prepareRoadFootprint(p,radius);
-  return insert(id,{kind,shape,zMin:Math.min(...p.map(v=>v.z))-below,zMax:Math.max(...p.map(v=>v.z))+above,bounds:shape.box});
+  return insert(id,{kind,shape,below,above,zMin:Math.min(...p.map(v=>v.z))-below,zMax:Math.max(...p.map(v=>v.z))+above,bounds:shape.box});
  }
  function queryPrism({polygon,zMin,zMax,clearance=0,ignore=[],kinds=null}={}){
   if(!validConvex(polygon)||!validInterval(zMin,zMax)||!Number.isFinite(clearance)||clearance<0)throw Error('Invalid volume query');
@@ -48,7 +48,7 @@ export function createWorldVolumeIndex(chunkSize){
   return index.query(bounds).filter(id=>{
    const r=records.get(id);
    if(excluded.has(id)||kinds&&!kinds.includes(r.kind)||!intervalOverlap(q,r,clearance))return false;
-   return r.shape?roadIntersectsPolygon(r.shape,polygon):convexFootprintsOverlap(r.polygon,polygon);
+   return r.shape?r.shape.parts.some(part=>intervalOverlap(q,{zMin:part.zMin-r.below,zMax:part.zMax+r.above},clearance)&&roadIntersectsPolygon({box:part.box,radius:r.shape.radius,parts:[part]},polygon)):convexFootprintsOverlap(r.polygon,polygon);
   }).map(id=>{const {kind,zMin,zMax}=records.get(id);return {id,kind,zMin,zMax};});
  }
  function remove(id){records.delete(id);return index.remove(id);}
