@@ -1,6 +1,7 @@
+import {makeMotionCurve} from './road-motion.mjs';
 // Initial graph-native construction: a straight ordinary street between
 // two existing persistent nodes. Shared by gameplay and the integrated lab.
-import {createRoadGraph,syncCityRoadGraph,reconcileRoadTopology} from './road-graph.mjs';
+import {createRoadGraph,syncCityRoadGraph,reconcileRoadTopology,nativeAlignment} from './road-graph.mjs';
 import {roadRuntime} from './road-runtime.mjs';
 import {roadConflicts,curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
@@ -23,7 +24,7 @@ function nearbyPathDistances(graph,data,starts){
   return [start,best];
  }));
 }
-export function planNativeConnection(state,from,to){
+export function planNativeConnection(state,from,to,options=null){
  const fail=error=>({error,cost:0});
  const N=state.size||Math.sqrt(state.tiles.length),shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
  let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[];
@@ -39,10 +40,10 @@ export function planNativeConnection(state,from,to){
  const a=resolve(from),b=resolve(to);
  if(!a||!b||a.id===b.id)return fail('Choose distinct nodes or free points on level land');
  from=a.id;to=b.id;
- const length=Math.hypot(a.x-b.x,a.y-b.y);
- if(length<.25||length>12||Math.abs(a.z-b.z)>1e-8)return fail('Use a level connection of 0.25–12 parcels');
+ const points=nativeAlignment(a,b,options?.control??null);
+ if(!points)return fail('Use a level road of 0.25–12 parcels with a gentle forward curve');
+ const length=makeMotionCurve(points).length;
  if(data.edges.some(e=>e.from===from&&e.to===to||e.from===to&&e.to===from))return fail('Nodes are already connected');
- const points=Array.from({length:4},(_,i)=>({x:a.x+(b.x-a.x)*i/3,y:a.y+(b.y-a.y)*i/3,z:a.z}));
  const candidate=createRoadGraph(data);for(const p of freeNodes)candidate.addNode(p,p.id);const id=candidate.addEdge(from,to,{kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
  try{
   for(const edge of data.edges)for(const h of cubicCrossings(points,g.edgePoints(edge.id))){
@@ -53,7 +54,7 @@ export function planNativeConnection(state,from,to){
   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(g,data,[from,to])}).length)return fail('Connection overlaps another road · use a shared endpoint');
  }catch(err){return fail('Cannot validate connection: '+err.message);}
  const cells=[];
- for(let y=Math.floor(Math.min(a.y,b.y)-RESERVE);y<=Math.floor(Math.max(a.y,b.y)+RESERVE);y++)for(let x=Math.floor(Math.min(a.x,b.x)-RESERVE);x<=Math.floor(Math.max(a.x,b.x)+RESERVE);x++){
+ for(let y=Math.floor(Math.min(...points.map(p=>p.y))-RESERVE);y<=Math.floor(Math.max(...points.map(p=>p.y))+RESERVE);y++)for(let x=Math.floor(Math.min(...points.map(p=>p.x))-RESERVE);x<=Math.floor(Math.max(...points.map(p=>p.x))+RESERVE);x++){
   const mask=curveFootprintMask(points,x,y,RESERVE);if(!mask)continue;
   if(x<0||y<0||x>=N||y>=N)return fail('Connection leaves the map');
   const k=y*N+x,t=state.tiles[k];
@@ -64,8 +65,8 @@ export function planNativeConnection(state,from,to){
  if(state.money<cost)return fail('Not enough funds');
  return {error:null,from,to,points,cost,cells,freeNodes,nextId};
 }
-export function commitNativeConnection(state,from,to){
- const p=planNativeConnection(state,from,to);if(p.error)return p;
+export function commitNativeConnection(state,from,to,options=null){
+ const p=planNativeConnection(state,from,to,options);if(p.error)return p;
  syncCityRoadGraph(state,{enable:true});
  const topology=state.roadTopology,id='re:'+p.nextId;
  state.roadTopology={...topology,nextId:p.nextId+1,freeNodes:[...(topology.freeNodes||[]),...p.freeNodes],nativeLinks:[...(topology.nativeLinks||[]),{id,from:p.from,to:p.to,kind:'citystreet',points:p.points}]};

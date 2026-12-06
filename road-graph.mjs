@@ -9,6 +9,22 @@ const finitePoint=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const copy=p=>({x:p.x,y:p.y,z:p.z});
 const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+// Native curves are quadratic alignments stored as exact cubic controls.
+export function nativeAlignment(a,b,control=null){
+ if(!finitePoint(a)||!finitePoint(b))return null;
+ const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);
+ if(L<.25||L>12||Math.abs(a.z-b.z)>EPS)return null;
+ const c=control??mix(a,b,.5);
+ if(!finitePoint(c)||Math.abs(c.z-a.z)>EPS)return null;
+ const along=((c.x-a.x)*dx+(c.y-a.y)*dy)/(L*L),across=Math.abs((c.x-a.x)*dy-(c.y-a.y)*dx)/L;
+ if(along<.15||along>.85||across>L*.65)return null;
+ const points=[copy(a),mix(a,c,2/3),mix(b,c,2/3),copy(b)];
+ if(makeMotionCurve(points).length>12+EPS)return null;
+ // Conservative curvature bound for a quadratic with monotonic forward motion.
+ const minSpeed=2*L*Math.min(along,1-along),accel=4*L*across;
+ if(accel>0&&minSpeed**3/accel<.65)return null;
+ return points;
+}
 const parameter=t=>{if(!Number.isFinite(t)||t<0||t>1)throw Error('Invalid curve parameter');return t;};
 function validId(id){return typeof id==='string'&&id.length>0;}
 export function splitCubic(points,t){
@@ -255,8 +271,11 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
  for(const e of Array.isArray(prior?.nativeLinks)?prior.nativeLinks.slice(0,2048):[]){
   if(!e||!valid(e.id,'re')||used.has(e.id)||e.kind!=='citystreet'||!Array.isArray(e.points)||e.points.length!==4||!e.points.every(finitePoint))continue;
   const a=nodes.get(e.from),b=nodes.get(e.to);
-  if(!a||!b||!equalPoint(a,e.points[0])||!equalPoint(b,e.points[3])||Math.abs(a.z-b.z)>EPS||distance(a,b)<.25||distance(a,b)>12||e.points.some((p,i)=>!equalPoint(p,mix(a,b,i/3)))||nativeLinks.some(v=>v.from===e.from&&v.to===e.to||v.from===e.to&&v.to===e.from))continue;
-  const points=[copy(a),mix(a,b,1/3),mix(a,b,2/3),copy(b)];
+  if(!a||!b||!equalPoint(a,e.points[0])||!equalPoint(b,e.points[3])||Math.abs(a.z-b.z)>EPS||distance(a,b)<.25||distance(a,b)>12||nativeLinks.some(v=>v.from===e.from&&v.to===e.to||v.from===e.to&&v.to===e.from))continue;
+  const c={x:(3*e.points[1].x-a.x)/2,y:(3*e.points[1].y-a.y)/2,z:a.z};
+  const validated=nativeAlignment(a,b,c);
+  if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
+  const points=e.points.map(copy);
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*roadHalfWidth.citystreet,controls:points.slice(1,3)});
   used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points});
  }
@@ -296,16 +315,18 @@ export function deriveNativePorts(state,{graph,tileBinding,nativeLinks}){
  // midpoint of the exact in-cell parameter interval avoids aliasing
  // across parcel boundaries; it does not create a saved junction.
  for(const e of nativeLinks){
-  const a=e.points[0],b=e.points[3],dx=b.x-a.x,dy=b.y-a.y,intervals=[0,1];
-  for(const [v,d] of [[a.x,dx],[a.y,dy]])if(Math.abs(d)>EPS){
-   for(let i=Math.floor(Math.min(v,v+d))+1;i<=Math.floor(Math.max(v,v+d));i++){
-    const t=(i-v)/d;if(t>EPS&&t<1-EPS)intervals.push(t);
+  const a=e.points[0],b=e.points[3],c={x:(3*e.points[1].x-a.x)/2,y:(3*e.points[1].y-a.y)/2},intervals=[0,1];
+  for(const axis of ['x','y']){
+   const A=a[axis]-2*c[axis]+b[axis],B=2*(c[axis]-a[axis]);
+   for(let i=Math.floor(Math.min(a[axis],b[axis],c[axis]))+1;i<=Math.floor(Math.max(a[axis],b[axis],c[axis]));i++){
+    const C=a[axis]-i,disc=B*B-4*A*C,roots=Math.abs(A)<EPS?(Math.abs(B)<EPS?[]:[-C/B]):disc<0?[]:[(-B-Math.sqrt(disc))/(2*A),(-B+Math.sqrt(disc))/(2*A)];
+    for(const t of roots)if(t>EPS&&t<1-EPS)intervals.push(t);
    }
   }
   intervals.sort((a,b)=>a-b);const list=[];
   for(let i=1;i<intervals.length;i++){
    const lo=intervals[i-1],hi=intervals[i];if(hi-lo<EPS)continue;
-   const t=(lo+hi)/2,p=mix(a,b,t),k=Math.floor(p.y)*N+Math.floor(p.x),tile=state.tiles[k];
+   const t=(lo+hi)/2,p=cubicRoadPoint(e.points,t),k=Math.floor(p.y)*N+Math.floor(p.x),tile=state.tiles[k];
    if(!tile||tile.kind||tile.zone||tile.urbanOwner!==undefined||tile.terrain==='water'||(tile.elevation||0)/3!==p.z||ports.has(k))continue;
    // Leave endpoint parcels to actual endpoint bindings (including
    // legacy split nodes) and do not alias unrelated roads.
