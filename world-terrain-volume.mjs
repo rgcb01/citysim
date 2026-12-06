@@ -1,3 +1,4 @@
+import {roadGalleryVolumes} from './road-tunnel-geometry.mjs';
 import {roadTunnelVolumes} from './road-tunnel-geometry.mjs';
 // Exact intersection of a convex vertical prism with the piecewise-planar
 // heightfield. Clip triangles in XY first, then integrate linear heights
@@ -101,6 +102,13 @@ export function inspectTerrainVolume(state,{polygon,zMin,zMax}={},surfaceOverrid
   if(height<=EPS)continue;
   const sign=Math.sign(cavity.polygon.reduce((sum,v,i)=>{const q=cavity.polygon[(i+1)%cavity.polygon.length];return sum+v.x*q.y-v.y*q.x;},0));
   cavityVolume+=area(clipFootprint(polygon.map(v=>({...v,z:0})),cavity.polygon,sign))*height;
+ }
+ for(const g of roadGalleryVolumes(state)){
+  if(g.zMax<=zMin||g.zMin>=zMax)continue;
+  const p=clipFootprint(polygon.map(v=>({...v,z:0})),g.polygon,1);
+  const floor=p.map(v=>({...v,z:g.level+g.gradeX*v.x+g.gradeY*v.y}));
+  const roof=floor.map(v=>({...v,z:v.z+g.height}));
+  cavityVolume+=Math.max(0,solidBetween(roof,zMin,zMax)-solidBetween(floor,zMin,zMax));
  }
  cavityVolume=Math.min(solidVolume,Math.max(0,cavityVolume));solidVolume-=cavityVolume;
  const airVolume=Math.max(0,volume-solidVolume-waterVolume);

@@ -55,6 +55,7 @@ export function cutWallFaces(triangle,cut){
   const [p,q,r]=triangle,det=(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
   const point=t=>{const x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,u=((x-p.x)*(r.y-p.y)-(y-p.y)*(r.x-p.x))/det,v=((q.x-p.x)*(y-p.y)-(q.y-p.y)*(x-p.x))/det;return {x,y,z:p.z+u*(q.z-p.z)+v*(r.z-p.z)};};
   const u=point(lo),v=point(hi),f={...u,z:cutHeight(cut,u.x,u.y)},g={...v,z:cutHeight(cut,v.x,v.y)};
+  if(i===cut.portalEdge){f.z=Math.min(u.z,f.z+cut.portalHeight);g.z=Math.min(v.z,g.z+cut.portalHeight);}
   if(Math.max(u.z-f.z,v.z-g.z)>EPS)walls.push([u,v,g,f]);
  }
  return walls;

@@ -1,3 +1,4 @@
+import {roadOpenCuts} from './road-tunnel-geometry.mjs';
 import {cutHeight,cutContains,cutTerrainTriangles,cutWallFaces} from './world-cut-geometry.mjs';
 // Shared world-coordinate primitives. Chunk boundaries never constrain
 // geometry. An AABB index is only a broad phase: callers perform their
@@ -118,7 +119,7 @@ export function createWorldSurface(state){
  if(!validWorldTerrain(snapshot,n))throw Error('Invalid world terrain snapshot');
  const step=n+1,heights=snapshot.heights;
  const cutCells=new Map();
- for(const cut of state.worldCuts||[]){
+ for(const cut of [...(state.worldCuts||[]),...roadOpenCuts(state)]){
   const b=worldPolygonBounds(cut.polygon);
   for(let y=Math.max(0,Math.floor(b.yMin));y<Math.min(n,Math.ceil(b.yMax));y++)for(let x=Math.max(0,Math.floor(b.xMin));x<Math.min(n,Math.ceil(b.xMax));x++){
    const k=y*n+x,list=cutCells.get(k)||[];list.push(cut);cutCells.set(k,list);
@@ -192,7 +193,7 @@ export function worldCellIsLevel(state,x,y,z){
  const terrain=state.worldTerrain;if(!terrain)return true;
  const n=state.size,step=n+1;
  if(x<0||y<0||x>=n||y>=n||terrain.materials[y*n+x]==='water'||z<terrain.waterLevel-1e-9)return false;
- if((state.worldCuts||[]).some(c=>{const b=worldPolygonBounds(c.polygon);return b.xMin<x+1&&b.xMax>x&&b.yMin<y+1&&b.yMax>y;}))return false;
+ if([...(state.worldCuts||[]),...roadOpenCuts(state)].some(c=>{const b=worldPolygonBounds(c.polygon);return b.xMin<x+1&&b.xMax>x&&b.yMin<y+1&&b.yMax>y;}))return false;
  const k=y*step+x;
  return [k,k+1,k+step,k+step+1].every(i=>Math.abs(terrain.heights[i]-z)<1e-7);
 }
