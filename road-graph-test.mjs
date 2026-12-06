@@ -622,3 +622,29 @@ console.log('Native building entities: atomic placement, shared road clearance, 
  assert.ok(e.removeNativeConnection(s,curve.id));assert.equal(e.alignNativeBuilding(s,box(17,12)),null);
 }
 console.log('Native building alignment: road sides, tangent, curved clearance, pure preview, blocked sites and reload passed');
+
+{
+ const e=createEngine(24),s=e.fresh('adaptive-native-parcels');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const line=e.buildNativeConnection(s,point(3,6),point(13,6));assert.equal(line.error,null);
+ const snapshot=JSON.stringify(s);
+ const p=e.planNativeParcels(s,line.id,{width:1.4,depth:1.2});
+ assert.equal(p.error,null);assert.ok(p.parcels.length>=8);assert.equal(p.rejected.length,0);
+ assert.ok(p.parcels.some(v=>v.side==='left')&&p.parcels.some(v=>v.side==='right'));
+ assert.ok(p.parcels.every(v=>v.polygon.length===4&&v.zone==='residential'));
+ assert.deepEqual(e.planNativeParcels(s,line.id,{width:1.4,depth:1.2}),p);
+ assert.equal(JSON.stringify(s),snapshot);
+ const first=p.parcels[0],center=first.polygon.reduce((v,q)=>({x:v.x+q.x/4,y:v.y+q.y/4}),{x:0,y:0});
+ assert.equal(e.buildNativeBuilding(s,{...center,kind:'park',width:.2,depth:.2,angle:0}).error,null);
+ const blocked=e.planNativeParcels(s,line.id,{width:1.4,depth:1.2});
+ assert.ok(blocked.rejected.some(v=>v.id===first.id&&v.blockers.some(b=>b.type==='free-building')));
+ const curve=e.buildNativeConnection(s,point(3,14),point(13,14),{control:point(8,17)});assert.equal(curve.error,null);
+ const q=e.planNativeParcels(s,curve.id,{width:1.2,depth:.8,zone:'commercial'});
+ assert.ok(q.parcels.length>=4);assert.ok(q.parcels.every(v=>v.zone==='commercial'));
+ assert.ok(q.parcels.some(v=>Math.abs(v.frontage[0].y-v.frontage[1].y)>.05));
+ assert.ok(e.planNativeParcels(s,curve.id,{width:0}).error);
+ assert.ok(e.planNativeParcels(s,curve.id,{zone:'unknown'}).error);
+ assert.ok(e.removeNativeConnection(s,curve.id));assert.ok(e.planNativeParcels(s,curve.id).error);
+}
+console.log('Adaptive native frontage: deterministic arc-length lots, both sides, curved geometry, existing building blockers and pure preview passed');
