@@ -61,6 +61,7 @@ export function nativeBuildingHeight(kind){return (kind==='park'?1:kind==='facto
 // air column. Legacy tile structures are intentionally not migrated yet.
 export function nativeWorldVolumes(state){
  const volumes=createWorldVolumeIndex();
+ for(const c of state.worldCavities||[])volumes.setPrism(c.id,{polygon:c.polygon,zMin:c.zMin,zMax:c.zMax,kind:'cavity'});
  for(const r of state.roadTopology?.nativeLinks||[])volumes.setRoad(r.id,{points:r.points});
  for(const b of state.nativeBuildings||[]){
   const z=b.elevation/3;
