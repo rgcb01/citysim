@@ -469,3 +469,30 @@ import {nativeAlignment} from './road-graph.mjs';
  assert.ok(e.removeNativeConnection(s,r.id));assert.equal(nativePort(s,k),null);
 }
 console.log('Native curve: exact controls, cost, footprint, access and persistence passed');
+
+import {roadLandFootprint,nativeOccupancyMask,nativeRoadObstacles,rectangleFootprint,parcelPolygon,NATIVE_ROAD_RESERVE} from './construction-space.mjs';
+{
+ const e=createEngine(24),s=e.fresh('shared-construction-space');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ syncCityRoadGraph(s,{enable:true});
+ const a=point(4.5,6.5),b=point(12.5,6.5),c=point(8.5,10.5),o={control:c},p=e.planNativeConnection(s,a,b,o);assert.equal(p.error,null);
+ const hit=p.cells.find(v=>v.k%24===8&&Math.floor(v.k/24)===8);assert.ok(hit);
+ const k=hit.k,x=k%24,y=Math.floor(k/24);s.tiles[k].kind='park';const before=JSON.stringify(s);
+ assert.ok(e.buildNativeConnection(s,a,b,o).error);assert.equal(JSON.stringify(s),before);s.tiles[k].kind=null;
+ const r=e.buildNativeConnection(s,a,b,o);assert.equal(r.error,null);assert.deepEqual(nativeRoadObstacles(s,parcelPolygon(x,y)),[r.id]);
+ assert.ok(e.place(s,x,y,'park'));assert.ok(e.buildArea(s,{x,y},{x,y},'residential').error);
+ for(const v of roadLandFootprint(r.points).cells){assert.ok(nativeOccupancyMask(s,v.x,v.y)&v.mask);assert.ok(nativeRoadObstacles(s,parcelPolygon(v.x,v.y)).includes(r.id));}
+ // Arbitrary rotated building footprints are queryable without snapping.
+ const m=cubicRoadPoint(r.points,.5);
+ assert.deepEqual(nativeRoadObstacles(s,rectangleFootprint({x:m.x,y:m.y,width:.3,depth:.4,angle:.57})),[r.id]);
+ assert.deepEqual(nativeRoadObstacles(s,rectangleFootprint({x:8,y:4,width:.7,depth:.5,angle:.57})),[]);
+ assert.ok(e.removeNativeConnection(s,r.id));assert.deepEqual(nativeRoadObstacles(s,parcelPolygon(x,y)),[]);assert.equal(nativeOccupancyMask(s,x,y),0);assert.equal(e.place(s,x,y,'park'),null);
+}
+{
+ const e=createEngine(24),s=e.fresh('symmetric-road-shoulders');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ syncCityRoadGraph(s,{enable:true});
+ const r=e.buildNativeConnection(s,point(4,5),point(10,5));assert.equal(r.error,null);
+ const gap=2*NATIVE_ROAD_RESERVE-.025;
+ const before=JSON.stringify(s);assert.ok(e.buildNativeConnection(s,point(4,5+gap),point(10,5+gap)).error);assert.equal(JSON.stringify(s),before);
+ assert.equal(e.buildNativeConnection(s,point(4,5+2*NATIVE_ROAD_RESERVE+.15),point(10,5+2*NATIVE_ROAD_RESERVE+.15)).error,null);
+}
+console.log('Shared construction space: reciprocal road/building collision, rotated footprint query, equal curb widths and release passed');

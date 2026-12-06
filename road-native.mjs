@@ -3,14 +3,14 @@ import {makeMotionCurve} from './road-motion.mjs';
 // two existing persistent nodes. Shared by gameplay and the integrated lab.
 import {createRoadGraph,syncCityRoadGraph,reconcileRoadTopology,nativeAlignment} from './road-graph.mjs';
 import {roadRuntime} from './road-runtime.mjs';
-import {roadConflicts,curveFootprintMask} from './road-clearance.mjs';
+import {roadConflicts} from './road-clearance.mjs';
+import {NATIVE_ROAD_RESERVE,roadLandFootprint,nativeOccupancyMask,landCellConflict} from './construction-space.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {roadTypes} from './traffic.mjs';
 import {cubicCrossings} from './road-intersections.mjs';
-const WIDTH=roadHalfWidth.citystreet,RESERVE=WIDTH+.13;
+const WIDTH=roadHalfWidth.citystreet,RESERVE=NATIVE_ROAD_RESERVE;
 export function nativeLinkMask(state,x,y){
- let mask=0;for(const e of state.roadTopology?.nativeLinks||[])mask|=curveFootprintMask(e.points,x,y,RESERVE);
- return mask;
+ return nativeOccupancyMask(state,x,y);
 }
 function nearbyPathDistances(graph,data,starts){
  const adj=new Map();
@@ -51,14 +51,14 @@ export function planNativeConnection(state,from,to,options=null){
    const first=h.t<1e-6?from:h.t>1-1e-6?to:null,second=h.u<1e-6?edge.from:h.u>1-1e-6?edge.to:null;
    if(!first||first!==second)return fail('Crossing needs a shared node or greater vertical clearance');
   }
-  if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(g,data,[from,to])}).length)return fail('Connection overlaps another road · use a shared endpoint');
+  const nativeIds=new Set((state.roadTopology?.nativeLinks||[]).map(e=>e.id));
+  if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(g,data,[from,to]),radiusForEdge:e=>e.id===id||nativeIds.has(e.id)?RESERVE:e.width/2+.08}).length)return fail('Connection overlaps another road · use a shared endpoint');
  }catch(err){return fail('Cannot validate connection: '+err.message);}
  const cells=[];
- for(let y=Math.floor(Math.min(...points.map(p=>p.y))-RESERVE);y<=Math.floor(Math.max(...points.map(p=>p.y))+RESERVE);y++)for(let x=Math.floor(Math.min(...points.map(p=>p.x))-RESERVE);x<=Math.floor(Math.max(...points.map(p=>p.x))+RESERVE);x++){
-  const mask=curveFootprintMask(points,x,y,RESERVE);if(!mask)continue;
+ for(const {x,y,mask} of roadLandFootprint(points).cells){
   if(x<0||y<0||x>=N||y>=N)return fail('Connection leaves the map');
   const k=y*N+x,t=state.tiles[k];
-  if(t.terrain==='water'||(t.elevation||0)/3!==a.z||t.urbanOwner!==undefined||t.zone||t.kind&&t.kind!=='road')return fail('Connection needs clear level land');
+  if(landCellConflict(t,{road:true,z:a.z}))return fail('Connection needs clear level land');
   cells.push({k,mask});
  }
  const cost=Math.ceil(length*roadTypes.citystreet.cost);
