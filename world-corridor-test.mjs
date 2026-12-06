@@ -21,7 +21,7 @@ const square=(x,y)=>[{x:x-.1,y:y-.1},{x:x+.1,y:y-.1},{x:x+.1,y:y+.1},{x:x-.1,y:y
  const q=z=>inspectWorldCorridor(s,{points:line({x:8,y:4,z},{x:8,y:12,z})});
  const before=JSON.stringify(s);
  const at=q(0);assert.equal(at.error,null);assert.ok(at.blockers.some(v=>v.kind==='road'));assert.ok(at.sections.every(v=>v.environment==='mixed'));
- const bridge=q(2);assert.equal(bridge.error,null);assert.equal(bridge.blockers.length,0);assert.ok(bridge.sections.every(v=>v.environment==='air'));assert.ok(bridge.minGroundClearance>1.9);
+ const bridge=q(2);assert.equal(bridge.error,null);assert.ok(bridge.sections.length>1);assert.equal(bridge.blockers.length,0);assert.ok(bridge.sections.every(v=>v.environment==='air'));assert.ok(bridge.minGroundClearance>1.9);
  const tunnel=q(-2);assert.equal(tunnel.error,null);assert.equal(tunnel.blockers.length,0);assert.ok(tunnel.sections.every(v=>v.environment==='solid'));assert.ok(tunnel.minCover>1.8);
  const ramp=inspectWorldCorridor(s,{points:line({x:8,y:4,z:0},{x:8,y:12,z:2})});assert.equal(ramp.error,null);assert.ok(Math.abs(ramp.maxChordGrade-.25)<1e-9);assert.ok(Math.abs(ramp.length-Math.hypot(8,2))<1e-9);assert.ok(ramp.sections.some(v=>v.environment==='mixed'));assert.ok(ramp.sections.some(v=>v.environment==='air'));
  assert.ok(inspectWorldCorridor(s,{points:line({x:0,y:4,z:0},{x:0,y:12,z:0})}).error);
