@@ -1,3 +1,4 @@
+import './road-dry-portal-test.mjs';
 import './world-open-cut-test.mjs';
 import './road-tunnel-approach-test.mjs';
 import './road-tunnel-test.mjs';
