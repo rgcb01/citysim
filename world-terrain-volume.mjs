@@ -63,12 +63,12 @@ export function inspectTerrainEarthwork(state,{polygon,level}={}){
  if(footprintArea<=EPS)return {error:'Degenerate earthwork footprint'};
  return {error:null,footprintArea,cut,fill,minHeight,maxHeight,meanHeight:level+(cut-fill)/footprintArea,wetArea,waterLevel};
 }
-export function inspectTerrainVolume(state,{polygon,zMin,zMax}={}){
+export function inspectTerrainVolume(state,{polygon,zMin,zMax}={},surfaceOverride=null){
  const fail=error=>({error});
  if(!validConvex(polygon)||!Number.isFinite(zMin)||!Number.isFinite(zMax)||zMax-zMin<=EPS)return fail('Invalid terrain volume');
  const bounds=worldPolygonBounds(polygon),n=state.size;
  if(bounds.xMin<0||bounds.yMin<0||bounds.xMax>n||bounds.yMax>n)return fail('Volume leaves the world');
- const surface=createWorldSurface(state),sign=Math.sign(polygon.reduce((s,v,i)=>{const q=polygon[(i+1)%polygon.length];return s+v.x*q.y-v.y*q.x;},0));
+ const surface=surfaceOverride??createWorldSurface(state),sign=Math.sign(polygon.reduce((s,v,i)=>{const q=polygon[(i+1)%polygon.length];return s+v.x*q.y-v.y*q.x;},0));
  const waterLevel=surface.sample(0,0).waterLevel;
  let footprintArea=0,solidVolume=0,waterVolume=0,minHeight=Infinity,maxHeight=-Infinity;
  for(let y=Math.floor(bounds.yMin);y<Math.ceil(bounds.yMax);y++)for(let x=Math.floor(bounds.xMin);x<Math.ceil(bounds.xMax);x++){
