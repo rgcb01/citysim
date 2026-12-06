@@ -1,3 +1,4 @@
+import {nativeRoadReserve} from './road-cross-section.mjs';
 // Common world-space occupancy for construction. Parcel coordinates are
 // a compatibility projection and an acceleration index, not road geometry.
 import {prepareRoadFootprint,roadIntersectsPolygon,preparedRoadMask} from './road-clearance.mjs';
@@ -26,7 +27,7 @@ function spatialIndex(state){
  if(cache.has(links))return cache.get(links);
  const world=createWorldIndex(),roads=new Map(),masks=new Map();
  for(const e of links){
-  const {shape,cells}=roadLandFootprint(e.points);roads.set(e.id,shape);world.set(e.id,shape.box);
+  const {shape,cells}=roadLandFootprint(e.points,nativeRoadReserve(e));roads.set(e.id,shape);world.set(e.id,shape.box);
   for(const {x,y,mask} of cells){const key=cellKey(x,y);masks.set(key,(masks.get(key)||0)|mask);}
  }
  const index={world,roads,masks};cache.set(links,index);return index;
