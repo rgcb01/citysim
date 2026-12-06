@@ -631,8 +631,8 @@ try{
  // Additional independent deck parallel to the original one, above the
  // flat world. Alt forces new nodes instead of snapping.
  await focusPage.keyboard.down('Alt');
- await focusPage.mouse.click(cx+24*z,cy-12*z);
- await focusPage.mouse.click(cx-24*z,cy+12*z);
+ await focusPage.mouse.click(cx-96*z,cy-24*z);
+ await focusPage.mouse.click(cx-144*z,cy);
  await focusPage.keyboard.up('Alt');
  assert.match(await focusPage.locator('#notice').textContent(),/Road built/);
  await focusPage.locator('#native-deck-height').selectOption('0');

@@ -1,3 +1,4 @@
+import {validRoadPiers} from './bridge-support-geometry.mjs';
 import {makeMotionCurve,makeMotionChain} from './road-motion.mjs';
 import {enableGraphRouting,graphRoutingEnabled,roadRuntime,setRoadRuntime,invalidateGraphRouting} from './road-runtime.mjs';
 // F3 experimental continuous 3D road topology. The legacy engine is not
@@ -285,8 +286,9 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   }
   if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
   const points=e.points.map(copy);
+  if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*roadHalfWidth.citystreet,controls:points.slice(1,3)});
-  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(elevated?{profile:e.profile}:{})});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(elevated?{profile:e.profile}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
  }
  const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
  for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);
