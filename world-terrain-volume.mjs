@@ -1,0 +1,67 @@
+// Exact intersection of a convex vertical prism with the piecewise-planar
+// heightfield. Clip triangles in XY first, then integrate linear heights
+// over the clipped polygons. Terrain is solid below the surface; the static
+// water plane fills only the space above terrain and below water level.
+import {createWorldSurface,worldPolygonBounds} from './world-space.mjs';
+import {validConvex} from './world-volumes.mjs';
+const EPS=1e-9;
+function area(p){
+ return Math.abs(p.reduce((s,v,i)=>{const q=p[(i+1)%p.length];return s+v.x*q.y-v.y*q.x;},0))/2;
+}
+function clip(poly,distance){
+ const out=[];
+ for(let i=0;i<poly.length;i++){
+  const a=poly[i],b=poly[(i+1)%poly.length],da=distance(a),db=distance(b),inside=da>=0,next=db>=0;
+  if(inside)out.push(a);
+  if(inside!==next){const t=da/(da-db);out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});}
+ }
+ return out;
+}
+function clipFootprint(triangle,polygon,sign){
+ let p=triangle;
+ for(let i=0;i<polygon.length&&p.length>=3;i++){
+  const a=polygon[i],b=polygon[(i+1)%polygon.length];
+  p=clip(p,q=>sign*((b.x-a.x)*(q.y-a.y)-(b.y-a.y)*(q.x-a.x)));
+ }
+ return p;
+}
+// Integral of max(height-level,0) over a linear terrain polygon.
+function positiveHeightIntegral(poly,level){
+ const p=clip(poly,v=>v.z-level);
+ let volume=0;
+ for(let i=1;i+1<p.length;i++){
+  const t=[p[0],p[i],p[i+1]];
+  volume+=area(t)*t.reduce((s,v)=>s+Math.max(0,v.z-level),0)/3;
+ }
+ return volume;
+}
+function solidBetween(p,lo,hi){
+ return hi>lo?Math.max(0,positiveHeightIntegral(p,lo)-positiveHeightIntegral(p,hi)):0;
+}
+export function inspectTerrainVolume(state,{polygon,zMin,zMax}={}){
+ const fail=error=>({error});
+ if(!validConvex(polygon)||!Number.isFinite(zMin)||!Number.isFinite(zMax)||zMax-zMin<=EPS)return fail('Invalid terrain volume');
+ const bounds=worldPolygonBounds(polygon),n=state.size;
+ if(bounds.xMin<0||bounds.yMin<0||bounds.xMax>n||bounds.yMax>n)return fail('Volume leaves the world');
+ const surface=createWorldSurface(state),sign=Math.sign(polygon.reduce((s,v,i)=>{const q=polygon[(i+1)%polygon.length];return s+v.x*q.y-v.y*q.x;},0));
+ const waterLevel=surface.sample(0,0).waterLevel;
+ let footprintArea=0,solidVolume=0,waterVolume=0,minHeight=Infinity,maxHeight=-Infinity;
+ for(let y=Math.floor(bounds.yMin);y<Math.ceil(bounds.yMax);y++)for(let x=Math.floor(bounds.xMin);x<Math.ceil(bounds.xMax);x++){
+  for(const triangle of surface.cellTriangles(x,y).triangles){
+   const p=clipFootprint(triangle,polygon,sign),a=area(p);
+   if(a<=EPS)continue;
+   footprintArea+=a;
+   for(const v of p){minHeight=Math.min(minHeight,v.z);maxHeight=Math.max(maxHeight,v.z);}
+   solidVolume+=solidBetween(p,zMin,zMax);
+   const wetTop=Math.min(zMax,waterLevel);
+   if(wetTop>zMin)waterVolume+=Math.max(0,a*(wetTop-zMin)-solidBetween(p,zMin,wetTop));
+  }
+ }
+ if(footprintArea<=EPS)return fail('Degenerate terrain volume');
+ const volume=footprintArea*(zMax-zMin);
+ solidVolume=Math.min(volume,Math.max(0,solidVolume));
+ waterVolume=Math.min(volume-solidVolume,Math.max(0,waterVolume));
+ const airVolume=Math.max(0,volume-solidVolume-waterVolume);
+ const relation=maxHeight<=zMin+EPS?(Math.abs(maxHeight-zMin)<=EPS?'contact':'above'):minHeight>=zMax-EPS?(Math.abs(minHeight-zMax)<=EPS?'buried-contact':'buried'):'intersecting';
+ return {error:null,relation,footprintArea,volume,solidVolume,waterVolume,airVolume,minHeight,maxHeight,minGroundClearance:zMin-maxHeight,minCover:minHeight-zMax};
+}
