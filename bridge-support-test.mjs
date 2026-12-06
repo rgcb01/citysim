@@ -11,6 +11,7 @@ import {syncCityRoadGraph} from './road-graph.mjs';
  const road=e.buildNativeConnection(s,{x:4,y:8,z:0},{x:16,y:8,z:0});assert.equal(road.error,null);
  const deck=e.buildNativeConnection(s,{x:10,y:3,z:1.5},{x:10,y:13,z:1.5},{profile:'elevated'});assert.equal(deck.error,null,deck.error);
  const link=s.roadTopology.nativeLinks.find(v=>v.id===deck.id);assert.ok(link.piers.length>=3);
+ assert.ok(link.piers.every(p=>p.t>0&&p.t<1));
  for(const p of link.piers){
   const v=pierVolume(link.points,p);assert.ok(v.zMin<0);assert.ok(v.zMax>1);
   assert.ok(nativeWorldVolumes(s).queryPrism({...v,kinds:['pier']}).length);
