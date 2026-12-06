@@ -95,3 +95,7 @@ header strong,#metrics,.actions{box-shadow:none}
 #road-parallel-options{display:grid;gap:3px}#road-parallel-options[hidden],#road-shapes[hidden]{display:none}#road-parallel-options label{display:flex;align-items:center;justify-content:space-between;gap:6px}
 
 #road-shapes button[data-road-shape=rectangle],#road-shapes button[data-road-shape=roundabout],#road-shapes button[data-road-shape=freecurve]{grid-column:span 2}
+
+/* The default development workspace is an isolated construction lab. */
+.native-construction-focus #metrics,.native-construction-focus #city-clock,.native-construction-focus #pause,.native-construction-focus #speed,.native-construction-focus #save,.native-construction-focus #city-details-toggle,.native-construction-focus #market-open,.native-construction-focus #tax-open,.native-construction-focus #overlay-select,.native-construction-focus #overlay-mode,.native-construction-focus #city-details,.native-construction-focus #construction-dock,.native-construction-focus #growth-notes,.native-construction-focus #reset,.native-construction-focus #inspector,.native-construction-focus #lab-tunnels,.native-construction-focus label:has(#lab-tunnels),.native-construction-focus label:has(#lab-layer-traffic),.native-construction-focus label:has(#lab-layer-vegetation){display:none!important}
+.native-construction-focus #road-lab{top:82px;width:280px}.native-construction-focus #notice{max-width:min(640px,90vw)}
