@@ -2,6 +2,7 @@
 // a compatibility projection and an acceleration index, not road geometry.
 import {prepareRoadFootprint,roadIntersectsPolygon,preparedRoadMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
+import {createWorldIndex,worldPolygonBounds as polygonBounds} from './world-space.mjs';
 export const NATIVE_ROAD_RESERVE=roadHalfWidth.citystreet+.13;
 const cache=new WeakMap(),EMPTY=[];
 const cellKey=(x,y)=>x+':'+y;
@@ -11,7 +12,7 @@ export function rectangleFootprint({x,y,width,depth,angle=0}){
  const c=Math.cos(angle),s=Math.sin(angle);
  return [[-width/2,-depth/2],[width/2,-depth/2],[width/2,depth/2],[-width/2,depth/2]].map(([u,v])=>({x:x+c*u-s*v,y:y+s*u+c*v}));
 }
-function polygonBounds(p){return {xMin:Math.min(...p.map(v=>v.x)),xMax:Math.max(...p.map(v=>v.x)),yMin:Math.min(...p.map(v=>v.y)),yMax:Math.max(...p.map(v=>v.y))};}
+
 function eachCell(b,visit){
  for(let y=Math.floor(b.yMin-1e-9);y<=Math.floor(b.yMax+1e-9);y++)for(let x=Math.floor(b.xMin-1e-9);x<=Math.floor(b.xMax+1e-9);x++)visit(x,y);
 }
@@ -23,18 +24,17 @@ export function roadLandFootprint(points,r=NATIVE_ROAD_RESERVE){
 function spatialIndex(state){
  const links=state.roadTopology?.nativeLinks||EMPTY;
  if(cache.has(links))return cache.get(links);
- const byCell=new Map(),roads=new Map(),masks=new Map();
+ const world=createWorldIndex(),roads=new Map(),masks=new Map();
  for(const e of links){
-  const {shape,cells}=roadLandFootprint(e.points);roads.set(e.id,shape);
-  for(const {x,y,mask} of cells){const key=cellKey(x,y);if(!byCell.has(key))byCell.set(key,[]);byCell.get(key).push(e.id);masks.set(key,(masks.get(key)||0)|mask);}
+  const {shape,cells}=roadLandFootprint(e.points);roads.set(e.id,shape);world.set(e.id,shape.box);
+  for(const {x,y,mask} of cells){const key=cellKey(x,y);masks.set(key,(masks.get(key)||0)|mask);}
  }
- const index={byCell,roads,masks};cache.set(links,index);return index;
+ const index={world,roads,masks};cache.set(links,index);return index;
 }
 export function nativeOccupancyMask(state,x,y){return spatialIndex(state).masks.get(cellKey(x,y))||0;}
 export function nativeRoadObstacles(state,polygon){
- const index=spatialIndex(state),candidates=new Set();
- eachCell(polygonBounds(polygon),(x,y)=>{for(const id of index.byCell.get(cellKey(x,y))||[])candidates.add(id);});
- return [...candidates].filter(id=>roadIntersectsPolygon(index.roads.get(id),polygon)).sort();
+ const index=spatialIndex(state),candidates=index.world.query(polygonBounds(polygon));
+ return candidates.filter(id=>roadIntersectsPolygon(index.roads.get(id),polygon)).sort();
 }
 // Existing buildings and lots still own complete parcels. Both road and
 // building planners query the same world-space footprint for reciprocity.
@@ -114,35 +114,28 @@ function buildingIndex(state){return polygonIndex(state.nativeBuildings||EMPTY,b
 function parcelIndex(state){return polygonIndex(state.nativeParcels||EMPTY,parcelCache,b=>b.polygon);}
 function polygonIndex(records,cache,geometry){
  if(cache.has(records))return cache.get(records);
- const byCell=new Map(),polygons=new Map();
+ const world=createWorldIndex(),polygons=new Map();
  for(const record of records){
-  const polygon=geometry(record);polygons.set(record.id,polygon);
-  eachCell(polygonBounds(polygon),(x,y)=>{
-   if(!convexFootprintsOverlap(polygon,parcelPolygon(x,y)))return;
-   const key=cellKey(x,y);if(!byCell.has(key))byCell.set(key,[]);byCell.get(key).push(record.id);
-  });
+  const polygon=geometry(record);polygons.set(record.id,polygon);world.set(record.id,polygonBounds(polygon));
  }
- const index={byCell,polygons};cache.set(records,index);return index;
+ const index={world,polygons};cache.set(records,index);return index;
 }
 export function nativeBuildingCellOccupied(state,x,y){
- return !!buildingIndex(state).byCell.get(cellKey(x,y))?.length;
+ return polygonObstacles(buildingIndex(state),parcelPolygon(x,y)).length>0;
 }
 export function nativeBuildingObstacles(state,polygon){return polygonObstacles(buildingIndex(state),polygon);}
 export function nativeParcelObstacles(state,polygon){return polygonObstacles(parcelIndex(state),polygon);}
-export function nativeParcelCellOccupied(state,x,y){return !!parcelIndex(state).byCell.get(cellKey(x,y))?.length;}
+export function nativeParcelCellOccupied(state,x,y){return polygonObstacles(parcelIndex(state),parcelPolygon(x,y)).length>0;}
 function polygonObstacles(index,polygon){
- const ids=new Set();
- eachCell(polygonBounds(polygon),(x,y)=>{for(const id of index.byCell.get(cellKey(x,y))||[])ids.add(id);});
- return [...ids].filter(id=>convexFootprintsOverlap(polygon,index.polygons.get(id))).sort();
+ const ids=index.world.query(polygonBounds(polygon));
+ return ids.filter(id=>convexFootprintsOverlap(polygon,index.polygons.get(id))).sort();
 }
 export function nativeBuildingRoadObstacles(state,footprint){return polygonRoadObstacles(buildingIndex(state),footprint);}
 export function nativeParcelRoadObstacles(state,footprint){return polygonRoadObstacles(parcelIndex(state),footprint);}
 function polygonRoadObstacles(index,footprint){
- const ids=new Set();
- // Include touching neighboring cells because the swept road collision
- // policy includes contact, unlike the building-building policy.
- eachCell(footprint.box,(x,y)=>{for(const id of index.byCell.get(cellKey(x,y))||[])ids.add(id);});
- return [...ids].filter(id=>roadIntersectsPolygon(footprint,index.polygons.get(id))).sort();
+ // AABB queries include contact, while exact road geometry decides collision.
+ const ids=index.world.query(footprint.box);
+ return ids.filter(id=>roadIntersectsPolygon(footprint,index.polygons.get(id))).sort();
 }
 export function validNativeBuildingGeometry(b){
  return !!b&&[b.x,b.y,b.width,b.depth,b.angle].every(Number.isFinite)&&b.width>=.1&&b.depth>=.1&&b.width<=32&&b.depth<=32;
