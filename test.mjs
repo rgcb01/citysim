@@ -1,3 +1,4 @@
+import './road-tunnel-approach-test.mjs';
 import './road-tunnel-test.mjs';
 import './bridge-support-test.mjs';
 import './road-ramp-test.mjs';
