@@ -6,7 +6,7 @@ import {makeNativeVerticalProfile,planNativeVerticalAlignment} from './road-vert
 {
  const a={x:4,y:4,z:0},b={x:12,y:4,z:0},control={x:8,y:5,z:0};
  const flat=makeNativeVerticalProfile(a,b,{control});assert.equal(flat.error,null);assert.deepEqual(flat.points,nativeAlignment(a,b,control));
- const slope=makeNativeVerticalProfile(a,{...b,z:.8});assert.equal(slope.error,null);assert.ok(slope.upperGrade<=.12);
+ const slope=makeNativeVerticalProfile(a,{...b,z:.8});assert.equal(slope.error,null);assert.ok(slope.upperGrade<=.12);assert.ok(slope.upperGrade>=.1-1e-9);
  for(let i=0;i<=20;i++)assert.ok(Math.abs(cubicRoadPoint(slope.points,i/20).z-.8*i/20)<1e-9);
  const eased=makeNativeVerticalProfile(a,{...b,z:.5},{startGrade:0,endGrade:0});assert.equal(eased.error,null);assert.equal(eased.points[1].z,0);assert.equal(eased.points[2].z,.5);
  assert.ok(makeNativeVerticalProfile(a,{...b,z:2}).error);
