@@ -675,3 +675,26 @@ console.log('Adaptive native frontage: deterministic arc-length lots, both sides
  assert.equal(e.buildNativeBuilding(loaded,box).error,null);
 }
 console.log('Persistent native parcels: stable geometry, no duplicate reservations, reciprocal road/building clearance, save integrity and demolition passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-parcel-buildings');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const road=e.buildNativeConnection(s,point(3,6),point(13,6));assert.equal(road.error,null);
+ const lots=e.buildNativeParcels(s,road.id,{width:1.5,depth:2,side:'both',zone:'residential'});
+ assert.equal(lots.error,null);
+ const lot=lots.parcels[0],other=lots.parcels[1],snapshot=JSON.stringify(s);
+ const plan=e.planParcelBuilding(s,lot.id);assert.equal(plan.error,null);assert.equal(plan.building.kind,'home');assert.equal(plan.building.parcelId,lot.id);
+ assert.equal(JSON.stringify(s),snapshot);
+ assert.ok(e.planParcelBuilding(s,lot.id,{kind:'factory'}).error);
+ assert.ok(e.planParcelBuilding(s,lot.id,{width:10,depth:10,shrink:false}).error);
+ assert.ok(e.planNativeBuilding(s,{...plan.building,x:plan.building.x+10}).error);
+ assert.ok(e.planNativeBuilding(s,{...plan.building,parcelId:other.id}).error);
+ const built=e.buildParcelBuilding(s,lot.id);assert.equal(built.error,null);assert.equal(built.building.parcelId,lot.id);
+ const occupied=JSON.stringify(s);
+ assert.ok(e.buildParcelBuilding(s,lot.id).error);assert.equal(e.removeNativeParcel(s,lot.id),false);assert.equal(JSON.stringify(s),occupied);
+ const loaded=e.migrate(JSON.parse(occupied));assert.ok(loaded);assert.deepEqual(loaded.nativeBuildings,s.nativeBuildings);
+ const bad=JSON.parse(occupied);bad.nativeBuildings[0].parcelId=other.id;assert.equal(e.migrate(bad),null);
+ assert.ok(e.removeNativeBuilding(loaded,built.building.id));assert.ok(e.removeNativeParcel(loaded,lot.id));
+}
+console.log('Native parcel buildings: automatic fitting, zone compatibility, ownership, containment, rollback and persistence passed');
