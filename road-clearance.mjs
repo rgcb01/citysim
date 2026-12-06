@@ -48,13 +48,13 @@ function rectangleDistance(p,b){
  const corners=[{x:b.xMin,y:b.yMin},{x:b.xMax,y:b.yMin},{x:b.xMax,y:b.yMax},{x:b.xMin,y:b.yMax}];
  return Math.min(...corners.map((a,i)=>segmentDistance(p.a,p.b,a,corners[(i+1)%4])));
 }
-export function roadConflicts(graph,edgeId,{obstacles=[],clearance=ROAD_CLEARANCE,junctionDistances=null}={}){
+export function roadConflicts(graph,edgeId,{obstacles=[],clearance=ROAD_CLEARANCE,junctionDistances=null,radiusForEdge=radius}={}){
  const data=graph.serialize(),edge=data.edges.find(e=>e.id===edgeId);
  if(!edge||!Number.isFinite(clearance)||clearance<0)throw Error('Invalid clearance query');
- const points=graph.edgePoints(edgeId),r=radius(edge),box=bounds(points,r),parts=pieces(points),conflicts=[];
+ const points=graph.edgePoints(edgeId),r=radiusForEdge(edge),box=bounds(points,r),parts=pieces(points),conflicts=[];
  for(const other of data.edges){
   if(other.id===edgeId)continue;
-  const otherPoints=graph.edgePoints(other.id),s=radius(other),otherBox=bounds(otherPoints,s);
+  const otherPoints=graph.edgePoints(other.id),s=radiusForEdge(other),otherBox=bounds(otherPoints,s);
   if(!overlap(box,otherBox)||intervalGap(box.zMin,box.zMax,otherBox.zMin,otherBox.zMax)>=clearance-EPS)continue;
   // Equal endpoints alone do not imply a duplicate: a curved bypass may
   // legitimately join the same two junctions. Reject identical geometry.
@@ -102,6 +102,35 @@ export function curveFootprintMask(points,x,y,radius,divisions=4){
  for(let sy=0;sy<4;sy++)for(let sx=0;sx<4;sx++){
   const b={xMin:x+sx/4,xMax:x+(sx+1)/4,yMin:y+sy/4,yMax:y+(sy+1)/4};
   if(segments.some(p=>rectangleDistance(p,b)<=radius+p.error+EPS))mask|=1<<(sy*4+sx);
+ }
+ return mask;
+}
+
+// Continuous convex footprints: the grid is only a search accelerator.
+// A road is a conservative union of swept cubic pieces, including curbs.
+function insideConvex(p,polygon){
+ let sign=0;for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length],v=(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);if(Math.abs(v)<=EPS)continue;const next=Math.sign(v);if(sign&&sign!==next)return false;sign=next;}return true;
+}
+export function prepareRoadFootprint(points,r){
+ if(!Array.isArray(points)||points.length!==4||!points.every(p=>[p.x,p.y,p.z].every(Number.isFinite))||!Number.isFinite(r)||r<0)throw Error('Invalid road footprint');
+ return {box:bounds(points,r),radius:r,parts:pieces(points).map(p=>({...p,box:pieceBounds(p,r)}))};
+}
+export function roadIntersectsPolygon(road,polygon){
+ if(!Array.isArray(polygon)||polygon.length<3||polygon.some(p=>!p||![p.x,p.y].every(Number.isFinite)))throw Error('Invalid footprint polygon');
+ const box=bounds(polygon.map(p=>({...p,z:0})),0);if(!overlap(road.box,box))return false;
+ for(const p of road.parts){
+  if(!overlap(p.box,box))continue;
+  if(insideConvex(p.a,polygon)||insideConvex(p.b,polygon))return true;
+  for(let i=0;i<polygon.length;i++)if(segmentDistance(p.a,p.b,polygon[i],polygon[(i+1)%polygon.length])<=road.radius+p.error+EPS)return true;
+ }
+ return false;
+}
+export function preparedRoadMask(road,x,y){
+ const cell={xMin:x,xMax:x+1,yMin:y,yMax:y+1};if(!overlap(road.box,cell))return 0;
+ const parts=road.parts.filter(p=>overlap(p.box,cell));let mask=0;
+ for(let sy=0;sy<4;sy++)for(let sx=0;sx<4;sx++){
+  const b={xMin:x+sx/4,xMax:x+(sx+1)/4,yMin:y+sy/4,yMax:y+(sy+1)/4};
+  if(parts.some(p=>rectangleDistance(p,b)<=road.radius+p.error+EPS))mask|=1<<(sy*4+sx);
  }
  return mask;
 }
