@@ -25,14 +25,25 @@ function nearbyPathDistances(graph,data,starts){
 }
 export function planNativeConnection(state,from,to){
  const fail=error=>({error,cost:0});
- const N=state.size||Math.sqrt(state.tiles.length),runtime=roadRuntime(state)||reconcileRoadTopology({...state}),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
- const a=nodes.get(from),b=nodes.get(to);
- if(!a||!b||from===to)return fail('Choose two distinct existing road nodes');
+ const N=state.size||Math.sqrt(state.tiles.length),shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
+ let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[];
+ function resolve(value){
+  if(typeof value==='string')return nodes.get(value);
+  if(!value||![value.x,value.y,value.z].every(Number.isFinite)||value.x<0||value.y<0||value.x>=N||value.y>=N)return null;
+  const t=state.tiles[Math.floor(value.y)*N+Math.floor(value.x)];
+  if(!t||t.terrain==='water'||(t.elevation||0)/3!==value.z)return null;
+  // Coincident nodes should be selected explicitly instead of duplicating them.
+  if([...nodes.values()].some(n=>Math.hypot(n.x-value.x,n.y-value.y,n.z-value.z)<.025))return null;
+  const p={id:'rn:'+nextId++,x:value.x,y:value.y,z:value.z};nodes.set(p.id,p);freeNodes.push(p);return p;
+ }
+ const a=resolve(from),b=resolve(to);
+ if(!a||!b||a.id===b.id)return fail('Choose distinct nodes or free points on level land');
+ from=a.id;to=b.id;
  const length=Math.hypot(a.x-b.x,a.y-b.y);
  if(length<.25||length>12||Math.abs(a.z-b.z)>1e-8)return fail('Use a level connection of 0.25–12 parcels');
  if(data.edges.some(e=>e.from===from&&e.to===to||e.from===to&&e.to===from))return fail('Nodes are already connected');
  const points=Array.from({length:4},(_,i)=>({x:a.x+(b.x-a.x)*i/3,y:a.y+(b.y-a.y)*i/3,z:a.z}));
- const candidate=createRoadGraph(data),id=candidate.addEdge(from,to,{kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
+ const candidate=createRoadGraph(data);for(const p of freeNodes)candidate.addNode(p,p.id);const id=candidate.addEdge(from,to,{kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
  try{
   for(const edge of data.edges)for(const h of cubicCrossings(points,g.edgePoints(edge.id))){
    if(h.type==='separated')continue;
@@ -51,13 +62,13 @@ export function planNativeConnection(state,from,to){
  }
  const cost=Math.ceil(length*roadTypes.citystreet.cost);
  if(state.money<cost)return fail('Not enough funds');
- return {error:null,from,to,points,cost,cells};
+ return {error:null,from,to,points,cost,cells,freeNodes,nextId};
 }
 export function commitNativeConnection(state,from,to){
  const p=planNativeConnection(state,from,to);if(p.error)return p;
  syncCityRoadGraph(state,{enable:true});
- const topology=state.roadTopology,id='re:'+topology.nextId;
- state.roadTopology={...topology,nextId:topology.nextId+1,nativeLinks:[...(topology.nativeLinks||[]),{id,from,to,kind:'citystreet',points:p.points}]};
+ const topology=state.roadTopology,id='re:'+p.nextId;
+ state.roadTopology={...topology,nextId:p.nextId+1,freeNodes:[...(topology.freeNodes||[]),...p.freeNodes],nativeLinks:[...(topology.nativeLinks||[]),{id,from:p.from,to:p.to,kind:'citystreet',points:p.points}]};
  syncCityRoadGraph(state,{rebuild:true});return {...p,id};
 }
 export function removeNativeConnection(state,id){

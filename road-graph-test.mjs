@@ -335,3 +335,17 @@ import {fastestRoadTree,fastestRoadPath} from './traffic.mjs';
  const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(nativeTrafficTransition(loaded,a,c));assert.ok(e.removeNativeConnection(loaded,result.id));assert.equal(nativeTrafficTransition(loaded,a,c),null);assert.equal(fastestRoadTree(loaded,[a]).distance[c],before);
 }
 console.log('Native connector traffic: shortcut routing, split approaches, bidirectional motion, reload and removal passed');
+
+{
+ const e=createEngine(24),s=e.fresh('free-native-endpoints');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
+ syncCityRoadGraph(s,{enable:true});const a=point(3.18,4.23),b=point(9.72,6.44),c=point(11.15,9.32),before=JSON.stringify(s);
+ const p=e.planNativeConnection(s,a,b);assert.equal(p.error,null);assert.equal(JSON.stringify(s),before);assert.equal(p.freeNodes.length,2);
+ const built=e.buildNativeConnection(s,a,b);assert.equal(built.error,null);assert.equal(s.roadTopology.freeNodes.length,2);assert.equal(s.tiles[e.id(5,5)].kind,null);
+ assert.deepEqual(graphNodeRoute(roadRuntime(s).graph,built.from,built.to),[built.from,built.to]);assert.ok(e.roadMicroMask(s,e.id(5,5)));
+ const ext=e.buildNativeConnection(s,built.to,c);assert.equal(ext.error,null);assert.equal(s.roadTopology.freeNodes.length,3);
+ assert.deepEqual(graphNodeRoute(roadRuntime(s).graph,built.from,ext.to),[built.from,built.to,ext.to]);
+ const saved=e.migrate(JSON.parse(JSON.stringify(s)));syncCityRoadGraph(saved,{enable:true});assert.deepEqual(saved.roadTopology,s.roadTopology);
+ const money=s.money,snapshot=JSON.stringify(s);assert.ok(e.buildNativeConnection(s,point(6,2),point(6,10)).error);assert.equal(s.money,money);assert.equal(JSON.stringify(s),snapshot);
+ assert.ok(e.removeNativeConnection(saved,built.id));assert.equal(saved.roadTopology.freeNodes.length,2);assert.ok(e.removeNativeConnection(saved,ext.id));assert.ok(!saved.roadTopology.freeNodes);
+}
+console.log('Free native road endpoints: preview, arbitrary coordinates, extension, crossings, persistence and orphan pruning passed');

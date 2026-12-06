@@ -99,6 +99,7 @@ export function createRoadGraph(snapshot=null){
   const a=addEdge(e.from,node,{...props,controls:left.slice(1,3)}),b=addEdge(node,e.to,{...props,controls:right.slice(1,3)});removeEdge(id);
   return {node,edges:[a,b]};
  }
+ function removeNode(id){if(!nodes.has(id)||adjacency.get(id).size)return false;nodes.delete(id);adjacency.delete(id);return true;}
  function neighbors(id){
   if(!nodes.has(id))return [];
   const out=[];for(const k of adjacency.get(id)){const e=edges.get(k);
@@ -128,7 +129,7 @@ export function createRoadGraph(snapshot=null){
   if(snapshot?.version!==1||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.edges))throw Error('Invalid road graph snapshot');
   for(const n of snapshot.nodes)addNode(n,n.id);for(const e of snapshot.edges)addEdge(e.from,e.to,e);
  }
- return {addNode,addEdge,removeEdge,splitEdge,neighbors,edgePoints,nearbyEdges,nearest,serialize};
+ return {addNode,addEdge,removeEdge,removeNode,splitEdge,neighbors,edgePoints,nearbyEdges,nearest,serialize};
 }
 // Graph-first alignment for a free curve. Its continuous geometry is created
 // before parcel reservations. Parcel groups are a compatibility projection.
@@ -244,7 +245,13 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
  }
  // Native connectors are independent edges between surviving graph nodes.
  // Their endpoints must remain at the saved positions after reconciliation.
- const nativeLinks=[],nodes=new Map(graph.serialize().nodes.map(n=>[n.id,n]));
+ const nativeLinks=[],nodes=new Map(graph.serialize().nodes.map(n=>[n.id,n])),freeNodes=[];
+ for(const n of Array.isArray(prior?.freeNodes)?prior.freeNodes.slice(0,4096):[]){
+  if(!finitePoint(n)||!valid(n.id,'rn')||used.has(n.id)||n.x<0||n.y<0||n.x>=size||n.y>=size)continue;
+  const t=state.tiles[Math.floor(n.y)*size+Math.floor(n.x)];
+  if(!t||t.terrain==='water'||(t.elevation||0)/3!==n.z)continue;
+  graph.addNode(n,n.id);used.add(n.id);const p={id:n.id,...copy(n)};freeNodes.push(p);nodes.set(n.id,p);
+ }
  for(const e of Array.isArray(prior?.nativeLinks)?prior.nativeLinks.slice(0,2048):[]){
   if(!e||!valid(e.id,'re')||used.has(e.id)||e.kind!=='citystreet'||!Array.isArray(e.points)||e.points.length!==4||!e.points.every(finitePoint))continue;
   const a=nodes.get(e.from),b=nodes.get(e.to);
@@ -253,7 +260,9 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*roadHalfWidth.citystreet,controls:points.slice(1,3)});
   used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points});
  }
- state.roadTopology={version:1,size,nextId,anchors,links,graph:graph.serialize(),...(Object.keys(splits).length?{splits}:{}),...(nativeLinks.length?{nativeLinks}:{})};
+ const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
+ for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);
+ state.roadTopology={version:1,size,nextId,anchors,links,graph:graph.serialize(),...(Object.keys(splits).length?{splits}:{}),...(nativeLinks.length?{nativeLinks}:{}),...(retainedFreeNodes.length?{freeNodes:retainedFreeNodes}:{})};
  return {graph,tileBinding,anchors,links,parents,segments,nativeLinks};
 }
 // Node-ID route primitive also supports multiple independent nodes within
