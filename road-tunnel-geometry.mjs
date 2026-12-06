@@ -26,7 +26,7 @@ export function tunnelApproachGeometry(points){
  if(portalDistance>=end-EPS)return null;
  const strip=(lo,hi)=>[[lo,-r],[hi,-r],[hi,r],[lo,r]].map(([u,v])=>({x:a.x+u*ux-v*uy,y:a.y+u*uy+v*ux}));
  const floor={level:a.z-.15+grade*(ux*a.x+uy*a.y),gradeX:-grade*ux,gradeY:-grade*uy};
- return {open:{polygon:strip(0,portalDistance),...floor,top:a.z},gallery:{polygon:strip(portalDistance,end),...floor,height:.6,zMin:b.z-.15,zMax:a.z-portalDistance*grade+.45,kind:'tunnel-gallery'},portalT:portalDistance/L,portal:{x:a.x+portalDistance*ux,y:a.y+portalDistance*uy,z:a.z-portalDistance*grade}};
+ return {open:{polygon:strip(0,portalDistance),...floor,top:a.z,portalEdge:1,portalHeight:.6},gallery:{polygon:strip(portalDistance,end),...floor,height:.6,zMin:b.z-.15,zMax:a.z-portalDistance*grade+.45,kind:'tunnel-gallery'},portalT:portalDistance/L,portal:{x:a.x+portalDistance*ux,y:a.y+portalDistance*uy,z:a.z-portalDistance*grade}};
 }
 export function roadApproachGeometries(state){
  return (state.roadTopology?.nativeLinks||[]).filter(e=>e.profile==='tunnel-approach').flatMap(e=>{const g=tunnelApproachGeometry(e.points);return g?[{...g,id:e.id}]:[];});
