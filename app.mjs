@@ -2,7 +2,7 @@ import {rectangleFootprint} from './construction-space.mjs';
 import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.60';
 import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,makeNativeConstructionLab,NATIVE_STRESS_ID,NATIVE_STRESS_GROUP,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.60';
 import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,urbanFacadeFrame,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.60';
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroMask,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,planNativeBuilding,buildNativeBuilding,removeNativeBuilding,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.61';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroMask,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,planNativeBuilding,alignNativeBuilding,buildNativeBuilding,removeNativeBuilding,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.61';
 import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.60';
 import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.60';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
@@ -54,11 +54,15 @@ function buildingGroundPoint(e){
 function nativeBuildingSpec(p){
  return {...p,kind:$('native-building-kind').value,width:$('native-building-width').valueAsNumber,depth:$('native-building-depth').valueAsNumber,angle:$('native-building-angle').valueAsNumber*Math.PI/180};
 }
+function nativeBuildingProposal(p){
+ const spec=nativeBuildingSpec(p),aligned=$('native-building-align').checked?alignNativeBuilding(state,spec):null;
+ return aligned||{spec,plan:planNativeBuilding(state,spec)};
+}
 function buildingStatus(text){$('native-building-status').textContent=text;say(text);}
 function previewBuilding(p){
  nativeBuildingPoint=p;if(!p)return;
- const plan=planNativeBuilding(state,nativeBuildingSpec(p));
- buildingStatus(plan.error?(plan.blockers?.[0]?.type||plan.error):'Clear footprint · $'+plan.cost);
+ const {plan,roadId}=nativeBuildingProposal(p);
+ buildingStatus(plan.error?(plan.blockers?.[0]?.type||plan.error):(roadId?'Aligned to road · $':'Clear footprint · $')+plan.cost);
 }
 function handleNativeBuilding(e){
  if(nativeBuildingMode==='remove'){
@@ -67,7 +71,7 @@ function handleNativeBuilding(e){
   return;
  }
  const p=buildingGroundPoint(e);if(!p)return;
- const result=buildNativeBuilding(state,nativeBuildingSpec(p));
+ const {spec}=nativeBuildingProposal(p),result=buildNativeBuilding(state,spec);
  buildingStatus(result.error?(result.blockers?.[0]?.type||result.error):'Building placed · '+result.building.id+' · $'+result.cost);
  nativeBuildingPoint=null;refresh();
 }
@@ -88,9 +92,10 @@ function drawNativeBuildings(){
 }
 function drawNativeBuildingPreview(){
  if(!focusedLab()||nativeBuildingMode!=='place'||!nativeBuildingPoint)return;
- const spec=nativeBuildingSpec(nativeBuildingPoint),plan=planNativeBuilding(state,spec);
+ const {spec,plan,roadPoint}=nativeBuildingProposal(nativeBuildingPoint);
  if(!plan.polygon?.length)return;
  const z=heightAt(Math.floor(spec.x),Math.floor(spec.y))+3;
+ if(roadPoint)line(project(roadPoint.x,roadPoint.y,roadPoint.z*27+3),project(spec.x,spec.y,z),'#f2ce66',1.5);
  polygon(plan.polygon.map(p=>project(p.x,p.y,z)),plan.error?'#d34f4977':'#61b99777',plan.error?'#f2867e':'#c0f4d2');
 }
 function nativeTargetPoint(target){return typeof target==='string'?diagnosticGraph?.serialize().nodes.find(n=>n.id===target):target;}
@@ -1482,7 +1487,7 @@ for(const key of ['place','remove'])$('native-building-'+key).onclick=()=>{
  const mode=nativeBuildingMode===key?null:key;setGraphSplitMode(false);setNativeBuildingMode(mode);
  buildingStatus(mode==='place'?'Move over the ground · click to place':mode==='remove'?'Click a native building to demolish':'Building tool ended');render();
 };
-for(const key of ['kind','width','depth','angle'])$('native-building-'+key).oninput=()=>{if(nativeBuildingPoint)previewBuilding(nativeBuildingPoint);render();};
+for(const key of ['kind','width','depth','angle','align'])$('native-building-'+key).oninput=()=>{if(nativeBuildingPoint)previewBuilding(nativeBuildingPoint);render();};
 $('native-building-rotate').onclick=()=>{const el=$('native-building-angle');el.value=String(((Number(el.value)||0)+15)%360);if(nativeBuildingPoint)previewBuilding(nativeBuildingPoint);render();};
 $('graph-toggle').onclick=()=>{graphDiagnostic=!graphDiagnostic;$('graph-toggle').setAttribute('aria-pressed',String(graphDiagnostic));$('graph-split').hidden=!graphDiagnostic&&!focusedLab();$('graph-connect').hidden=!graphDiagnostic&&!focusedLab();$('graph-curve').hidden=!graphDiagnostic&&!focusedLab();$('graph-remove').hidden=!graphDiagnostic&&!focusedLab();setGraphSplitMode(false);updateGraphDiagnostic();render();};
 $('graph-split').onclick=()=>{setGraphSplitMode(!graphSplitMode);say(graphSplitMode?'Click a road centerline to insert a persistent node':'Node split ended');render();};
