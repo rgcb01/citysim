@@ -263,22 +263,30 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
  // Native connectors are independent edges between surviving graph nodes.
  // Their endpoints must remain at the saved positions after reconciliation.
  const nativeLinks=[],nodes=new Map(graph.serialize().nodes.map(n=>[n.id,n])),freeNodes=[];
+ const elevatedNodes=new Set((Array.isArray(prior?.nativeLinks)?prior.nativeLinks:[]).filter(e=>e?.profile==='elevated').flatMap(e=>[e.from,e.to]));
  for(const n of Array.isArray(prior?.freeNodes)?prior.freeNodes.slice(0,4096):[]){
   if(!finitePoint(n)||!valid(n.id,'rn')||used.has(n.id)||n.x<0||n.y<0||n.x>=size||n.y>=size)continue;
   const t=state.tiles[Math.floor(n.y)*size+Math.floor(n.x)];
-  if(!t||t.terrain==='water'||(t.elevation||0)/3!==n.z)continue;
+  if(!t||(!elevatedNodes.has(n.id)&&(t.terrain==='water'||(t.elevation||0)/3!==n.z))||Math.abs(n.z)>32)continue;
   graph.addNode(n,n.id);used.add(n.id);const p={id:n.id,...copy(n)};freeNodes.push(p);nodes.set(n.id,p);
  }
  for(const e of Array.isArray(prior?.nativeLinks)?prior.nativeLinks.slice(0,2048):[]){
   if(!e||!valid(e.id,'re')||used.has(e.id)||e.kind!=='citystreet'||!Array.isArray(e.points)||e.points.length!==4||!e.points.every(finitePoint))continue;
   const a=nodes.get(e.from),b=nodes.get(e.to);
-  if(!a||!b||!equalPoint(a,e.points[0])||!equalPoint(b,e.points[3])||Math.abs(a.z-b.z)>EPS||distance(a,b)<.25||distance(a,b)>12||nativeLinks.some(v=>v.from===e.from&&v.to===e.to||v.from===e.to&&v.to===e.from))continue;
+  if(!a||!b||!equalPoint(a,e.points[0])||!equalPoint(b,e.points[3])||Math.hypot(a.x-b.x,a.y-b.y)<.25||Math.hypot(a.x-b.x,a.y-b.y)>12||nativeLinks.some(v=>v.from===e.from&&v.to===e.to||v.from===e.to&&v.to===e.from))continue;
   const c={x:(3*e.points[1].x-a.x)/2,y:(3*e.points[1].y-a.y)/2,z:a.z};
-  const validated=nativeAlignment(a,b,c);
+  const elevated=e.profile==='elevated';
+  let validated=nativeAlignment(a,b,c);
+  if(elevated){
+   const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy),grade=(b.z-a.z)/L;
+   const horizontal=nativeAlignment({...a,z:0},{...b,z:0},{...c,z:0});
+   if(Math.abs(grade)>.12+EPS||!horizontal)continue;
+   validated=horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
+  }
   if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
   const points=e.points.map(copy);
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*roadHalfWidth.citystreet,controls:points.slice(1,3)});
-  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(elevated?{profile:'elevated'}:{})});
  }
  const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
  for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);
@@ -302,7 +310,7 @@ export function graphNodeRoute(graph,from,to){
 // Derived compatibility ports at native free endpoints. A port occupies
 // no building tile and does not mutate the saved parcel map.
 export function deriveNativePorts(state,{graph,tileBinding,nativeLinks}){
- const ports=new Map(),binding=new Map(),cuts=new Map(),N=state.size||Math.sqrt(state.tiles.length),attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to]));
+ const ports=new Map(),binding=new Map(),cuts=new Map(),N=state.size||Math.sqrt(state.tiles.length),attached=new Set(nativeLinks.filter(e=>e.profile!=='elevated').flatMap(e=>[e.from,e.to]));
  for(const n of graph.serialize().nodes){
   if(tileBinding.has(n.id)||!attached.has(n.id))continue;
   // Split nodes retain their parent approaches; only truly free nodes
@@ -316,6 +324,7 @@ export function deriveNativePorts(state,{graph,tileBinding,nativeLinks}){
  // midpoint of the exact in-cell parameter interval avoids aliasing
  // across parcel boundaries; it does not create a saved junction.
  for(const e of nativeLinks){
+  if(e.profile==='elevated')continue;
   const a=e.points[0],b=e.points[3],c={x:(3*e.points[1].x-a.x)/2,y:(3*e.points[1].y-a.y)/2},intervals=[0,1];
   for(const axis of ['x','y']){
    const A=a[axis]-2*c[axis]+b[axis],B=2*(c[axis]-a[axis]);

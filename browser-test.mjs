@@ -516,7 +516,7 @@ try{
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
  await focusPage.goto('http://127.0.0.1:8765/');await focusPage.locator('#road-lab').waitFor({state:'visible'});
- assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),12);
+ assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),13);
  assert.equal(await focusPage.locator('#construction-dock').isVisible(),false);assert.equal(await focusPage.locator('#pause').isDisabled(),true);
  assert.equal(await focusPage.locator('#graph-connect').isVisible(),true);assert.equal(await focusPage.locator('#graph-curve').isVisible(),true);
  assert.match(await focusPage.locator('#graph-info').textContent(),/nodes · .*segments/);
@@ -621,6 +621,24 @@ try{
  assert.equal(await focusPage.locator('#lab-current').getAttribute('src'),images.get('n1-world-water'));
  await focusPage.locator('#lab-close').click();
  }
+ {
+ await focusPage.locator('#lab-case').selectOption('n1-elevated');
+ await focusPage.locator('#lab-camera').click();
+ assert.equal(await focusPage.locator('#native-deck-height').isVisible(),true);
+ await focusPage.locator('#native-deck-height').selectOption('2');
+ await focusPage.locator('#graph-connect').click();
+ const box=await focusPage.locator('#map').boundingBox(),z=3.3*Math.min(box.width/1600,box.height/1000),cx=box.x+box.width/2,cy=box.y+box.height/2;
+ // Additional independent deck parallel to the original one, above the
+ // flat world. Alt forces new nodes instead of snapping.
+ await focusPage.keyboard.down('Alt');
+ await focusPage.mouse.click(cx+24*z,cy-12*z);
+ await focusPage.mouse.click(cx-24*z,cy+12*z);
+ await focusPage.keyboard.up('Alt');
+ assert.match(await focusPage.locator('#notice').textContent(),/Road built/);
+ await focusPage.locator('#native-deck-height').selectOption('0');
+ await focusPage.keyboard.press('Escape');
+ await focusPage.locator('#lab-reset').click();
+ }
  assert.equal(await focusPage.evaluate(()=>localStorage.getItem('citysim-v1')),'protected-save');assert.deepEqual(focusErrors,[]);await focusPage.close();
- console.log('Native construction stress: all twelve fixed captures, occupancy, persistent comparison, deterministic reset and save isolation passed');
+ console.log('Native construction stress: all thirteen fixed captures, occupancy, persistent comparison, deterministic reset and save isolation passed');
 }finally{await browser?.close();server.kill();}
