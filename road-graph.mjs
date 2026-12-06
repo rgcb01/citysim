@@ -282,7 +282,7 @@ export function graphNodeRoute(graph,from,to){
 // Derived compatibility ports at native free endpoints. A port occupies
 // no building tile and does not mutate the saved parcel map.
 export function deriveNativePorts(state,{graph,tileBinding,nativeLinks}){
- const ports=new Map(),binding=new Map(),N=state.size||Math.sqrt(state.tiles.length),attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to]));
+ const ports=new Map(),binding=new Map(),cuts=new Map(),N=state.size||Math.sqrt(state.tiles.length),attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to]));
  for(const n of graph.serialize().nodes){
   if(tileBinding.has(n.id)||!attached.has(n.id))continue;
   // Split nodes retain their parent approaches; only truly free nodes
@@ -292,9 +292,48 @@ export function deriveNativePorts(state,{graph,tileBinding,nativeLinks}){
   if(!t||t.kind||t.zone||t.urbanOwner!==undefined||t.terrain==='water'||(t.elevation||0)/3!==n.z||ports.has(k))continue;
   ports.set(k,{id:n.id,x:n.x,y:n.y,z:n.z});binding.set(n.id,k);
  }
- return {ports,binding};
+ // Generate one derived access point per traversed empty parcel. The
+ // midpoint of the exact in-cell parameter interval avoids aliasing
+ // across parcel boundaries; it does not create a saved junction.
+ for(const e of nativeLinks){
+  const a=e.points[0],b=e.points[3],dx=b.x-a.x,dy=b.y-a.y,intervals=[0,1];
+  for(const [v,d] of [[a.x,dx],[a.y,dy]])if(Math.abs(d)>EPS){
+   for(let i=Math.floor(Math.min(v,v+d))+1;i<=Math.floor(Math.max(v,v+d));i++){
+    const t=(i-v)/d;if(t>EPS&&t<1-EPS)intervals.push(t);
+   }
+  }
+  intervals.sort((a,b)=>a-b);const list=[];
+  for(let i=1;i<intervals.length;i++){
+   const lo=intervals[i-1],hi=intervals[i];if(hi-lo<EPS)continue;
+   const t=(lo+hi)/2,p=mix(a,b,t),k=Math.floor(p.y)*N+Math.floor(p.x),tile=state.tiles[k];
+   if(!tile||tile.kind||tile.zone||tile.urbanOwner!==undefined||tile.terrain==='water'||(tile.elevation||0)/3!==p.z||ports.has(k))continue;
+   // Leave endpoint parcels to actual endpoint bindings (including
+   // legacy split nodes) and do not alias unrelated roads.
+   if([a,b].some(v=>Math.floor(v.y)*N+Math.floor(v.x)===k))continue;
+   const id='access:'+e.id+':'+k;
+   ports.set(k,{id,...p,edge:e.id,t});binding.set(id,k);list.push({node:id,t});
+  }
+  if(list.length)cuts.set(e.id,list);
+ }
+ return {ports,binding,cuts};
 }
-export function projectNativePhysicalRoads({graph,parents,tileBinding,nativeLinks,portBinding=new Map()}){
+// Keep the original through edge as well as its access subdivisions.
+// The direct edge preserves existing route geometry and avoids unnecessary
+// stops; the subdivided chain makes every access point routable.
+function nativeAccessEdges(nativeLinks,cuts=new Map()){
+ const edges=[];
+ for(const e of nativeLinks){
+  edges.push(e);
+  const list=cuts.get(e.id);if(!list?.length)continue;
+  const stops=[{node:e.from,t:0},...list,{node:e.to,t:1}];
+  for(let i=1;i<stops.length;i++){
+   const a=stops[i-1],b=stops[i];
+   edges.push({...e,from:a.node,to:b.node,points:subcurve(e.points,a.t,b.t)});
+  }
+ }
+ return edges;
+}
+export function projectNativePhysicalRoads({graph,parents,tileBinding,nativeLinks,portBinding=new Map(),cuts=new Map()}){
  const projection=new Map();if(!nativeLinks.length)return projection;
  const adj=new Map(),attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to]));
  function connect(a,b,length){
@@ -302,7 +341,7 @@ export function projectNativePhysicalRoads({graph,parents,tileBinding,nativeLink
   if(!adj.has(b))adj.set(b,[]);
   adj.get(a).push({node:b,length});adj.get(b).push({node:a,length});
  }
- for(const e of nativeLinks)connect(e.from,e.to,makeMotionCurve(e.points).length);
+ for(const e of nativeAccessEdges(nativeLinks,cuts))connect(e.from,e.to,makeMotionCurve(e.points).length);
  // Only include partial parent chains that actually meet a native street.
  for(const p of parents.values())if(p.chain.slice(1,-1).some(n=>attached.has(n)))
   for(let i=0;i<p.chainEdges.length;i++)connect(p.chain[i],p.chain[i+1],makeMotionCurve(graph.edgePoints(p.chainEdges[i])).length);
@@ -328,8 +367,8 @@ export function nativePhysicalRoads(state){
  // A preview may contain changed tiles and no runtime entry. Reconcile a
  // shallow state copy rather than changing the preview or the actual save.
  const runtime=roadRuntime(state);if(runtime)return runtime.physicalRoads;
- const shadow={...state},topology=reconcileRoadTopology(shadow),{binding:portBinding}=deriveNativePorts(shadow,topology);
- return projectNativePhysicalRoads({...topology,portBinding});
+ const shadow={...state},topology=reconcileRoadTopology(shadow),{binding:portBinding,cuts}=deriveNativePorts(shadow,topology);
+ return projectNativePhysicalRoads({...topology,portBinding,cuts});
 }
 
 // The persistent identities and current graph are shared by the real game
@@ -343,7 +382,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
  }
  if(!rebuild&&roadRuntime(state))return roadRuntime(state).graph;
  const {graph:g,tileBinding,anchors,links,parents,segments,nativeLinks}=reconcileRoadTopology(state),N=state.size||Math.sqrt(state.tiles.length),directed=new Map();
- const {ports,binding:portBinding}=deriveNativePorts(state,{graph:g,tileBinding,nativeLinks});
+ const {ports,binding:portBinding,cuts}=deriveNativePorts(state,{graph:g,tileBinding,nativeLinks});
  const allowed=new Map([...Object.keys(anchors).map(Number),...ports.keys()].map(k=>[k,new Set()]));
  const curves=new Map(),rings=detectRoundabouts(state,N);
  // A compatibility trip traverses the complete directed chain, even when
@@ -384,9 +423,10 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
  // Boundaries that are parcel anchors can be visited by the outer pathfinder
  // instead of expanding redundant shortcuts through those anchors.
  const adjacency=new Map();
- for(const link of nativeLinks)for(const reverse of [false,true]){
+ for(const link of nativeAccessEdges(nativeLinks,cuts))for(const reverse of [false,true]){
   const from=reverse?link.to:link.from,to=reverse?link.from:link.to;
-  if(!g.neighbors(from).some(v=>v.node===to&&v.edge===link.id))continue;
+  // All native links are currently two-way. Access subdivisions inherit
+  // this direction; they are not independent construction edges.
   const motion=makeMotionCurve(reverse?link.points.slice().reverse():link.points);
   if(!adjacency.has(from))adjacency.set(from,[]);
   adjacency.get(from).push({to,id:link.id,motion});
@@ -422,7 +462,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
   }
  }
  for(const [key,v] of nativeTransitions){const [a,b]=key.split(':').map(Number);directed.get(a).push(b);curves.set(key,v.motion);}
- const physicalRoads=projectNativePhysicalRoads({graph:g,parents,tileBinding,nativeLinks,portBinding});
+ const physicalRoads=projectNativePhysicalRoads({graph:g,parents,tileBinding,nativeLinks,portBinding,cuts});
  setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments,nativeLinks,nativeTransitions,physicalRoads,ports});return g;
 }
 export function beginRoadMutation(state){if(graphRoutingEnabled(state))invalidateGraphRouting(state);}
@@ -442,4 +482,10 @@ export function splitCityRoad(state,edgeId,t){
  syncCityRoadGraph(state,{rebuild:true});
  const result=state.roadTopology.splits[segment.parent].cuts.find(c=>Math.abs(c.t-at)<1e-9);
  return {error:null,node:result.node,point:cubicRoadPoint(parent.points,at)};
+}
+
+export function nativeAccessPorts(state){
+ if(!state.roadTopology?.nativeLinks?.length)return new Map();
+ const runtime=roadRuntime(state);if(runtime)return runtime.ports;
+ const shadow={...state};return deriveNativePorts(shadow,reconcileRoadTopology(shadow)).ports;
 }
