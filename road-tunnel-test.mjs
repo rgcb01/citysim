@@ -18,6 +18,7 @@ import {applyWorldBrush} from './world-terrain-edit.mjs';
  assert.equal(JSON.stringify(s),before);
  const t=e.buildNativeConnection(s,a,b,options);assert.equal(t.error,null,t.error);
  const bore=tunnelVolume(t.points),volume=inspectTerrainVolume(s,bore);
+ assert.equal(bore.kind,'tunnel');
  assert.ok(volume.cavityVolume>0);assert.ok(volume.solidVolume<1e-8);assert.ok(volume.waterVolume<1e-8);
  assert.equal(JSON.stringify(s.worldTerrain),terrain);
  assert.ok(nativeWorldVolumes(s).queryPrism({...bore,kinds:['tunnel']}).length);
