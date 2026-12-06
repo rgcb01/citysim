@@ -345,7 +345,7 @@ console.log('Native connector traffic: shortcut routing, split approaches, bidir
  const ext=e.buildNativeConnection(s,built.to,c);assert.equal(ext.error,null);assert.equal(s.roadTopology.freeNodes.length,3);
  assert.deepEqual(graphNodeRoute(roadRuntime(s).graph,built.from,ext.to),[built.from,built.to,ext.to]);
  const saved=e.migrate(JSON.parse(JSON.stringify(s)));syncCityRoadGraph(saved,{enable:true});assert.deepEqual(saved.roadTopology,s.roadTopology);
- const money=s.money,snapshot=JSON.stringify(s);assert.ok(e.buildNativeConnection(s,point(6,2),point(6,10)).error);assert.equal(s.money,money);assert.equal(JSON.stringify(s),snapshot);
+ s.tiles[e.id(6,8)].kind='park';const money=s.money,snapshot=JSON.stringify(s);assert.ok(e.buildNativeConnection(s,point(6,2),point(6,10)).error);assert.equal(s.money,money);assert.equal(JSON.stringify(s),snapshot);
  assert.ok(e.removeNativeConnection(saved,built.id));assert.equal(saved.roadTopology.freeNodes.length,2);assert.ok(e.removeNativeConnection(saved,ext.id));assert.ok(!saved.roadTopology.freeNodes);
 }
 console.log('Free native road endpoints: preview, arbitrary coordinates, extension, crossings, persistence and orphan pruning passed');
@@ -496,3 +496,27 @@ import {roadLandFootprint,nativeOccupancyMask,nativeRoadObstacles,rectangleFootp
  assert.equal(e.buildNativeConnection(s,point(4,5+2*NATIVE_ROAD_RESERVE+.15),point(10,5+2*NATIVE_ROAD_RESERVE+.15)).error,null);
 }
 console.log('Shared construction space: reciprocal road/building collision, rotated footprint query, equal curb widths and release passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-auto-junctions');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;syncCityRoadGraph(s,{enable:true});
+ const a=e.buildNativeConnection(s,point(4,8),point(16,8));assert.equal(a.error,null);
+ const b=e.buildNativeConnection(s,point(4,12),point(16,12));assert.equal(b.error,null);
+ const before=JSON.stringify(s),p=e.planNativeConnection(s,point(10,4),point(10,16));assert.equal(p.error,null);assert.equal(p.junctions.length,2);assert.equal(JSON.stringify(s),before);
+ const money=s.money,r=e.buildNativeConnection(s,point(10,4),point(10,16));assert.equal(r.error,null);assert.equal(s.money,money-r.cost);
+ assert.equal(s.roadTopology.nativeLinks.length,7);assert.ok(s.roadTopology.nativeLinks.some(v=>v.id===a.id));assert.ok(s.roadTopology.nativeLinks.some(v=>v.id===b.id));
+ const graph=roadRuntime(s).graph;for(const j of r.junctions)assert.equal(graph.neighbors(j.id).length,4);
+ assert.ok(graphNodeRoute(graph,a.from,b.to));assert.ok(graphNodeRoute(graph,r.from,b.to));
+ const t=e.buildNativeConnection(s,point(6,5),point(6,8));assert.equal(t.error,null);assert.equal(roadRuntime(s).graph.neighbors(t.to).length,3);
+ const snapshot=JSON.stringify(s),loaded=e.migrate(JSON.parse(snapshot));assert.deepEqual(loaded.roadTopology,s.roadTopology);
+ assert.ok(e.buildNativeConnection(s,point(10.2,5),point(10.2,11)).error);assert.equal(JSON.stringify(s),snapshot);
+ const beforeDelete=loaded.roadTopology.nativeLinks.length;assert.ok(e.removeNativeConnection(loaded,r.newIds[1]));assert.equal(loaded.roadTopology.nativeLinks.length,beforeDelete-1);
+}
+{
+ const e=createEngine(24),s=e.fresh('native-curve-crossing');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;syncCityRoadGraph(s,{enable:true});
+ const a=e.buildNativeConnection(s,point(4,6),point(14,6),{control:point(9,10)});assert.equal(a.error,null);
+ const r=e.buildNativeConnection(s,point(9,4),point(9,12));assert.equal(r.error,null);assert.equal(r.junctions.length,1);close(r.junctions[0],point(9,8));
+ const old=s.roadTopology.nativeLinks.filter(v=>!r.newIds.includes(v.id));assert.equal(old.length,2);
+ for(const [i,edge] of old.entries())for(const t of [0,.25,.5,1])close(cubicRoadPoint(edge.points,t),cubicRoadPoint(a.points,(i+t)/2));
+ assert.deepEqual(e.migrate(JSON.parse(JSON.stringify(s))).roadTopology,s.roadTopology);
+}
+console.log('Native junctions: atomic multi-crossing, T junctions, curved subdivision, spacing, persistence and removal passed');

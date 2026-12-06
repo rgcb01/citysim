@@ -1,7 +1,8 @@
+import {cubicMotionPoint} from './road-motion.mjs';
 import {makeMotionCurve} from './road-motion.mjs';
 // Initial graph-native construction: a straight ordinary street between
 // two existing persistent nodes. Shared by gameplay and the integrated lab.
-import {createRoadGraph,syncCityRoadGraph,reconcileRoadTopology,nativeAlignment} from './road-graph.mjs';
+import {createRoadGraph,syncCityRoadGraph,reconcileRoadTopology,nativeAlignment,splitCubic} from './road-graph.mjs';
 import {roadRuntime} from './road-runtime.mjs';
 import {roadConflicts} from './road-clearance.mjs';
 import {NATIVE_ROAD_RESERVE,roadLandFootprint,nativeOccupancyMask,landCellConflict} from './construction-space.mjs';
@@ -44,15 +45,65 @@ export function planNativeConnection(state,from,to,options=null){
  if(!points)return fail('Use a level road of 0.25–12 parcels with a gentle forward curve');
  const length=makeMotionCurve(points).length;
  if(data.edges.some(e=>e.from===from&&e.to===to||e.from===to&&e.to===from))return fail('Nodes are already connected');
- const candidate=createRoadGraph(data);for(const p of freeNodes)candidate.addNode(p,p.id);const id=candidate.addEdge(from,to,{kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
+ // One atomic topology proposal. Preserve the old ID on the first
+ // fragment; all other fragments and junctions use monotonic IDs.
+ const oldLinks=(roadRuntime(state)?state:shadow).roadTopology.nativeLinks||[],nativeIds=new Set(oldLinks.map(e=>e.id)),id='re:'+nextId++;
+ let nextLinks=[],junctions=[],newIds=[];
+ const cuts=new Map(),incoming=[];
+ const interior=t=>t>1e-6&&t<1-1e-6;
+ const endpoint=(t,a,b)=>interior(t)?null:t<.5?a:b;
+ function cut(list,t,node){if(interior(t)&&!list.some(v=>Math.abs(v.t-t)<1e-6))list.push({t,node});}
+ function nodeAt(hit){
+  let j=junctions.find(v=>Math.hypot(v.x-hit.x,v.y-hit.y,v.z-hit.z)<1e-6);
+  if(j)return j.id;
+  j={id:'rn:'+nextId++,x:hit.x,y:hit.y,z:hit.z};freeNodes.push(j);junctions.push(j);return j.id;
+ }
+ function splitLink(link,list,created){
+  let lo=0,from=link.from,remaining=link.points,edgeId=link.id;
+  for(const stop of [...list.sort((a,b)=>a.t-b.t),{t:1,node:link.to}]){
+   const part=stop.t===1?{left:remaining}:splitCubic(remaining,(stop.t-lo)/(1-lo));
+   const p=part.left,a=p[0],b=p[3],c={x:(3*p[1].x-a.x)/2,y:(3*p[1].y-a.y)/2,z:a.z};
+   if(Math.hypot(a.x-b.x,a.y-b.y)<.5||!nativeAlignment(a,b,c))throw Error('Junctions need more spacing');
+   nextLinks.push({...link,id:edgeId,from,to:stop.node,points:p});if(created)newIds.push(edgeId);
+   if(stop.t<1){remaining=part.right;edgeId='re:'+nextId++;from=stop.node;lo=stop.t;}
+  }
+ }
  try{
   for(const edge of data.edges)for(const h of cubicCrossings(points,g.edgePoints(edge.id))){
    if(h.type==='separated')continue;
-   const first=h.t<1e-6?from:h.t>1-1e-6?to:null,second=h.u<1e-6?edge.from:h.u>1-1e-6?edge.to:null;
-   if(!first||first!==second)return fail('Crossing needs a shared node or greater vertical clearance');
+   const first=endpoint(h.t,from,to),second=endpoint(h.u,edge.from,edge.to);
+   if(first&&first===second)continue;
+   if(h.type!=='junction')return fail('Crossing needs greater vertical clearance');
+   if(!nativeIds.has(edge.id))return fail('Snap to an existing legacy road node');
+   if(first&&second)return fail('Coincident endpoints must share a node');
+   const v=cubicMotionPoint(points,h.t),w=cubicMotionPoint(g.edgePoints(edge.id),h.u),sine=Math.abs(v.dx*w.dy-v.dy*w.dx)/(Math.hypot(v.dx,v.dy)*Math.hypot(w.dx,w.dy));
+   if(sine<.35)return fail('Intersection angle is too shallow');
+   const node=first||second||nodeAt(h.point);
+   if(!junctions.some(j=>j.id===node))junctions.push({...h.point,id:node});
+   cut(incoming,h.t,node);
+   if(!cuts.has(edge.id))cuts.set(edge.id,[]);
+   cut(cuts.get(edge.id),h.u,node);
   }
-  const nativeIds=new Set((state.roadTopology?.nativeLinks||[]).map(e=>e.id));
-  if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(g,data,[from,to]),radiusForEdge:e=>e.id===id||nativeIds.has(e.id)?RESERVE:e.width/2+.08}).length)return fail('Connection overlaps another road · use a shared endpoint');
+  // Legacy edges remain untouched; all native fragments are validated
+  // against the same candidate graph before any state or money changes.
+  const candidate=createRoadGraph(data);
+  for(const p of freeNodes)candidate.addNode(p,p.id);
+  for(const e of oldLinks){
+   if(cuts.get(e.id)?.length){candidate.removeEdge(e.id);splitLink(e,cuts.get(e.id),false);}
+   else nextLinks.push(e);
+  }
+  const incomingLink={id,from,to,kind:'citystreet',points};
+  if(incoming.length)splitLink(incomingLink,incoming,true);
+  else {nextLinks.push(incomingLink);newIds.push(id);}
+  const changed=new Set([...cuts].filter(([,list])=>list.length).map(([key])=>key).concat(newIds)),existing=new Set(data.edges.map(e=>e.id));
+  for(const e of nextLinks)if(changed.has(e.id)||!existing.has(e.id))
+   candidate.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*RESERVE-.16,controls:e.points.slice(1,3)});
+  const allNative=new Set(nextLinks.map(e=>e.id)),created=new Set(newIds),snapshot=candidate.serialize();
+  const preexisting={edges:snapshot.edges.filter(e=>!created.has(e.id))};
+  for(const edgeId of newIds){
+   const e=nextLinks.find(v=>v.id===edgeId);
+   if(roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?RESERVE:v.width/2+.08}).length)return fail('Road footprints overlap outside a junction');
+  }
  }catch(err){return fail('Cannot validate connection: '+err.message);}
  const cells=[];
  for(const {x,y,mask} of roadLandFootprint(points).cells){
@@ -61,16 +112,17 @@ export function planNativeConnection(state,from,to,options=null){
   if(landCellConflict(t,{road:true,z:a.z}))return fail('Connection needs clear level land');
   cells.push({k,mask});
  }
+ if(nextLinks.length>2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
  const cost=Math.ceil(length*roadTypes.citystreet.cost);
  if(state.money<cost)return fail('Not enough funds');
- return {error:null,from,to,points,cost,cells,freeNodes,nextId};
+ return {error:null,id,from,to,points,cost,cells,freeNodes,nextId,nextLinks,junctions,newIds};
 }
 export function commitNativeConnection(state,from,to,options=null){
  const p=planNativeConnection(state,from,to,options);if(p.error)return p;
  syncCityRoadGraph(state,{enable:true});
- const topology=state.roadTopology,id='re:'+p.nextId;
- state.roadTopology={...topology,nextId:p.nextId+1,freeNodes:[...(topology.freeNodes||[]),...p.freeNodes],nativeLinks:[...(topology.nativeLinks||[]),{id,from:p.from,to:p.to,kind:'citystreet',points:p.points}]};
- syncCityRoadGraph(state,{rebuild:true});return {...p,id};
+ const topology=state.roadTopology;
+ state.roadTopology={...topology,nextId:p.nextId,freeNodes:[...(topology.freeNodes||[]),...p.freeNodes],nativeLinks:p.nextLinks};
+ syncCityRoadGraph(state,{rebuild:true});return p;
 }
 export function removeNativeConnection(state,id){
  if(!state.roadTopology?.nativeLinks?.some(e=>e.id===id))return false;
