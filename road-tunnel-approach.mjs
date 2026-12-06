@@ -5,11 +5,11 @@ import {reconcileRoadTopology,createRoadGraph} from './road-graph.mjs';
 import {roadRuntime} from './road-runtime.mjs';
 import {roadConflicts} from './road-clearance.mjs';
 import {makeNativeVerticalProfile} from './road-vertical.mjs';
-import {tunnelVolume,TUNNEL_COVER} from './road-tunnel-geometry.mjs';
+import {tunnelVolume,TUNNEL_COVER,tunnelApproachGeometry} from './road-tunnel-geometry.mjs';
 import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
 import {nativeWorldVolumes} from './world-volumes.mjs';
 import {NATIVE_ROAD_RESERVE,convexFootprintsOverlap,parcelPolygon} from './construction-space.mjs';
-import {worldPolygonBounds} from './world-space.mjs';
+import {worldPolygonBounds,worldCellIsLevel} from './world-space.mjs';
 const EPS=1e-8;
 export function planNativeTunnelApproach(state,ground,target){
  const fail=(error,details={})=>({error,cost:0,...details});
@@ -17,7 +17,7 @@ export function planNativeTunnelApproach(state,ground,target){
  const nodes=new Map(data.nodes.map(n=>[n.id,n])),links=state.roadTopology?.nativeLinks||[];
  const a=typeof ground==='string'?nodes.get(ground):ground,b=nodes.get(target);
  const ends=links.filter(e=>e.profile==='tunnel'&&(e.from===target||e.to===target));
- if(!a||!b||ends.length!==1||![a.x,a.y,a.z].every(Number.isFinite))return fail('Choose a ground point and an existing terminal tunnel node');
+ if(!a||!b||ends.length!==1||!state.worldTerrain||![a.x,a.y,a.z].every(Number.isFinite)||!worldCellIsLevel(state,Math.floor(a.x),Math.floor(a.y),a.z)||links.some(e=>e.profile==='tunnel-approach'&&(e.from===target||e.to===target)))return fail('Choose a ground point and an existing terminal tunnel node');
  const tunnel=ends[0],other=tunnel.from===target?tunnel.points[3]:tunnel.points[0],L=Math.hypot(b.x-a.x,b.y-a.y),D=Math.hypot(other.x-b.x,other.y-b.y);
  if(L<.25||D<.25||a.z-b.z<TUNNEL_COVER+.45-EPS)return fail('Approach needs sufficient descent');
  const ux=(b.x-a.x)/L,uy=(b.y-a.y)/L;
@@ -57,7 +57,16 @@ export function planNativeTunnelApproach(state,ground,target){
   candidate.addEdge(from,target,{id,kind:'citystreet',width:2*NATIVE_ROAD_RESERVE-.16,controls:profile.points.slice(1,3)});
   if(roadConflicts(candidate,id,{radiusForEdge:e=>links.some(v=>v.id===e.id)||e.id===id?NATIVE_ROAD_RESERVE:e.width/2+.08}).length)return fail('Approach conflicts with an existing road');
  }catch(err){return fail('Cannot validate approach: '+err.message);}
+ const geometry=tunnelApproachGeometry(profile.points);
+ if(!geometry)return fail('Invalid tunnel approach geometry');
+ const topology=state.roadTopology??reconcileRoadTopology({...state}).graph.serialize();
+ const freeNodes=[],next=topology.nextId;
+ if(!Number.isSafeInteger(next)||next<1||next>=Number.MAX_SAFE_INTEGER-2||links.length>=2048||(topology.freeNodes?.length||0)>=4096)return fail('Native network capacity reached');
+ if(!groundId&&data.nodes.some(n=>Math.hypot(n.x-a.x,n.y-a.y,n.z-a.z)<.025))return fail('Select the existing ground node');
+ const from=groundId||'rn:'+next,id='re:'+(groundId?next:next+1);
+ if(!groundId)freeNodes.push({id:from,x:a.x,y:a.y,z:a.z});
  const cost=Math.ceil(L*100+cut*30+coveredVolume*75);
  if(!Number.isFinite(state.money)||state.money<cost)return fail('Not enough funds');
- return {error:null,previewOnly:true,points:profile.points,grade,portal:{x:a.x+portalDistance*ux,y:a.y+portalDistance*uy,z:a.z-portalDistance*grade},openPolygon,coveredPolygon,cut,coveredVolume,cost,requiresDrainage:b.z-.15<base.waterLevel};
+ const requiresDrainage=b.z-.15<base.waterLevel-EPS;
+ return {error:null,previewOnly:requiresDrainage,id,from,to:target,points:profile.points,grade,portal:geometry.portal,openPolygon,coveredPolygon,cut,coveredVolume,cost,requiresDrainage,freeNodes,nextId:next+(groundId?1:2),nextLinks:[...links,{id,from,to:target,kind:'citystreet',points:profile.points,profile:'tunnel-approach',tunnelId:tunnel.id}],junctions:[],newIds:[id],cells:[]};
 }
