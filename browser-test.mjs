@@ -491,6 +491,25 @@ try{
  await focusPage.locator('#lab-case').selectOption('n1-clearance');await focusPage.locator('#lab-visual-options summary').click();await focusPage.locator('#lab-occupancy').check();
  await focusPage.locator('#lab-compare').click();const occupancy=await focusPage.locator('#lab-current').getAttribute('src');assert.notEqual(occupancy,images.get('n1-clearance'));
  await writeNative('visual-artifacts/native-construction-v1/n1-clearance-occupancy.png',Buffer.from(occupancy.split(',')[1],'base64'));await focusPage.locator('#lab-close').click();
+
+ // Real canvas interaction, using the fixed clearance case camera.
+ await focusPage.locator('#lab-occupancy').uncheck();await focusPage.locator('#lab-visual-options summary').click();
+ await focusPage.locator('#native-building-tools summary').click();
+ await focusPage.locator('#native-building-kind').selectOption('park');
+ await focusPage.locator('#native-building-width').fill('0.8');await focusPage.locator('#native-building-depth').fill('0.6');
+ await focusPage.locator('#native-building-rotate').click();assert.equal(await focusPage.locator('#native-building-angle').inputValue(),'15');
+ await focusPage.locator('#native-building-place').click();await focusPage.locator('#lab-camera').click();
+ const canvasBox=await focusPage.locator('#map').boundingBox(),z=3.3*Math.min(canvasBox.width/1600,canvasBox.height/1000);
+ const cx=canvasBox.x+canvasBox.width/2,cy=canvasBox.y+canvasBox.height/2;
+ await focusPage.mouse.move(cx,cy);await focusPage.mouse.click(cx,cy);
+ assert.match(await focusPage.locator('#native-building-status').textContent(),/native-road/);
+ const px=cx,py=cy-48*z;await focusPage.mouse.move(px,py);
+ assert.match(await focusPage.locator('#native-building-status').textContent(),/Clear footprint/);
+ await focusPage.mouse.click(px,py);assert.match(await focusPage.locator('#native-building-status').textContent(),/Building placed · nb:1/);
+ await focusPage.mouse.click(px,py);assert.match(await focusPage.locator('#native-building-status').textContent(),/free-building/);
+ await focusPage.locator('#native-building-remove').click();
+ await focusPage.mouse.click(px,py-2*z);assert.match(await focusPage.locator('#native-building-status').textContent(),/Building demolished · nb:1/);
+ await focusPage.locator('#lab-reset').click();
  assert.equal(await focusPage.evaluate(()=>localStorage.getItem('citysim-v1')),'protected-save');assert.deepEqual(focusErrors,[]);await focusPage.close();
  console.log('Native construction stress: all ten fixed captures, occupancy, persistent comparison, deterministic reset and save isolation passed');
 }finally{await browser?.close();server.kill();}
