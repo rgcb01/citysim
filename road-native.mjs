@@ -95,7 +95,7 @@ export function planNativeConnection(state,from,to,options=null){
   const incomingLink={id,from,to,kind:'citystreet',points};
   if(incoming.length)splitLink(incomingLink,incoming,true);
   else {nextLinks.push(incomingLink);newIds.push(id);}
-  const changed=new Set([...cuts.keys(),...newIds]),existing=new Set(data.edges.map(e=>e.id));
+  const changed=new Set([...cuts].filter(([,list])=>list.length).map(([key])=>key).concat(newIds)),existing=new Set(data.edges.map(e=>e.id));
   for(const e of nextLinks)if(changed.has(e.id)||!existing.has(e.id))
    candidate.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*RESERVE-.16,controls:e.points.slice(1,3)});
   const allNative=new Set(nextLinks.map(e=>e.id)),created=new Set(newIds),snapshot=candidate.serialize();
