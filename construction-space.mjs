@@ -114,35 +114,28 @@ function buildingIndex(state){return polygonIndex(state.nativeBuildings||EMPTY,b
 function parcelIndex(state){return polygonIndex(state.nativeParcels||EMPTY,parcelCache,b=>b.polygon);}
 function polygonIndex(records,cache,geometry){
  if(cache.has(records))return cache.get(records);
- const byCell=new Map(),polygons=new Map();
+ const world=createWorldIndex(),polygons=new Map();
  for(const record of records){
-  const polygon=geometry(record);polygons.set(record.id,polygon);
-  eachCell(polygonBounds(polygon),(x,y)=>{
-   if(!convexFootprintsOverlap(polygon,parcelPolygon(x,y)))return;
-   const key=cellKey(x,y);if(!byCell.has(key))byCell.set(key,[]);byCell.get(key).push(record.id);
-  });
+  const polygon=geometry(record);polygons.set(record.id,polygon);world.set(record.id,polygonBounds(polygon));
  }
- const index={byCell,polygons};cache.set(records,index);return index;
+ const index={world,polygons};cache.set(records,index);return index;
 }
 export function nativeBuildingCellOccupied(state,x,y){
- return !!buildingIndex(state).byCell.get(cellKey(x,y))?.length;
+ return polygonObstacles(buildingIndex(state),parcelPolygon(x,y)).length>0;
 }
 export function nativeBuildingObstacles(state,polygon){return polygonObstacles(buildingIndex(state),polygon);}
 export function nativeParcelObstacles(state,polygon){return polygonObstacles(parcelIndex(state),polygon);}
-export function nativeParcelCellOccupied(state,x,y){return !!parcelIndex(state).byCell.get(cellKey(x,y))?.length;}
+export function nativeParcelCellOccupied(state,x,y){return polygonObstacles(parcelIndex(state),parcelPolygon(x,y)).length>0;}
 function polygonObstacles(index,polygon){
- const ids=new Set();
- eachCell(polygonBounds(polygon),(x,y)=>{for(const id of index.byCell.get(cellKey(x,y))||[])ids.add(id);});
- return [...ids].filter(id=>convexFootprintsOverlap(polygon,index.polygons.get(id))).sort();
+ const ids=index.world.query(polygonBounds(polygon));
+ return ids.filter(id=>convexFootprintsOverlap(polygon,index.polygons.get(id))).sort();
 }
 export function nativeBuildingRoadObstacles(state,footprint){return polygonRoadObstacles(buildingIndex(state),footprint);}
 export function nativeParcelRoadObstacles(state,footprint){return polygonRoadObstacles(parcelIndex(state),footprint);}
 function polygonRoadObstacles(index,footprint){
- const ids=new Set();
- // Include touching neighboring cells because the swept road collision
- // policy includes contact, unlike the building-building policy.
- eachCell(footprint.box,(x,y)=>{for(const id of index.byCell.get(cellKey(x,y))||[])ids.add(id);});
- return [...ids].filter(id=>roadIntersectsPolygon(footprint,index.polygons.get(id))).sort();
+ // AABB queries include contact, while exact road geometry decides collision.
+ const ids=index.world.query(footprint.box);
+ return ids.filter(id=>roadIntersectsPolygon(footprint,index.polygons.get(id))).sort();
 }
 export function validNativeBuildingGeometry(b){
  return !!b&&[b.x,b.y,b.width,b.depth,b.angle].every(Number.isFinite)&&b.width>=.1&&b.depth>=.1&&b.width<=32&&b.depth<=32;
