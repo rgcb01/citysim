@@ -648,3 +648,30 @@ console.log('Native building alignment: road sides, tangent, curved clearance, p
  assert.ok(e.removeNativeConnection(s,curve.id));assert.ok(e.planNativeParcels(s,curve.id).error);
 }
 console.log('Adaptive native frontage: deterministic arc-length lots, both sides, curved geometry, existing building blockers and pure preview passed');
+
+{
+ const e=createEngine(24),s=e.fresh('persistent-native-parcels');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const road=e.buildNativeConnection(s,point(3,6),point(13,6));assert.equal(road.error,null);
+ const opts={width:1.4,depth:2,side:'right',zone:'industrial'};
+ const preview=e.planNativeParcels(s,road.id,opts);assert.ok(preview.parcels.length>=4);
+ const result=e.buildNativeParcels(s,road.id,opts);assert.equal(result.error,null);
+ assert.equal(result.parcels.length,preview.parcels.length);
+ const first=result.parcels[0];assert.equal(first.id,'np:1');assert.equal(first.zone,'industrial');
+ assert.equal(first.sourceRoadId,road.id);assert.deepEqual(first.polygon,preview.parcels[0].polygon);
+ const saved=JSON.stringify(s);
+ assert.ok(e.buildNativeParcels(s,road.id,opts).error);assert.equal(JSON.stringify(s),saved);
+ const center=first.polygon.reduce((v,q)=>({x:v.x+q.x/4,y:v.y+q.y/4}),{x:0,y:0});
+ const box={...center,kind:'park',width:.2,depth:.2,angle:0};
+ assert.ok(e.planNativeBuilding(s,box).blockers.some(b=>b.type==='parcel'&&b.id===first.id));
+ const crossing=e.buildNativeConnection(s,point(center.x-.3,center.y),point(center.x+.3,center.y));
+ assert.ok(crossing.error);assert.equal(JSON.stringify(s),saved);
+ const loaded=e.migrate(JSON.parse(saved));assert.ok(loaded);assert.deepEqual(loaded.nativeParcels,s.nativeParcels);
+ const invalid=JSON.parse(saved);invalid.nativeParcels.push({...first});assert.equal(e.migrate(invalid),null);
+ assert.ok(e.removeNativeConnection(loaded,road.id));assert.deepEqual(loaded.nativeParcels,s.nativeParcels);
+ assert.ok(e.migrate(JSON.parse(JSON.stringify(loaded))));
+ assert.ok(e.removeNativeParcel(loaded,first.id));assert.equal(e.removeNativeParcel(loaded,first.id),false);
+ assert.equal(e.buildNativeBuilding(loaded,box).error,null);
+}
+console.log('Persistent native parcels: stable geometry, no duplicate reservations, reciprocal road/building clearance, save integrity and demolition passed');
