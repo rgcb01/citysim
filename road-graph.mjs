@@ -273,8 +273,9 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   const a=nodes.get(e.from),b=nodes.get(e.to);
   if(!a||!b||!equalPoint(a,e.points[0])||!equalPoint(b,e.points[3])||Math.abs(a.z-b.z)>EPS||distance(a,b)<.25||distance(a,b)>12||nativeLinks.some(v=>v.from===e.from&&v.to===e.to||v.from===e.to&&v.to===e.from))continue;
   const c={x:(3*e.points[1].x-a.x)/2,y:(3*e.points[1].y-a.y)/2,z:a.z};
-  const points=nativeAlignment(a,b,c);
-  if(!points||points.some((p,i)=>!equalPoint(p,e.points[i])))continue;
+  const validated=nativeAlignment(a,b,c);
+  if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
+  const points=e.points.map(copy);
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*roadHalfWidth.citystreet,controls:points.slice(1,3)});
   used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points});
  }
