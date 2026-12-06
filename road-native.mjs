@@ -191,14 +191,18 @@ export function planNativeConnection(state,from,to,options=null){
 }
 export function commitNativeConnection(state,from,to,options=null){
  const p=planNativeConnection(state,from,to,options);if(p.error)return p;
- if(p.previewOnly)return {...p,error:'Approach preview only: terrain cut and drainage execution not available yet'};
+ if(p.previewOnly)return {...p,error:'Approach requires drainage; only dry access construction is supported'};
  syncCityRoadGraph(state,{enable:true});
  const topology=state.roadTopology;
  state.roadTopology={...topology,nextId:p.nextId,freeNodes:[...(topology.freeNodes||[]),...p.freeNodes],nativeLinks:p.nextLinks};
+ if(options?.profile==='tunnel-approach')state.worldTerrain={...state.worldTerrain,revision:state.worldTerrain.revision+1};
  syncCityRoadGraph(state,{rebuild:true});return p;
 }
 export function removeNativeConnection(state,id){
  if(!state.roadTopology?.nativeLinks?.some(e=>e.id===id))return false;
- state.roadTopology={...state.roadTopology,nativeLinks:state.roadTopology.nativeLinks.filter(e=>e.id!==id)};
+ const links=state.roadTopology.nativeLinks;
+ const removed=links.filter(e=>e.id===id||e.tunnelId===id);
+ state.roadTopology={...state.roadTopology,nativeLinks:links.filter(e=>e.id!==id&&e.tunnelId!==id)};
+ if(state.worldTerrain&&removed.some(e=>e.profile==='tunnel-approach'))state.worldTerrain={...state.worldTerrain,revision:state.worldTerrain.revision+1};
  syncCityRoadGraph(state,{enable:true,rebuild:true});return true;
 }
