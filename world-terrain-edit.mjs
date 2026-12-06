@@ -28,7 +28,7 @@ export function planWorldBrush(state,{x,y,radius=3,strength=.25,mode='raise',tar
  const blockers=[];
  for(const k of cells){
   const t=state.tiles[k],poly=parcelPolygon(k%n,Math.floor(k/n));
-  if(!t||t.kind||t.zone||t.urbanOwner!==undefined||t.wallEast||t.wallSouth||t.overpass||t.roadDeck||t.terrain==='water'||old.materials[k]==='water'||nativeRoadObstacles(state,poly).length||nativeBuildingObstacles(state,poly).length||nativeParcelObstacles(state,poly).length||(state.worldCavities||[]).some(c=>convexFootprintsOverlap(poly,c.polygon)))blockers.push(k);
+  if(!t||t.kind||t.zone||t.urbanOwner!==undefined||t.wallEast||t.wallSouth||t.overpass||t.roadDeck||t.terrain==='water'||old.materials[k]==='water'||nativeRoadObstacles(state,poly).length||nativeBuildingObstacles(state,poly).length||nativeParcelObstacles(state,poly).length||[...(state.worldCavities||[]),...(state.worldCuts||[])].some(c=>convexFootprintsOverlap(poly,c.polygon)))blockers.push(k);
  }
  const volume=changes.reduce((s,c)=>s+Math.abs(c.after-c.before),0),cost=Math.ceil(volume*30);
  const error=blockers.length?'Terrain brush intersects protected land':!changes.length?'No terrain changes':!Number.isFinite(state.money)||state.money<cost?'Not enough funds':null;
