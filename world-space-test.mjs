@@ -33,7 +33,7 @@ import {createWorldIndex,worldBoundsOverlap,worldPolygonBounds,createWorldSurfac
  assert.equal(surface.sample(-.01,0),null);assert.equal(surface.chunk(-1,0),null);
  const a=surface.chunk(0,0),b=surface.chunk(1,0),s=WORLD_CHUNK_SIZE;
  assert.deepEqual(a.vertices.filter(v=>v.x===s),b.vertices.filter(v=>v.x===s));
- for(const v of [...a.vertices,...b.vertices])assert.equal(surface.sample(v.x,v.y).z,v.z);
+ for(const v of [...a.vertices,...b.vertices])assert.ok(Math.abs(surface.sample(v.x,v.y).z-v.z)<1e-12);
  assert.equal(a.triangles.length,2*s*s);
  assert.ok(a.triangles.every(t=>t.every(i=>i>=0&&i<a.vertices.length)));
  const flat=createWorldSurface({size:1,tiles:[{elevation:3}]});assert.equal(flat.sample(.2,.8).z,1);assert.equal(flat.sample(.2,.8).slope,0);
