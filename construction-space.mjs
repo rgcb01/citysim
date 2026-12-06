@@ -47,3 +47,42 @@ export function landCellConflict(tile,{road=false,z=null}={}){
  if(road&&tile.zone)return 'zone';
  return null;
 }
+
+// Positive-area SAT for convex footprints. Contact along an edge or a corner
+// is allowed; the spatial cell is never itself an obstacle.
+export function convexFootprintsOverlap(a,b){
+ const eps=1e-9;
+ for(const poly of [a,b])for(let i=0;i<poly.length;i++){
+  const p=poly[i],q=poly[(i+1)%poly.length],dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy);
+  if(len<=eps)continue;
+  const nx=-dy/len,ny=dx/len,pa=a.map(v=>v.x*nx+v.y*ny),pb=b.map(v=>v.x*nx+v.y*ny);
+  if(Math.min(Math.max(...pa),Math.max(...pb))-Math.max(Math.min(...pa),Math.min(...pb))<=eps)return false;
+ }
+ return true;
+}
+// Read-only placement query for free-angle buildings. Legacy parcel assets
+// remain whole-cell blockers during migration, not the new footprint's shape.
+export function inspectBuildingFootprint(state,rectangle,{legacyRoadBlocked=()=>false,otherFootprints=[]}={}){
+ const fail=error=>({error,polygon:[],cells:[],blockers:[],elevation:null});
+ let polygon;try{polygon=rectangleFootprint(rectangle);}catch{return fail('Invalid building footprint');}
+ const N=state.size,bounds=polygonBounds(polygon);
+ if(!Number.isInteger(N)||bounds.xMin< -1e-9||bounds.yMin< -1e-9||bounds.xMax>N+1e-9||bounds.yMax>N+1e-9)return fail('Building leaves the map');
+ const cells=[],blockers=[],levels=new Set();
+ eachCell(bounds,(x,y)=>{
+  if(x<0||y<0||x>=N||y>=N||!convexFootprintsOverlap(polygon,parcelPolygon(x,y)))return;
+  const k=y*N+x,t=state.tiles[k];cells.push(k);
+  if(!t){blockers.push({type:'outside',id:k});return;}
+  levels.add(t.elevation||0);
+  if(t.terrain==='water')blockers.push({type:'water',id:k});
+  if(t.kind==='road'||legacyRoadBlocked(k))blockers.push({type:'legacy-road',id:k});
+  else if(t.kind||t.urbanOwner!==undefined)blockers.push({type:'building',id:k});
+  else if(t.zone)blockers.push({type:'zone',id:k});
+ });
+ if(!cells.length)return fail('Invalid building footprint');
+ if(levels.size>1)blockers.push({type:'grade',id:null});
+ for(const id of nativeRoadObstacles(state,polygon))blockers.push({type:'native-road',id});
+ for(const footprint of otherFootprints){
+  if(convexFootprintsOverlap(polygon,rectangleFootprint(footprint)))blockers.push({type:'free-building',id:footprint.id});
+ }
+ return {error:blockers.length?'Building footprint is obstructed':null,polygon,cells,blockers,elevation:levels.size===1?[...levels][0]:null};
+}
