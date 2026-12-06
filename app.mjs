@@ -1,16 +1,16 @@
 import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.60';
 import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,makeNativeConstructionLab,NATIVE_STRESS_ID,NATIVE_STRESS_GROUP,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.60';
 import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,urbanFacadeFrame,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.60';
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.60';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroMask,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.60';
 import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.60';
 import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.60';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
 const randomSeed=()=>Math.random().toString(36).slice(2,10);
-let state=fresh(randomSeed());try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
-let rotation=0;
-let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 const labQuery=new URLSearchParams(location.search),showLabHistory=labQuery.get('labHistory')==='1';
 const nativeFocus=labQuery.get('lab')==='native'||(!labQuery.has('city')&&!showLabHistory&&labQuery.get('lab')!=='structures');
+let state=fresh(nativeFocus?'construction-workspace':randomSeed());if(!nativeFocus)try{const s=migrate(JSON.parse(localStorage.getItem('citysim-v1')));if(s)state=s;}catch{}
+let rotation=0;
+let tool='inspect',hover=null,selected=null,zoom=1,pan={x:0,y:0},w=1,h=1,paused=false,speed=1,drag=null,brush=null,inspectOpen=false,moduleBuild=null,moduleSignature='';
 const labGroups=nativeFocus?[NATIVE_STRESS_GROUP]:showLabHistory?[...HISTORICAL_LAB_GROUPS,...CURRENT_LAB_GROUPS]:CURRENT_LAB_GROUPS;
 const allLabCases=labGroups.flatMap(group=>group.cases);
 const defaultLabCase=allLabCases[0].id;
@@ -1382,7 +1382,7 @@ canvas.addEventListener('pointerup',e=>{
 for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{if(brush?.chain&&event==='lostpointercapture'){drag=null;return;}if(brush)say('Construction cancelled');brush=null;drag=null;render();});
 canvas.addEventListener('pointerleave',()=>{hover=null;render();});
 canvas.addEventListener('wheel',e=>{e.preventDefault();const old=zoom;const o=origin();zoom=Math.max(.45,Math.min(2.8,zoom*Math.exp(-e.deltaY*.001)));const n=origin();pan.x+=e.offsetX-(n.x+(e.offsetX-o.x)*zoom/old);pan.y+=e.offsetY-(n.y+(e.offsetY-o.y)*zoom/old);render();},{passive:false});
-window.addEventListener('keydown',e=>{if(isRoadTool(tool)&&!e.target.matches?.('input,textarea')&&(e.key==='PageUp'||e.key==='PageDown')){e.preventDefault();setRoadLevel(roadLevel+(e.key==='PageUp'?1:-1));return;}if(e.target.matches?.('input,textarea,select'))return;if(e.key.toLowerCase()==='q'||e.key.toLowerCase()==='e'){e.preventDefault();rotateCamera(e.key.toLowerCase()==='q'?-1:1);return;}if(e.key==='Escape'){if(moduleBuild){moduleBuild=null;say('Expansion cancelled');}else if(brush){brush=null;say('Construction cancelled');}else{selected=null;inspectOpen=false;}refresh();return;}const d={w:[0,45],s:[0,-45],a:[45,0],d:[-45,0]}[e.key.toLowerCase()];if(d){pan.x+=d[0];pan.y+=d[1];render();}});window.addEventListener('resize',resize);
+window.addEventListener('keydown',e=>{if(isRoadTool(tool)&&!e.target.matches?.('input,textarea')&&(e.key==='PageUp'||e.key==='PageDown')){e.preventDefault();setRoadLevel(roadLevel+(e.key==='PageUp'?1:-1));return;}if(e.target.matches?.('input,textarea,select'))return;if(e.key.toLowerCase()==='q'||e.key.toLowerCase()==='e'){e.preventDefault();rotateCamera(e.key.toLowerCase()==='q'?-1:1);return;}if(e.key==='Escape'){if(focusedLab()&&(graphStart||graphConnectMode||graphRemoveMode||graphSplitMode)){setGraphSplitMode(false);say('Construction cancelled');render();return;}if(moduleBuild){moduleBuild=null;say('Expansion cancelled');}else if(brush){brush=null;say('Construction cancelled');}else{selected=null;inspectOpen=false;}refresh();return;}const d={w:[0,45],s:[0,-45],a:[45,0],d:[-45,0]}[e.key.toLowerCase()];if(d){pan.x+=d[0];pan.y+=d[1];render();}});window.addEventListener('resize',resize);
 $('camera-left').onclick=()=>rotateCamera(-1);$('camera-right').onclick=()=>rotateCamera(1);
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';refresh();};$('speed').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('speed').textContent=speed+'×';};
 function save(){if(labSession){say('Lab is temporary. Use Capture PNG or return to your city.');return;}try{localStorage.setItem('citysim-v1',JSON.stringify(state));say('Town saved locally');}catch{say('Local storage unavailable');}}
@@ -1411,15 +1411,15 @@ function leaveLab(){
 }
 function labCapture(){
  if(!labSession)return null;
- const saved={w,h,zoom,pan:{...pan},hover,selected,brush,tool,overlay,roadLevel},minute=state.minute;
+ const saved={w,h,zoom,pan:{...pan},hover,selected,brush,tool,overlay,roadLevel,graphStart,graphPreview,graphEnd},minute=state.minute;
  try{
-  w=1600;h=1000;canvas.width=w;canvas.height=h;ctx.setTransform(1,0,0,1,0,0);hover=null;selected=null;brush=null;tool='inspect';overlay='none';roadLevel=$('lab-tunnels').checked?-1:0;if(labFixture()===URBAN_LAB_ID)state.minute=allLabCases.find(v=>v.id===labCase).minute;labCamera();render();
+  w=1600;h=1000;canvas.width=w;canvas.height=h;ctx.setTransform(1,0,0,1,0,0);hover=null;selected=null;brush=null;graphStart=null;graphPreview=null;graphEnd=null;tool='inspect';overlay='none';roadLevel=$('lab-tunnels').checked?-1:0;if(labFixture()===URBAN_LAB_ID)state.minute=allLabCases.find(v=>v.id===labCase).minute;labCamera();render();
   return canvas.toDataURL('image/png');
  }finally{
-  ({w,h,zoom,pan,hover,selected,brush,tool,overlay,roadLevel}=saved);state.minute=minute;resize();
+  ({w,h,zoom,pan,hover,selected,brush,tool,overlay,roadLevel,graphStart,graphPreview,graphEnd}=saved);state.minute=minute;resize();
  }
 }
-function labFilename(){return 'citysim-'+labFixture()+'-'+labCase.replace(/^(?:v[23456]|b1|s1|g1)-/,'')+($('lab-tunnels').checked?'-underground':'')+(rotation?'-rot'+rotation*90:'')+(spatialActive()?'-grid'+labSettings.divisions+'x'+labSettings.divisions+(labSettings.grid?'-lines':'')+(labSettings.occupancy?'-occupancy':''):'')+(['roads','buildings','traffic','vegetation'].filter(k=>!labSettings[k]).map(k=>'-no-'+k).join(''))+(labSettings.roadDetail==='simple'?'-simple-roads':'')+(labSettings.buildingDetail==='simple'?'-simple-buildings':'')+(focusedLab()&&labSettings.occupancy?'-occupancy':'')+(focusedLab()&&graphDiagnostic?'-graph':'')+'-0.13.60.png';}
+function labFilename(){return 'citysim-'+labFixture()+'-'+labCase.replace(/^(?:v[23456]|b1|s1|g1)-/,'')+($('lab-tunnels').checked?'-underground':'')+(rotation?'-rot'+rotation*90:'')+(spatialActive()?'-grid'+labSettings.divisions+'x'+labSettings.divisions+(labSettings.grid?'-lines':'')+(labSettings.occupancy?'-occupancy':''):'')+(['roads','buildings','traffic','vegetation'].filter(k=>!labShow(k)).map(k=>'-no-'+k).join(''))+(labSettings.roadDetail==='simple'?'-simple-roads':'')+(labSettings.buildingDetail==='simple'?'-simple-buildings':'')+(focusedLab()&&labSettings.occupancy?'-occupancy':'')+(focusedLab()&&graphDiagnostic?'-graph':'')+'-0.13.60.png';}
 $('lab-case').replaceChildren(...labGroups.map(({id,label,cases})=>{const group=document.createElement('optgroup');group.label=showLabHistory?id:label;group.append(...cases.map(v=>new Option(showLabHistory?v.name:v.name.replace(/^\d+ · /,''),v.id)));return group;}));
 $('graph-toggle').onclick=()=>{graphDiagnostic=!graphDiagnostic;$('graph-toggle').setAttribute('aria-pressed',String(graphDiagnostic));$('graph-split').hidden=!graphDiagnostic&&!focusedLab();$('graph-connect').hidden=!graphDiagnostic&&!focusedLab();$('graph-curve').hidden=!graphDiagnostic&&!focusedLab();$('graph-remove').hidden=!graphDiagnostic&&!focusedLab();setGraphSplitMode(false);updateGraphDiagnostic();render();};
 $('graph-split').onclick=()=>{setGraphSplitMode(!graphSplitMode);say(graphSplitMode?'Click a road centerline to insert a persistent node':'Node split ended');render();};
@@ -1499,28 +1499,52 @@ $('lab-share').onclick=async()=>{
 $('lab-export-close').onclick=()=>$('lab-export').close();
 $('lab-export').addEventListener('close',clearCapture);
 const labBaselines=new Map();
-const labBaselineKey=()=>labFixture()+':'+labCase+':'+$('lab-tunnels').checked+':'+rotation;
+const labBaselineKey=()=>labFixture()+':'+labCase+':'+$('lab-tunnels').checked+':'+rotation+(focusedLab()?':'+JSON.stringify([labSettings.roads,labSettings.buildings,labSettings.roadDetail,labSettings.buildingDetail,labSettings.occupancy,graphDiagnostic]):'');
+let baselineDb=null;
+function openBaselineDb(){
+ if(!baselineDb)baselineDb=new Promise((resolve,reject)=>{const request=indexedDB.open('citysim-lab-references',1);request.onupgradeneeded=()=>request.result.createObjectStore('captures');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+ return baselineDb;
+}
+async function baselineStorage(key,value){
+ const db=await openBaselineDb();return new Promise((resolve,reject)=>{const tx=db.transaction('captures',value?'readwrite':'readonly'),store=tx.objectStore('captures'),req=value?store.put(value,key):store.get(key);tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+}
+function cacheBaseline(key,value){labBaselines.delete(key);labBaselines.set(key,value);if(labBaselines.size>12)labBaselines.delete(labBaselines.keys().next().value);}
+async function comparePixels(key,baseline){
+ const output=$('lab-difference');output.textContent='';
+ if(!baseline)return;
+ const a=$('lab-reference'),b=$('lab-current');
+ try{await Promise.all([a.decode(),b.decode()]);if(key!==labBaselineKey()||a.src!==baseline.png)return;
+  if(a.naturalWidth!==b.naturalWidth||a.naturalHeight!==b.naturalHeight){output.textContent='Different image dimensions · visual comparison only';return;}
+  const tmp=document.createElement('canvas');tmp.width=a.naturalWidth;tmp.height=a.naturalHeight;
+  const c=tmp.getContext('2d',{willReadFrequently:true});c.drawImage(a,0,0);const prev=c.getImageData(0,0,tmp.width,tmp.height).data;c.clearRect(0,0,tmp.width,tmp.height);c.drawImage(b,0,0);const curr=c.getImageData(0,0,tmp.width,tmp.height).data;
+  let different=0;for(let i=0;i<curr.length;i+=4)if(Math.max(Math.abs(prev[i]-curr[i]),Math.abs(prev[i+1]-curr[i+1]),Math.abs(prev[i+2]-curr[i+2]),Math.abs(prev[i+3]-curr[i+3]))>12)different++;
+  output.textContent=(100*different/(curr.length/4)).toFixed(3)+'% changed pixels · RGB/alpha threshold 12 · not a bug verdict';
+ }catch{output.textContent='Pixel comparison unavailable';}
+}
 function showLabBaseline(){
- const baseline=labBaselines.get(labBaselineKey());
+ const key=labBaselineKey(),baseline=labBaselines.get(key);
  if(labReferenceUrl){URL.revokeObjectURL(labReferenceUrl);labReferenceUrl=null;}
  const img=$('lab-reference');img.hidden=!baseline;
  if(baseline)img.src=baseline.png;else img.removeAttribute('src');
  $('lab-reference-label').textContent=baseline?.name||'No reference for this case';
+ if(focusedLab()){
+  comparePixels(key,baseline);
+  if(!baseline)baselineStorage(key).then(value=>{if(value&&!labBaselines.has(key)){cacheBaseline(key,value);if(labBaselineKey()===key&&$('lab-comparison').open)showLabBaseline();}}).catch(()=>{});
+ }
 }
 $('lab-compare').onclick=()=>{const png=labCapture();if(!png)return;$('lab-current').src=png;$('lab-current-label').textContent=labFilename();showLabBaseline();$('lab-comparison').showModal();};
 $('lab-pin').onclick=()=>{
  const png=$('lab-current').src;if(!png)return;
  // Bound memory use: a reference per case, at most eight cases.
- const key=labBaselineKey();labBaselines.delete(key);labBaselines.set(key,{png,name:$('lab-current-label').textContent+' · pinned'});
- if(labBaselines.size>8)labBaselines.delete(labBaselines.keys().next().value);
- showLabBaseline();
+ const key=labBaselineKey(),value={png,name:$('lab-current-label').textContent+' · pinned'};cacheBaseline(key,value);showLabBaseline();
+ if(focusedLab())baselineStorage(key,value).then(()=>{if(labBaselineKey()===key)$('lab-reference-label').textContent=value.name+' · saved locally';}).catch(()=>{if(labBaselineKey()===key)$('lab-reference-label').textContent=value.name+' · session only (storage unavailable)';});
 };
 $('lab-close').onclick=()=>$('lab-comparison').close();
 $('lab-reference-file').onchange=e=>{
  const file=e.target.files?.[0];if(!file||!file.type.startsWith('image/'))return;
  const key=labBaselineKey(),reader=new FileReader();
  if(file.size>15*1024*1024){$('lab-reference-label').textContent='Reference exceeds 15 MB';return;}
- reader.onload=()=>{labBaselines.delete(key);labBaselines.set(key,{png:String(reader.result),name:file.name});if(labBaselines.size>8)labBaselines.delete(labBaselines.keys().next().value);if(labBaselineKey()===key)showLabBaseline();};
+ reader.onload=()=>{const value={png:String(reader.result),name:file.name};cacheBaseline(key,value);if(focusedLab())baselineStorage(key,value).catch(()=>{});if(labBaselineKey()===key)showLabBaseline();};
  reader.readAsDataURL(file);e.target.value='';
 };
 canvas.style.cursor='pointer';
