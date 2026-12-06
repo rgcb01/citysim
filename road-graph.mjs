@@ -322,13 +322,46 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
   return out;
  }
  const ordinary=k=>Number.isInteger(k)&&!rings.has(k)&&roadClass(state.tiles[k])!=='highway';
+ // Native-only adjacency, including arbitrary free nodes. Search from
+ // each boundary where the compatibility simulator can enter the graph.
+ // Boundaries that are parcel anchors can be visited by the outer pathfinder
+ // instead of expanding redundant shortcuts through those anchors.
+ const adjacency=new Map();
  for(const link of nativeLinks)for(const reverse of [false,true]){
-  const from=reverse?link.to:link.from,to=reverse?link.from:link.to,middle=makeMotionCurve(reverse?link.points.slice().reverse():link.points);
-  for(const a of approach(from,true))for(const b of approach(to,false)){
-   if(a.k===b.k||!ordinary(a.k)||!ordinary(b.k)||allowed.get(a.k).has(b.k))continue;
-   const key=a.k+':'+b.k,motion=makeMotionChain([...a.parts,middle,...b.parts]),minutes=motion.length*10,previous=nativeTransitions.get(key);
-   if(previous&&previous.minutes<=minutes)continue;
-   nativeTransitions.set(key,{motion,minutes,id:link.id});
+  const from=reverse?link.to:link.from,to=reverse?link.from:link.to;
+  if(!g.neighbors(from).some(v=>v.node===to&&v.edge===link.id))continue;
+  const motion=makeMotionCurve(reverse?link.points.slice().reverse():link.points);
+  if(!adjacency.has(from))adjacency.set(from,[]);
+  adjacency.get(from).push({to,id:link.id,motion});
+ }
+ const departures=new Map(),arrivals=new Map();
+ for(const node of adjacency.keys()){
+  const enter=approach(node,true).filter(v=>ordinary(v.k)),exit=approach(node,false).filter(v=>ordinary(v.k));
+  if(enter.length)departures.set(node,enter);if(exit.length)arrivals.set(node,exit);
+ }
+ for(const [source,entries] of departures){
+  const best=new Map([[source,0]]),previous=new Map(),heap=[];
+  const less=(a,b)=>a.d<b.d||a.d===b.d&&a.node<b.node;
+  function push(v){let i=heap.length;heap.push(v);while(i){const p=(i-1)>>1;if(!less(v,heap[p]))break;heap[i]=heap[p];i=p;}heap[i]=v;}
+  function pop(){const root=heap[0],v=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&less(heap[j+1],heap[j]))j++;if(!less(heap[j],v))break;heap[i]=heap[j];i=j;}heap[i]=v;}return root;}
+  push({node:source,d:0});
+  while(heap.length){
+   const {node,d}=pop();if(d!==best.get(node))continue;
+   if(node!==source&&arrivals.has(node)){
+    const middle=[];for(let k=node;k!==source;){const v=previous.get(k);middle.push(v.edge);k=v.from;}middle.reverse();
+    for(const a of entries)for(const b of arrivals.get(node)){
+     if(a.k===b.k||allowed.get(a.k).has(b.k))continue;
+     const key=a.k+':'+b.k,length=a.parts.reduce((n,p)=>n+p.length,0)+d+b.parts.reduce((n,p)=>n+p.length,0),minutes=length*10,old=nativeTransitions.get(key);
+     if(old&&old.minutes<=minutes)continue;
+     const motion=makeMotionChain([...a.parts,...middle.map(e=>e.motion),...b.parts]);
+     nativeTransitions.set(key,{motion,minutes,id:middle[0].id,edgeIds:middle.map(e=>e.id)});
+    }
+   }
+   if(node!==source&&tileBinding.has(node)&&arrivals.has(node))continue;
+   for(const edge of adjacency.get(node)||[]){
+    const next=d+edge.motion.length;if(next>=(best.get(edge.to)??Infinity)-1e-9)continue;
+    best.set(edge.to,next);previous.set(edge.to,{from:node,edge});push({node:edge.to,d:next});
+   }
   }
  }
  for(const [key,v] of nativeTransitions){const [a,b]=key.split(':').map(Number);directed.get(a).push(b);curves.set(key,v.motion);}
