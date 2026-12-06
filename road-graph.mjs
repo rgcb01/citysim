@@ -277,6 +277,44 @@ export function graphNodeRoute(graph,from,to){
  return null;
 }
 
+// Physical access is distinct from legal driving direction: utilities and
+// connectivity follow a corridor even when its traffic is one-way.
+export function projectNativePhysicalRoads({graph,parents,tileBinding,nativeLinks}){
+ const projection=new Map();if(!nativeLinks.length)return projection;
+ const adj=new Map(),attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to]));
+ function connect(a,b,length){
+  if(!adj.has(a))adj.set(a,[]);
+  if(!adj.has(b))adj.set(b,[]);
+  adj.get(a).push({node:b,length});adj.get(b).push({node:a,length});
+ }
+ for(const e of nativeLinks)connect(e.from,e.to,makeMotionCurve(e.points).length);
+ // Only include partial parent chains that actually meet a native street.
+ for(const p of parents.values())if(p.chain.slice(1,-1).some(n=>attached.has(n)))
+  for(let i=0;i<p.chainEdges.length;i++)connect(p.chain[i],p.chain[i+1],makeMotionCurve(graph.edgePoints(p.chainEdges[i])).length);
+ const boundaries=[...adj.keys()].filter(n=>tileBinding.has(n));
+ for(const start of boundaries){
+  const distances=new Map([[start,0]]),queue=[start],result=new Map();
+  // Small positive-weight graph; relax until no distance can improve.
+  const pending=new Set(queue);
+  for(let i=0;i<queue.length;i++){
+   const n=queue[i];pending.delete(n);const d=distances.get(n);
+   if(n!==start&&tileBinding.has(n)){result.set(tileBinding.get(n),d);continue;}
+   for(const e of adj.get(n)||[]){
+    const next=d+e.length;if(next>=(distances.get(e.node)??Infinity)-1e-9)continue;
+    distances.set(e.node,next);if(!pending.has(e.node)){queue.push(e.node);pending.add(e.node);}
+   }
+  }
+  if(result.size)projection.set(tileBinding.get(start),result);
+ }
+ return projection;
+}
+export function nativePhysicalRoads(state){
+ if(!state.roadTopology?.nativeLinks?.length)return new Map();
+ // A preview may contain changed tiles and no runtime entry. Reconcile a
+ // shallow state copy rather than changing the preview or the actual save.
+ return roadRuntime(state)?.physicalRoads??projectNativePhysicalRoads(reconcileRoadTopology({...state}));
+}
+
 // The persistent identities and current graph are shared by the real game
 // and lab. Physical construction still reconciles from compatibility tiles.
 export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
@@ -365,7 +403,8 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
   }
  }
  for(const [key,v] of nativeTransitions){const [a,b]=key.split(':').map(Number);directed.get(a).push(b);curves.set(key,v.motion);}
- setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments,nativeLinks,nativeTransitions});return g;
+ const physicalRoads=projectNativePhysicalRoads({graph:g,parents,tileBinding,nativeLinks});
+ setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments,nativeLinks,nativeTransitions,physicalRoads});return g;
 }
 export function beginRoadMutation(state){if(graphRoutingEnabled(state))invalidateGraphRouting(state);}
 
