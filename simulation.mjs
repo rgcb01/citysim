@@ -1,7 +1,7 @@
 import {hasNativeTraffic,nativePort} from './road-runtime.mjs';
 import {nativeLinkMask,planNativeConnection as planNativeLink,commitNativeConnection,removeNativeConnection as removeNativeLink} from './road-native.mjs';
 import {inspectAlignmentCrossings} from './road-intersections.mjs';
-import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry,nativePhysicalRoads,nativeAccessPorts} from './road-graph.mjs?v=0.13.56';
+import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry,nativePhysicalRoads,nativeAccessPorts} from './road-graph.mjs?v=0.13.57';
 import {curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
@@ -1092,8 +1092,8 @@ function plan(s,from,to,kind,mode="grid",level=0,options=null){
 }
 const planNativeConnection=planNativeLink;
 function removeNativeConnection(s,id){const ok=removeNativeLink(s,id);if(ok)syncCitizens(s);return ok;}
-function buildNativeConnection(s,from,to){
- const p=commitNativeConnection(s,from,to);if(p.error)return p;
+function buildNativeConnection(s,from,to,options=null){
+ const p=commitNativeConnection(s,from,to,options);if(p.error)return p;
  s.money-=p.cost;capitalSpend(s,'roads',p.cost);syncCitizens(s);return p;
 }
 function buildArea(s,from,to,kind,mode="grid",level=0,options=null){beginRoadMutation(s);try{return buildAreaLegacy(s,from,to,kind,mode,level,options);}finally{syncCityRoadGraph(s);}}
