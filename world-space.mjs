@@ -141,3 +141,13 @@ export function pickWorldTriangle(world,screen,x,y){
  if(Math.min(u,v,w)<-1e-8)return null;
  return {x:u*p.x+v*q.x+w*r.x,y:u*p.y+v*q.y+w*r.y,z:u*p.z+v*q.z+w*r.z};
 }
+
+// Level-only construction remains conservative until native grade profiles.
+// Check the four actual terrain vertices rather than trusting a legacy cell.
+export function worldCellIsLevel(state,x,y,z){
+ const terrain=state.worldTerrain;if(!terrain)return true;
+ const n=state.size,step=n+1;
+ if(x<0||y<0||x>=n||y>=n||terrain.materials[y*n+x]==='water')return false;
+ const k=y*step+x;
+ return [k,k+1,k+step,k+step+1].every(i=>Math.abs(terrain.heights[i]-z)<1e-7);
+}

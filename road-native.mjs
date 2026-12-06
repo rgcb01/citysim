@@ -1,3 +1,4 @@
+import {worldCellIsLevel} from './world-space.mjs';
 import {cubicMotionPoint} from './road-motion.mjs';
 import {makeMotionCurve} from './road-motion.mjs';
 // Initial graph-native construction: a straight ordinary street between
@@ -111,7 +112,7 @@ export function planNativeConnection(state,from,to,options=null){
  for(const {x,y,mask} of footprint.cells){
   if(x<0||y<0||x>=N||y>=N)return fail('Connection leaves the map');
   const k=y*N+x,t=state.tiles[k];
-  if(landCellConflict(t,{road:true,z:a.z}))return fail('Connection needs clear level land');
+  if(landCellConflict(t,{road:true,z:a.z})||!worldCellIsLevel(state,x,y,a.z))return fail('Connection needs clear level land');
   cells.push({k,mask});
  }
  if(nextLinks.length>2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');

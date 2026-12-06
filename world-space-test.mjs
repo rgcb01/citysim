@@ -88,3 +88,25 @@ console.log('World terrain persistence: authoritative saved vertices, material f
  assert.equal(surface.cellTriangles(-1,0),null);
 }
 console.log('World terrain rendering: shared triangle geometry and exact screen-to-world picking at four rotations passed');
+
+import {planWorldBrush,applyWorldBrush} from './world-terrain-edit.mjs';
+{
+ const e=createEngine(24),s=e.fresh('world-brush');
+ for(const t of s.tiles){t.elevation=0;t.terrain='grass';t.kind=null;t.zone=null;}
+ s.money=100000;initializeWorldTerrain(s);
+ const opts={x:8.25,y:8.25,radius:3,strength:.5,mode:'raise'},before=JSON.stringify(s);
+ const p=planWorldBrush(s,opts);assert.equal(p.error,null);assert.ok(p.changes.length>5&&p.chunks.length===4);assert.equal(JSON.stringify(s),before);
+ const result=applyWorldBrush(s,opts);assert.equal(result.error,null);assert.equal(s.money,100000-result.cost);assert.equal(s.worldTerrain.revision,1);
+ const surface=createWorldSurface(s);assert.ok(surface.sample(8,8).z>0);assert.equal(surface.sample(2,2).z,0);
+ assert.deepEqual(surface.chunk(0,0).vertices.filter(v=>v.x===8),surface.chunk(1,0).vertices.filter(v=>v.x===8));
+ assert.ok(e.planNativeBuilding(s,{x:8,y:8,width:.2,depth:.2,angle:0,kind:'park'}).error);
+ assert.ok(e.planNativeConnection(s,{x:6,y:8,z:0},{x:10,y:8,z:0}).error);
+ assert.equal(applyWorldBrush(s,{...opts,mode:'smooth'}).error,null);
+ assert.equal(applyWorldBrush(s,{...opts,mode:'level',target:0}).error,null);
+ assert.equal(applyWorldBrush(s,{...opts,mode:'lower'}).error,null);
+ const road=e.buildNativeConnection(s,{x:14,y:16,z:0},{x:20,y:16,z:0});assert.equal(road.error,null);
+ const protectedSave=JSON.stringify(s);assert.ok(applyWorldBrush(s,{x:16,y:16,radius:2,mode:'raise'}).error);assert.equal(JSON.stringify(s),protectedSave);
+ const loaded=e.migrate(JSON.parse(protectedSave));assert.ok(loaded);assert.deepEqual(loaded.worldTerrain,s.worldTerrain);
+ const poor={...s,money:0};const snapshot=JSON.stringify(poor);assert.ok(applyWorldBrush(poor,{x:3,y:3,radius:2}).error);assert.equal(JSON.stringify(poor),snapshot);
+}
+console.log('World terrain brushes: radial edits, shared seams, persistence, atomic protection and level-only construction guards passed');
