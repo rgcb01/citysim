@@ -86,7 +86,18 @@ export function inspectTerrainVolume(state,{polygon,zMin,zMax}={}){
  const volume=footprintArea*(zMax-zMin);
  solidVolume=Math.min(volume,Math.max(0,solidVolume));
  waterVolume=Math.min(volume-solidVolume,Math.max(0,waterVolume));
+ // Buried excavations are disjoint, fully covered convex prisms. Their
+ // intersection with the query removes solid material without changing
+ // the ground surface or introducing water into a sealed cavity.
+ let cavityVolume=0;
+ for(const cavity of state.worldCavities||[]){
+  const height=Math.min(zMax,cavity.zMax)-Math.max(zMin,cavity.zMin);
+  if(height<=EPS)continue;
+  const sign=Math.sign(cavity.polygon.reduce((sum,v,i)=>{const q=cavity.polygon[(i+1)%cavity.polygon.length];return sum+v.x*q.y-v.y*q.x;},0));
+  cavityVolume+=area(clipFootprint(polygon.map(v=>({...v,z:0})),cavity.polygon,sign))*height;
+ }
+ cavityVolume=Math.min(solidVolume,Math.max(0,cavityVolume));solidVolume-=cavityVolume;
  const airVolume=Math.max(0,volume-solidVolume-waterVolume);
  const relation=maxHeight<=zMin+EPS?(Math.abs(maxHeight-zMin)<=EPS?'contact':'above'):minHeight>=zMax-EPS?(Math.abs(minHeight-zMax)<=EPS?'buried-contact':'buried'):'intersecting';
- return {error:null,relation,footprintArea,volume,solidVolume,waterVolume,airVolume,minHeight,maxHeight,minGroundClearance:zMin-maxHeight,minCover:minHeight-zMax};
+ return {error:null,relation,footprintArea,volume,solidVolume,waterVolume,airVolume,cavityVolume,minHeight,maxHeight,minGroundClearance:zMin-maxHeight,minCover:minHeight-zMax};
 }
