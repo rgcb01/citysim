@@ -725,7 +725,7 @@ console.log('Native parcel buildings: automatic fitting, zone compatibility, own
  assert.ok(blocks[0].interiorRoadIds.includes(spur.id));
  assert.ok(e.planNativeBlockInterior(s,blocks[0].id).error);
  assert.ok(e.removeNativeConnection(s,spur.id));
- const split=road(point(8,4),point(8,12));
+ const split=road(spur.from,point(8,12));
  blocks=e.detectNativeBlocks(s);assert.equal(blocks.length,2);assert.ok(blocks.every(f=>Math.abs(f.area-32)<1e-7));
  const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);assert.deepEqual(e.detectNativeBlocks(loaded),blocks);
  assert.ok(e.removeNativeConnection(s,split.id));assert.equal(e.detectNativeBlocks(s).length,1);
