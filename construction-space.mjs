@@ -81,8 +81,44 @@ export function inspectBuildingFootprint(state,rectangle,{legacyRoadBlocked=()=>
  if(!cells.length)return fail('Invalid building footprint');
  if(levels.size>1)blockers.push({type:'grade',id:null});
  for(const id of nativeRoadObstacles(state,polygon))blockers.push({type:'native-road',id});
+ for(const id of nativeBuildingObstacles(state,polygon))blockers.push({type:'free-building',id});
  for(const footprint of otherFootprints){
   if(convexFootprintsOverlap(polygon,rectangleFootprint(footprint)))blockers.push({type:'free-building',id:footprint.id});
  }
  return {error:blockers.length?'Building footprint is obstructed':null,polygon,cells,blockers,elevation:levels.size===1?[...levels][0]:null};
+}
+
+// Native buildings are immutable records. A shared spatial hash only narrows
+// candidates; exact polygons decide all native-to-native conflicts.
+const buildingCache=new WeakMap();
+function buildingIndex(state){
+ const records=state.nativeBuildings||EMPTY;
+ if(buildingCache.has(records))return buildingCache.get(records);
+ const byCell=new Map(),polygons=new Map();
+ for(const record of records){
+  const polygon=rectangleFootprint(record);polygons.set(record.id,polygon);
+  eachCell(polygonBounds(polygon),(x,y)=>{
+   if(!convexFootprintsOverlap(polygon,parcelPolygon(x,y)))return;
+   const key=cellKey(x,y);if(!byCell.has(key))byCell.set(key,[]);byCell.get(key).push(record.id);
+  });
+ }
+ const index={byCell,polygons};buildingCache.set(records,index);return index;
+}
+export function nativeBuildingCellOccupied(state,x,y){
+ return !!buildingIndex(state).byCell.get(cellKey(x,y))?.length;
+}
+export function nativeBuildingObstacles(state,polygon){
+ const index=buildingIndex(state),ids=new Set();
+ eachCell(polygonBounds(polygon),(x,y)=>{for(const id of index.byCell.get(cellKey(x,y))||[])ids.add(id);});
+ return [...ids].filter(id=>convexFootprintsOverlap(polygon,index.polygons.get(id))).sort();
+}
+export function nativeBuildingRoadObstacles(state,footprint){
+ const index=buildingIndex(state),ids=new Set();
+ // Include touching neighboring cells because the swept road collision
+ // policy includes contact, unlike the building-building policy.
+ eachCell(footprint.box,(x,y)=>{for(const id of index.byCell.get(cellKey(x,y))||[])ids.add(id);});
+ return [...ids].filter(id=>roadIntersectsPolygon(footprint,index.polygons.get(id))).sort();
+}
+export function validNativeBuildingGeometry(b){
+ return !!b&&[b.x,b.y,b.width,b.depth,b.angle].every(Number.isFinite)&&b.width>=.1&&b.depth>=.1&&b.width<=32&&b.depth<=32;
 }
