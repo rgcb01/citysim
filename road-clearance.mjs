@@ -95,15 +95,8 @@ export function roadConflicts(graph,edgeId,{obstacles=[],clearance=ROAD_CLEARANC
 // bounds reject remote cells; subdivision bounds the chord approximation.
 // A cell is occupied when any part of its area touches the swept ribbon.
 export function curveFootprintMask(points,x,y,radius,divisions=4){
- if(!Array.isArray(points)||points.length!==4||!points.every(p=>[p.x,p.y,p.z].every(Number.isFinite))||![x,y,radius].every(Number.isFinite)||radius<0||divisions!==4)throw Error('Invalid curve footprint');
- const box=bounds(points,radius),cell={xMin:x,xMax:x+1,yMin:y,yMax:y+1};
- if(!overlap(box,cell))return 0;
- const segments=pieces(points).filter(p=>overlap(pieceBounds(p,radius),cell));let mask=0;
- for(let sy=0;sy<4;sy++)for(let sx=0;sx<4;sx++){
-  const b={xMin:x+sx/4,xMax:x+(sx+1)/4,yMin:y+sy/4,yMax:y+(sy+1)/4};
-  if(segments.some(p=>rectangleDistance(p,b)<=radius+p.error+EPS))mask|=1<<(sy*4+sx);
- }
- return mask;
+ if(![x,y].every(Number.isFinite)||divisions!==4)throw Error('Invalid curve footprint');
+ return preparedRoadMask(prepareRoadFootprint(points,radius),x,y);
 }
 
 // Continuous convex footprints: the grid is only a search accelerator.
