@@ -1,7 +1,7 @@
-import {hasNativeTraffic} from './road-runtime.mjs';
+import {hasNativeTraffic,nativePort} from './road-runtime.mjs';
 import {nativeLinkMask,planNativeConnection as planNativeLink,commitNativeConnection,removeNativeConnection as removeNativeLink} from './road-native.mjs';
 import {inspectAlignmentCrossings} from './road-intersections.mjs';
-import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry,nativePhysicalRoads} from './road-graph.mjs?v=0.13.53';
+import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry,nativePhysicalRoads} from './road-graph.mjs?v=0.13.54';
 import {curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
@@ -770,6 +770,22 @@ function elevatedPlan(s,from,to,kind,mode,level,bridge=false){
 }
 // Frontage brush clips the selected area to actual street edges. Diagonal
 // road contacts count only in this opt-in mode; ordinary zoning stays intact.
+// Match lot boundaries to actual native endpoint coordinates, not a
+// neighboring road-shaped parcel. The road footprint itself is unbuildable.
+function nativeFrontage(s,k,roads){
+ if(!s.roadTopology?.freeNodes?.length)return [];
+ const x=k%N,y=Math.floor(k/N),tile=s.tiles[k],result=[];
+ if(!tile||tile.terrain==='water')return result;
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+  if(!dx&&!dy||!validCell({x:x+dx,y:y+dy}))continue;
+  const j=id(x+dx,y+dy);if(!roads.has(j)||s.tiles[j].kind||s.tiles[j].zone||s.tiles[j].urbanOwner!==undefined)continue;
+  const p=nativePort(s,j)??s.roadTopology.freeNodes.find(n=>Math.floor(n.x)===x+dx&&Math.floor(n.y)===y+dy);
+  if(!p||p.z!==(tile.elevation||0)/3)continue;
+  const gap=Math.hypot(Math.max(0,x-p.x,p.x-x-1),Math.max(0,y-p.y,p.y-y-1));
+  if(gap<=.72)result.push(j);
+ }
+ return result;
+}
 function frontageRoads(s,k,roads=reachable(s)){
  const x=k%N,y=Math.floor(k/N),p={x:x+.5,y:y+.5},result=[];
  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
@@ -788,7 +804,7 @@ function frontageRoads(s,k,roads=reachable(s)){
    return Math.hypot(p.x-u.x-h*vx,p.y-u.y-h*vy)<=1.05;
   }))result.push(j);
  }
- return result.sort((a,b)=>a-b);
+ return [...new Set([...result,...nativeFrontage(s,k,roads)])].sort((a,b)=>a-b);
 }
 function zoningPlan(s,from,to,kind,options){
  const density=zoneLimit({zoneDensity:options?.density}),frontage=options?.frontage===true,selected=footprint(from,to,kind),cells=[],changes=[],skipped=[];
@@ -1239,7 +1255,7 @@ function growthSummary(s,a=stats(s),roads=reachable(s)){
 const urbanKinds=Object.entries(catalog).filter(([,b])=>b.urban);
 const urbanTier=(zone,density,quality)=>urbanKinds.find(([,b])=>b.urban===zone&&b.density===density&&b.quality===quality)?.[0]||null;
 function densityCeiling(s,k,roads=reachable(s)){
- return Math.min(...(urbanLots(s,k).length?urbanLots(s,k):[k]).map(j=>effectiveZoneLimit(s,j)),Math.max(0,...accessRoads(s,k,roads).map(j=>roadTypes[roadClass(s.tiles[j])].density)));
+ return Math.min(...(urbanLots(s,k).length?urbanLots(s,k):[k]).map(j=>effectiveZoneLimit(s,j)),Math.max(0,...accessRoads(s,k,roads).map(j=>roadTypes[s.tiles[j].kind==='road'?roadClass(s.tiles[j]):'citystreet'].density)));
 }
 function qualityTarget(n,zone="residential"){
  if(zone==="industrial"){
@@ -1335,8 +1351,8 @@ function accessRoads(s,k,roads=reachable(s)){
  const parent=catalog[t.kind]?.parent;
  if(parent){const owner=moduleOwner(s,k);return owner===null?[]:accessRoads(s,owner,roads);}
  const lots=root===k?urbanLots(s,k):[k];
- const adjacent=new Set(lots.flatMap(j=>s.tiles[j].zoneFrontage?frontageRoads(s,j,roads):neighbors(j%N,Math.floor(j/N))));
- return [...adjacent].filter(j=>roads.has(j)&&!separatedRoad(s.tiles[j])&&!isHighway(s.tiles[j])).sort((a,b)=>a-b);
+ const adjacent=new Set(lots.flatMap(j=>s.tiles[j].zoneFrontage?frontageRoads(s,j,roads):[...neighbors(j%N,Math.floor(j/N)),...nativeFrontage(s,j,roads)]));
+ return [...adjacent].filter(j=>roads.has(j)&&(s.tiles[j].kind==='road'&&!separatedRoad(s.tiles[j])&&!isHighway(s.tiles[j])||lots.some(l=>nativeFrontage(s,l,roads).includes(j)))).sort((a,b)=>a-b);
 }
 function roadTree(s,starts,roads=reachable(s)){
  const physical=nativePhysicalRoads(s);
