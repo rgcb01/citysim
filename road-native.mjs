@@ -1,3 +1,6 @@
+import {tunnelVolume} from './road-tunnel-geometry.mjs';
+import {inspectTerrainVolume} from './world-terrain-volume.mjs';
+import {nativeWorldVolumes} from './world-volumes.mjs';
 import {planBridgePiers} from './bridge-supports.mjs';
 import {pierVolume} from './bridge-support-geometry.mjs';
 import {roadIntersectsPolygon} from './road-clearance.mjs';
@@ -34,7 +37,7 @@ function nearbyPathDistances(graph,data,starts){
 export function planNativeConnection(state,from,to,options=null){
  const fail=error=>({error,cost:0});
  const N=state.size||Math.sqrt(state.tiles.length),shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
- let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[],elevated=options?.profile==='elevated',ramp=options?.profile==='ramp',vertical=elevated||ramp;
+ let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[],elevated=options?.profile==='elevated',ramp=options?.profile==='ramp',tunnel=options?.profile==='tunnel',vertical=elevated||ramp||tunnel;
  function resolve(value){
   if(typeof value==='string')return nodes.get(value);
   if(!value||![value.x,value.y,value.z].every(Number.isFinite)||value.x<0||value.y<0||value.x>=N||value.y>=N)return null;
@@ -58,6 +61,28 @@ export function planNativeConnection(state,from,to,options=null){
  // fragment; all other fragments and junctions use monotonic IDs.
  const oldLinks=(roadRuntime(state)?state:shadow).roadTopology.nativeLinks||[],nativeIds=new Set(oldLinks.map(e=>e.id)),id='re:'+nextId++;
  let nextLinks=[],junctions=[],newIds=[];
+ if(tunnel){
+  const bore=tunnelVolume(points);
+  if(!bore||bore.zMin< -32)return fail('Tunnel requires a straight level alignment');
+  const terrain=inspectTerrainVolume(state,bore);
+  if(terrain.error)return fail(terrain.error);
+  if(terrain.minCover<bore.minCover-1e-8||terrain.solidVolume<terrain.volume-1e-8)return fail('Tunnel requires continuous solid ground and sufficient cover');
+  if(nativeWorldVolumes(state).queryPrism({...bore,clearance:.05}).length)return fail('Tunnel bore intersects an occupied volume');
+  const footprint=roadLandFootprint(points);
+  for(const {x,y} of footprint.cells){
+   if(x<0||y<0||x>=N||y>=N)return fail('Tunnel leaves the map');
+   const t=state.tiles[y*N+x];if(t.kind&&t.kind!=='road'||t.urbanOwner!==undefined||t.overpass||t.wallEast||t.wallSouth)return fail('Tunnel intersects protected legacy construction');
+  }
+  try{
+   const candidate=createRoadGraph(data);for(const p of freeNodes)candidate.addNode(p,p.id);
+   candidate.addEdge(from,to,{id,kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
+   if(roadConflicts(candidate,id,{radiusForEdge:v=>nativeIds.has(v.id)||v.id===id?RESERVE:v.width/2+.08}).length)return fail('Tunnel needs clearance from other roads');
+  }catch(err){return fail('Cannot validate tunnel: '+err.message);}
+  if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
+  const cost=Math.ceil(length*roadTypes.citystreet.cost*4+terrain.solidVolume*75);
+  if(!Number.isFinite(state.money)||state.money<cost)return fail('Not enough funds');
+  return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...oldLinks,{id,from,to,kind:'citystreet',points,profile:'tunnel'}],junctions:[],newIds:[id],bore};
+ }
  // Elevated links are deliberately independent decks for now. Interior
  // same-level crossings require a later grade-aware junction planner.
  if(vertical){
