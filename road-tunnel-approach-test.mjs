@@ -14,6 +14,7 @@ import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
  const tunnel=e.buildNativeConnection(s,{x:14,y:8,z:-1},{x:20,y:8,z:-1},{profile:'tunnel'});assert.equal(tunnel.error,null,tunnel.error);
  const opts={profile:'tunnel-approach'},before=JSON.stringify(s);
  const plan=e.planNativeConnection(s,street.to,tunnel.from,opts);assert.equal(plan.error,null,plan.error);assert.equal(plan.previewOnly,true);
+ assert.equal(plan.openPolygon.length,4);assert.equal(plan.coveredPolygon.length,4);
  assert.ok(Math.abs(plan.grade-.1)<1e-8);assert.ok(Math.abs(plan.portal.x-12)<1e-8);assert.ok(Math.abs(plan.portal.z+.8)<1e-8);
  assert.ok(plan.cut>0&&plan.coveredVolume>0&&plan.cost>0);assert.equal(plan.requiresDrainage,true);
  assert.ok(e.planNativeConnection(s,{x:10,y:8,z:0},tunnel.from,opts).error);
