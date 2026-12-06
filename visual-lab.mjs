@@ -194,7 +194,8 @@ export const NATIVE_STRESS_CASES=[
  {id:'n1-world-surface',name:'10 · Continuous terrain',x:32,y:0,zoom:3.3,notes:'Shared triangle mesh across chunk seams; continuous slopes and exact ground picking.'},
  {id:'n1-world-water',name:'11 · Continuous shoreline',x:32,y:-20,zoom:3.3,notes:'Submerged terrain, clipped coastline and dry land across chunk boundaries.'},
  {id:'n1-elevated',name:'12 · Grade-separated roads',x:-32,y:0,zoom:3.3,notes:'Native grade-separated crossings: elevated deck, surface approach ramp and sealed underground bore. Choose a tunnel depth to inspect underground roads.'},
- {id:'n1-open-cut',name:'13 · Inclined excavation',x:32,y:16,zoom:3.3,notes:'Real dry open cut across parcel and chunk boundaries, with an inclined floor and retaining walls.'}
+ {id:'n1-open-cut',name:'13 · Inclined excavation',x:32,y:16,zoom:3.3,notes:'Real dry open cut across parcel and chunk boundaries, with an inclined floor and retaining walls.'},
+ {id:'n1-portal',name:'14 · Tunnel portal',x:-32,y:32,zoom:3.3,notes:'Native dry approach, open cut and covered gallery connected to a sealed tunnel.'}
 ];
 export function makeNativeConstructionLab(fresh,buildNative,place){
  const s=makeRoadLab(fresh,SPATIAL_LAB_ID),c=Math.floor(s.size/2);
@@ -246,6 +247,15 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
   const x=c+32,y=c+16,polygon=[{x:x-4.2,y:y-.6},{x:x+4.2,y:y-.6},{x:x+4.2,y:y+.6},{x:x-4.2,y:y+.6}];
   const cut=applyWorldOpenCut(s,{polygon,level:1.2+.1*x,gradeX:-.1});
   if(cut.error)throw Error('Open cut fixture: '+cut.error);
+  // Raised plateau keeps the entire entrance and bore above the water plane.
+  for(let j=c+29;j<=c+35;j++)for(let i=c-45;i<=c-18;i++){s.worldTerrain.heights[j*step+i]=2;if(j<c+35&&i<c-18)s.tiles[j*s.size+i].elevation=6;}
+  const y2=c+32,street=buildNative(s,{x:c-43,y:y2,z:2},{x:c-41,y:y2,z:2});
+  if(street.error)throw Error('Portal approach street: '+street.error);
+  const bore=buildNative(s,{x:c-31,y:y2,z:1},{x:c-23,y:y2,z:1},{profile:'tunnel'});
+  if(bore.error)throw Error('Portal bore: '+bore.error);
+  const portal=buildNative(s,street.to,bore.from,{profile:'tunnel-approach'});
+  if(portal.error)throw Error('Portal fixture: '+portal.error);
+
  }
  s.money=1000000;return s;
 }
