@@ -1,3 +1,4 @@
+import {applyWorldOpenCut} from './world-open-cuts.mjs';
 import {initializeWorldTerrain} from './world-space.mjs';
 // Immutable, hand-authored regression fixture. Layout ID and camera framing
 // are part of the screenshot contract: don't change v1 without a new ID.
@@ -192,7 +193,8 @@ export const NATIVE_STRESS_CASES=[
  {id:'n1-blocks',name:'09 · Connected blocks',x:16,y:16,zoom:3.3,notes:'Nine automatic intersections; look for gaps, overlapping curb and abrupt cuts.'},
  {id:'n1-world-surface',name:'10 · Continuous terrain',x:32,y:0,zoom:3.3,notes:'Shared triangle mesh across chunk seams; continuous slopes and exact ground picking.'},
  {id:'n1-world-water',name:'11 · Continuous shoreline',x:32,y:-20,zoom:3.3,notes:'Submerged terrain, clipped coastline and dry land across chunk boundaries.'},
- {id:'n1-elevated',name:'12 · Grade-separated roads',x:-32,y:0,zoom:3.3,notes:'Native grade-separated crossings: elevated deck, surface approach ramp and sealed underground bore. Choose a tunnel depth to inspect underground roads.'}
+ {id:'n1-elevated',name:'12 · Grade-separated roads',x:-32,y:0,zoom:3.3,notes:'Native grade-separated crossings: elevated deck, surface approach ramp and sealed underground bore. Choose a tunnel depth to inspect underground roads.'},
+ {id:'n1-open-cut',name:'13 · Inclined excavation',x:32,y:16,zoom:3.3,notes:'Real dry open cut across parcel and chunk boundaries, with an inclined floor and retaining walls.'}
 ];
 export function makeNativeConstructionLab(fresh,buildNative,place){
  const s=makeRoadLab(fresh,SPATIAL_LAB_ID),c=Math.floor(s.size/2);
@@ -239,6 +241,11 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
    const r2=((x-c-32)/8)**2+((y-c+20)/8)**2;
    if(r2<1)surface.heights[y*step+x]=5*(r2-.48)*(1-r2);
   }
+  // Flat raised ground permits a dry cut without drainage.
+  for(let y=c+10;y<=c+22;y++)for(let x=c+26;x<=c+38;x++)surface.heights[y*step+x]=2;
+  const x=c+32,y=c+16,polygon=[{x:x-4.2,y:y-.6},{x:x+4.2,y:y-.6},{x:x+4.2,y:y+.6},{x:x-4.2,y:y+.6}];
+  const cut=applyWorldOpenCut(s,{polygon,level:1.2+.1*x,gradeX:-.1});
+  if(cut.error)throw Error('Open cut fixture: '+cut.error);
  }
  s.money=1000000;return s;
 }
