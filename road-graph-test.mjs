@@ -712,11 +712,18 @@ console.log('Native parcel buildings: automatic fitting, zone compatibility, own
  let blocks=e.detectNativeBlocks(s);
  assert.equal(blocks.length,1);assert.ok(Math.abs(blocks[0].area-64)<1e-7);
  assert.equal(blocks[0].roadIds.length,4);
+ const interior=e.planNativeBlockInterior(s,blocks[0].id);
+ assert.equal(interior.error,null);assert.ok(interior.area>0&&interior.area<64);
+ assert.ok(Math.abs(interior.area-(8-2*interior.offset)**2)<1e-6);
+ assert.equal(interior.conservative,false);
+ const wider=e.planNativeBlockInterior(s,blocks[0].id,{setback:.8});assert.equal(wider.error,null);assert.ok(wider.area<interior.area);
+ assert.ok(e.planNativeBlockInterior(s,blocks[0].id,{setback:-1}).error);
  const initial=JSON.stringify(s);
  assert.deepEqual(e.detectNativeBlocks(s),blocks);assert.equal(JSON.stringify(s),initial);
  const spur=road(point(8,4),point(8,7));
  blocks=e.detectNativeBlocks(s);assert.equal(blocks.length,1);assert.ok(Math.abs(blocks[0].area-64)<1e-7);
  assert.ok(blocks[0].interiorRoadIds.includes(spur.id));
+ assert.ok(e.planNativeBlockInterior(s,blocks[0].id).error);
  assert.ok(e.removeNativeConnection(s,spur.id));
  const split=road(point(8,4),point(8,12));
  blocks=e.detectNativeBlocks(s);assert.equal(blocks.length,2);assert.ok(blocks.every(f=>Math.abs(f.area-32)<1e-7));
@@ -733,5 +740,6 @@ console.log('Native parcel buildings: automatic fitting, zone compatibility, own
  const c=e.buildNativeConnection(s,b.to,point(5,14));assert.equal(c.error,null);
  const d=e.buildNativeConnection(s,c.to,a.from);assert.equal(d.error,null);
  const blocks=e.detectNativeBlocks(s);assert.equal(blocks.length,1);assert.ok(blocks[0].area>64);assert.ok(blocks[0].polygon.some(p=>p.y<5.9));
+ const interior=e.planNativeBlockInterior(s,blocks[0].id);assert.equal(interior.error,null);assert.ok(interior.area>0&&interior.area<blocks[0].area);
 }
 console.log('Native blocks: open chains, closed faces, interior spurs, subdivision, removal, curved boundaries and reload passed');
