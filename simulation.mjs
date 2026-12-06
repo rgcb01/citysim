@@ -2,7 +2,7 @@ import {nativeRoadObstacles,parcelPolygon} from './construction-space.mjs';
 import {hasNativeTraffic,nativePort} from './road-runtime.mjs';
 import {nativeLinkMask,planNativeConnection as planNativeLink,commitNativeConnection,removeNativeConnection as removeNativeLink} from './road-native.mjs';
 import {inspectAlignmentCrossings} from './road-intersections.mjs';
-import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry,nativePhysicalRoads,nativeAccessPorts} from './road-graph.mjs?v=0.13.59';
+import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry,nativePhysicalRoads,nativeAccessPorts} from './road-graph.mjs?v=0.13.60';
 import {curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
@@ -1902,6 +1902,7 @@ function settleMigration(s,a=stats(s)){
 }
 function syncCitizens(s,cityStats=null){
  syncCityRoadGraph(s,{rebuild:true});
+ if(s.constructionLab===true)return;
  const roads=reachable(s),homes=new Map(),jobs=new Map();
  for(let k=0;k<s.tiles.length;k++){const b=catalog[s.tiles[k].kind];if(!b||(!b.people&&!b.jobs)||!active(s,k,roads))continue;const access=accessRoads(s,k,roads);if(!access.length)continue;if(b.people)homes.set(k,{capacity:b.people,used:0,units:housingUnits(s.tiles[k].kind),occupiedUnits:0,access});if(b.jobs)jobs.set(k,{capacity:b.jobs,used:0,roles:jobRoles(s.tiles[k].kind),filled:{operational:0,technical:0,professional:0},access});}
  const capacity=[...homes.values()].reduce((n,h)=>n+h.capacity,0);
