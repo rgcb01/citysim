@@ -85,7 +85,7 @@ export function detectNativeBlocks(state){
    if(new Set(cycle.map(v=>v.from)).size!==cycle.length)continue;
    const polygon=cycle.flatMap(v=>flatten(v.points).slice(0,-1).map(({x,y})=>({x,y}))),size=area(polygon);
    if(size<=EPS)continue;
-   faces.push({id:'block:'+z+':'+canonical(cycle.map(v=>v.key)),elevation:z,roadIds:cycle.map(v=>v.id),polygon,area:size,holes:[],interiorRoadIds:[]});
+   faces.push({id:'block:'+z+':'+canonical(cycle.map(v=>v.key)),elevation:z,roadIds:cycle.map(v=>v.id),frontage:cycle.map(v=>({roadId:v.id,side:v.key.endsWith('-')?'left':'right'})),polygon,area:size,holes:[],interiorRoadIds:[]});
   }
   // Nested disconnected rings are marked as holes rather than claiming
   // the full outer polygon is buildable. Interior spur roads are recorded.

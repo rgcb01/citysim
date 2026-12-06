@@ -743,3 +743,29 @@ console.log('Native parcel buildings: automatic fitting, zone compatibility, own
  const interior=e.planNativeBlockInterior(s,blocks[0].id);assert.equal(interior.error,null);assert.ok(interior.area>0&&interior.area<blocks[0].area);
 }
 console.log('Native blocks: open chains, closed faces, interior spurs, subdivision, removal, curved boundaries and reload passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-block-parcels');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;
+ const a=e.buildNativeConnection(s,point(4,4),point(12,4));assert.equal(a.error,null);
+ const b=e.buildNativeConnection(s,a.to,point(12,12));assert.equal(b.error,null);
+ const c=e.buildNativeConnection(s,b.to,point(4,12));assert.equal(c.error,null);
+ assert.equal(e.buildNativeConnection(s,c.to,a.from).error,null);
+ const block=e.detectNativeBlocks(s)[0],before=JSON.stringify(s);
+ const opts={width:1.4,depth:2,zone:'residential'};
+ const preview=e.planNativeBlockParcels(s,block.id,opts);assert.equal(preview.error,null);
+ assert.ok(preview.parcels.length>=8);assert.ok(preview.coverage>0&&preview.coverage<=1);
+ assert.ok(preview.parcels.every(p=>block.roadIds.includes(p.roadId)));
+ assert.deepEqual(e.planNativeBlockParcels(s,block.id,opts),preview);
+ assert.equal(JSON.stringify(s),before);
+ const built=e.buildNativeBlockParcels(s,block.id,opts);assert.equal(built.error,null);
+ assert.equal(built.parcels.length,preview.parcels.length);
+ assert.deepEqual(built.parcels.map(p=>p.polygon),preview.parcels.map(p=>p.polygon));
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);assert.deepEqual(loaded.nativeParcels,s.nativeParcels);
+ const plan=e.planParcelBuilding(s,built.parcels[0].id);assert.equal(plan.error,null);
+ assert.equal(e.buildParcelBuilding(s,built.parcels[0].id).error,null);
+ assert.ok(e.planNativeBlockParcels(s,'missing').error);
+ const repeat=JSON.stringify(s);assert.ok(e.buildNativeBlockParcels(s,block.id,opts).error);assert.equal(JSON.stringify(s),repeat);
+}
+console.log('Native block subdivision: inward frontage, adaptive lots, deterministic preview, persistence and building placement passed');
