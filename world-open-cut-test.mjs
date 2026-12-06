@@ -16,6 +16,7 @@ import {applyWorldBrush} from './world-terrain-edit.mjs';
  const surface=createWorldSurface(s);near(surface.sample(8.25,8).z,.9);near(surface.sample(7.1,8).z,2);
  const mesh=surface.cellTriangles(8,8),area=t=>Math.abs((t[1].x-t[0].x)*(t[2].y-t[0].y)-(t[1].y-t[0].y)*(t[2].x-t[0].x))/2;
  near(mesh.triangles.reduce((sum,t)=>sum+area(t),0),1);assert.ok(mesh.walls.length);
+ assert.equal(mesh.water.length,0);
  for(const t of mesh.triangles){const center=t.reduce((a,v)=>({x:a.x+v.x/3,y:a.y+v.y/3,z:a.z+v.z/3}),{x:0,y:0,z:0});near(center.z,surface.sample(center.x,center.y).z);}
  assert.ok(surface.chunk(0,0).walls.length);assert.ok(surface.chunk(1,1).walls.length);
  near(inspectTerrainVolume(s,{polygon,zMin:.8,zMax:2}).solidVolume,.2);
