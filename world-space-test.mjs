@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createWorldIndex,worldBoundsOverlap,worldPolygonBounds,createWorldSurface,WORLD_CHUNK_SIZE} from './world-space.mjs';
+import {createWorldIndex,worldBoundsOverlap,worldPolygonBounds,createWorldSurface,initializeWorldTerrain,validWorldTerrain,syncLegacyTerrainChanges,WORLD_CHUNK_SIZE} from './world-space.mjs';
 {
  const index=createWorldIndex(),entries=new Map();
  // Deterministic arbitrary, negative, boundary-crossing and stacked bounds.
@@ -39,3 +39,32 @@ import {createWorldIndex,worldBoundsOverlap,worldPolygonBounds,createWorldSurfac
  const flat=createWorldSurface({size:1,tiles:[{elevation:3}]});assert.equal(flat.sample(.2,.8).z,1);assert.equal(flat.sample(.2,.8).slope,0);
 }
 console.log('World foundation: chunk queries, continuous height and slopes, shared triangle mesh and seamless boundaries passed');
+
+import {createEngine} from './simulation.mjs';
+{
+ const e=createEngine(24),s=e.fresh('world-save');
+ for(const t of s.tiles){t.elevation=0;t.terrain='grass';t.kind=null;t.zone=null;}
+ const snapshot=initializeWorldTerrain(s);
+ assert.ok(validWorldTerrain(snapshot,24));
+ // A saved native vertex must not be reconstructed from simulation tiles.
+ snapshot.heights[8*25+8]=.375;snapshot.waterLevel=.25;
+ snapshot.materials[8*24+8]='sand';
+ const surface=createWorldSurface(s);
+ assert.equal(surface.sample(8,8).z,.375);assert.equal(surface.sample(8.2,8.2).material,'sand');
+ assert.equal(surface.sample(8,8).waterLevel,.25);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);
+ assert.deepEqual(loaded.worldTerrain,snapshot);
+ assert.equal(createWorldSurface(loaded).sample(8,8).z,.375);
+ const bad=JSON.parse(JSON.stringify(s));bad.worldTerrain.heights.pop();assert.equal(e.migrate(bad),null);
+ const badMaterial=JSON.parse(JSON.stringify(s));badMaterial.worldTerrain.materials[0]='unknown';assert.equal(e.migrate(badMaterial),null);
+ s.tiles[4*24+4].elevation=3;s.tiles[4*24+4].terrain='forest';
+ syncLegacyTerrainChanges(s,[4*24+4]);
+ assert.equal(s.worldTerrain.revision,1);assert.equal(s.worldTerrain.heights[8*25+8],.375);
+ assert.equal(createWorldSurface(s).sample(4,4).z,.25);
+ assert.equal(createWorldSurface(s).sample(4.1,4.1).material,'forest');
+ const expanded=createEngine(128).migrate(JSON.parse(JSON.stringify(s)));assert.ok(expanded);
+ assert.equal(createWorldSurface(expanded).sample(60,60).z,.375);
+ assert.equal(createWorldSurface(expanded).sample(60.1,60.1).material,'sand');
+ assert.equal(expanded.worldTerrain.waterLevel,.25);
+}
+console.log('World terrain persistence: authoritative saved vertices, material field, water level, validation, local compatibility edits and map expansion passed');
