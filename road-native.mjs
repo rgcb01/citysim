@@ -5,7 +5,7 @@ import {makeMotionCurve} from './road-motion.mjs';
 import {createRoadGraph,syncCityRoadGraph,reconcileRoadTopology,nativeAlignment,splitCubic} from './road-graph.mjs';
 import {roadRuntime} from './road-runtime.mjs';
 import {roadConflicts} from './road-clearance.mjs';
-import {NATIVE_ROAD_RESERVE,roadLandFootprint,nativeOccupancyMask,landCellConflict} from './construction-space.mjs';
+import {NATIVE_ROAD_RESERVE,roadLandFootprint,nativeOccupancyMask,landCellConflict,nativeBuildingRoadObstacles} from './construction-space.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {roadTypes} from './traffic.mjs';
 import {cubicCrossings} from './road-intersections.mjs';
@@ -105,8 +105,9 @@ export function planNativeConnection(state,from,to,options=null){
    if(roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?RESERVE:v.width/2+.08}).length)return fail('Road footprints overlap outside a junction');
   }
  }catch(err){return fail('Cannot validate connection: '+err.message);}
- const cells=[];
- for(const {x,y,mask} of roadLandFootprint(points).cells){
+ const cells=[],footprint=roadLandFootprint(points);
+ if(nativeBuildingRoadObstacles(state,footprint.shape).length)return fail('Connection intersects a native building');
+ for(const {x,y,mask} of footprint.cells){
   if(x<0||y<0||x>=N||y>=N)return fail('Connection leaves the map');
   const k=y*N+x,t=state.tiles[k];
   if(landCellConflict(t,{road:true,z:a.z}))return fail('Connection needs clear level land');
