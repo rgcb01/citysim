@@ -41,12 +41,13 @@ function solidBetween(p,lo,hi){
 }
 // Exact proposed cut and fill to a horizontal plane. This is a planning
 // integral; a separate terrain operation must implement the cut/fill.
-export function inspectTerrainEarthwork(state,{polygon,level}={}){
- if(!validConvex(polygon)||!Number.isFinite(level))return {error:'Invalid earthwork footprint'};
+export function inspectTerrainEarthwork(state,{polygon,level,gradeX=0,gradeY=0}={}){
+ const plane=p=>level+gradeX*p.x+gradeY*p.y;
+ if(!validConvex(polygon)||![level,gradeX,gradeY].every(Number.isFinite))return {error:'Invalid earthwork footprint'};
  const bounds=worldPolygonBounds(polygon),n=state.size;
  if(bounds.xMin<0||bounds.yMin<0||bounds.xMax>n||bounds.yMax>n)return {error:'Footprint leaves the world'};
  const surface=createWorldSurface(state),sign=Math.sign(polygon.reduce((s,v,i)=>{const q=polygon[(i+1)%polygon.length];return s+v.x*q.y-v.y*q.x;},0));
- let footprintArea=0,cut=0,fill=0,minHeight=Infinity,maxHeight=-Infinity,wetArea=0;
+ let footprintArea=0,cut=0,fill=0,minHeight=Infinity,maxHeight=-Infinity,wetArea=0,minDelta=Infinity,maxDelta=-Infinity,terrainIntegral=0;
  const waterLevel=surface.sample(0,0).waterLevel;
  for(let y=Math.floor(bounds.yMin);y<Math.ceil(bounds.yMax);y++)for(let x=Math.floor(bounds.xMin);x<Math.ceil(bounds.xMax);x++){
   const cell=surface.cellTriangles(x,y);
@@ -55,14 +56,17 @@ export function inspectTerrainEarthwork(state,{polygon,level}={}){
    if(a<=EPS)continue;
    footprintArea+=a;
    for(const v of p){minHeight=Math.min(minHeight,v.z);maxHeight=Math.max(maxHeight,v.z);}
-   cut+=positiveHeightIntegral(p,level);
-   fill+=positiveHeightIntegral(p.map(v=>({...v,z:-v.z})),-level);
+   const relative=p.map(v=>({...v,z:v.z-plane(v)}));
+   for(const v of relative){minDelta=Math.min(minDelta,v.z);maxDelta=Math.max(maxDelta,v.z);}
+   cut+=positiveHeightIntegral(relative,0);
+   fill+=positiveHeightIntegral(relative.map(v=>({...v,z:-v.z})),0);
+   terrainIntegral+=positiveHeightIntegral(p,0)-positiveHeightIntegral(p.map(v=>({...v,z:-v.z})),0);
    if(cell.material==='water')wetArea+=area(clip(p,v=>waterLevel-v.z));
    else if(p.some(v=>v.z<waterLevel-EPS))wetArea+=area(clip(p,v=>waterLevel-v.z));
   }
  }
  if(footprintArea<=EPS)return {error:'Degenerate earthwork footprint'};
- return {error:null,footprintArea,cut,fill,minHeight,maxHeight,meanHeight:level+(cut-fill)/footprintArea,wetArea,waterLevel};
+ return {error:null,footprintArea,cut,fill,minHeight,maxHeight,meanHeight:terrainIntegral/footprintArea,minDelta,maxDelta,wetArea,waterLevel};
 }
 export function inspectTerrainVolume(state,{polygon,zMin,zMax}={},surfaceOverride=null){
  const fail=error=>({error});

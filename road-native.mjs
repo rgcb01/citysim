@@ -1,3 +1,4 @@
+import {planNativeTunnelApproach} from './road-tunnel-approach.mjs';
 import {tunnelVolume} from './road-tunnel-geometry.mjs';
 import {inspectTerrainVolume} from './world-terrain-volume.mjs';
 import {nativeWorldVolumes} from './world-volumes.mjs';
@@ -35,6 +36,7 @@ function nearbyPathDistances(graph,data,starts){
  }));
 }
 export function planNativeConnection(state,from,to,options=null){
+ if(options?.profile==='tunnel-approach')return planNativeTunnelApproach(state,from,to);
  const fail=error=>({error,cost:0});
  const N=state.size||Math.sqrt(state.tiles.length),shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
  let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[],elevated=options?.profile==='elevated',ramp=options?.profile==='ramp',tunnel=options?.profile==='tunnel',vertical=elevated||ramp||tunnel;
@@ -189,6 +191,7 @@ export function planNativeConnection(state,from,to,options=null){
 }
 export function commitNativeConnection(state,from,to,options=null){
  const p=planNativeConnection(state,from,to,options);if(p.error)return p;
+ if(p.previewOnly)return {...p,error:'Approach preview only: terrain cut and drainage execution not available yet'};
  syncCityRoadGraph(state,{enable:true});
  const topology=state.roadTopology;
  state.roadTopology={...topology,nextId:p.nextId,freeNodes:[...(topology.freeNodes||[]),...p.freeNodes],nativeLinks:p.nextLinks};
