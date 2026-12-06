@@ -1,7 +1,7 @@
 import {hasNativeTraffic} from './road-runtime.mjs';
 import {nativeLinkMask,planNativeConnection as planNativeLink,commitNativeConnection,removeNativeConnection as removeNativeLink} from './road-native.mjs';
 import {inspectAlignmentCrossings} from './road-intersections.mjs';
-import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry} from './road-graph.mjs?v=0.13.52';
+import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry,nativePhysicalRoads} from './road-graph.mjs?v=0.13.53';
 import {curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
@@ -192,7 +192,11 @@ function expandLegacyMap(s){
 function migrate(s){if(!s||![1,2,3,4].includes(s.version)||!Array.isArray(s.tiles))return null;
  if(N===128&&s.tiles.length===576){s=expandLegacyMap(s);if(!s)return null;}
  if(s.tiles.length!==N*N)return null;s.size=N;if(s.version===4){if(!Array.isArray(s.citizens))return null;s.minute=Number.isFinite(s.minute)?Math.max(0,Math.min(1439.999,s.minute)):360;normalizeRawStocks(s);normalizeGeology(s);normalizeModules(s);normalizeUrbanLots(s);normalizeDistricts(s);normalizeWalls(s);s.taxRates=taxRates(s);normalizeBudget(s);initializeInventories(s);syncCitizens(s);return s;}const next={...s,version:4,size:N,minute:360,seed:s.version===1?"legacy":s.seed,citizens:[],nextCitizenId:1,tiles:s.tiles.map(t=>({...t,elevation:s.version===1?0:t.elevation,zone:s.version===3?t.zone:null}))};normalizeRawStocks(next);normalizeGeology(next);normalizeModules(next);normalizeUrbanLots(next);normalizeDistricts(next);normalizeWalls(next);next.taxRates=taxRates(next);normalizeBudget(next);initializeInventories(next);syncCitizens(next);return next;}
-function reachable(s){const root=id(center,center),found=new Set([root]),queue=[root];for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of roadNeighbors(s,k,N))if(!found.has(j)){found.add(j);queue.push(j);}}return found;}
+function reachable(s){
+ const root=id(center,center),found=new Set([root]),queue=[root],physical=nativePhysicalRoads(s);
+ for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of [...roadNeighbors(s,k,N),...(physical.get(k)?.keys()||[])])if(!found.has(j)){found.add(j);queue.push(j);}}
+ return found;
+}
 function compatibleParent(kind,parent){return !!parent&&(kind===parent||catalog[kind]?.family===parent);}
 function moduleOwner(s,k){
  const t=s.tiles[k],parent=catalog[t?.kind]?.parent;
@@ -1335,9 +1339,24 @@ function accessRoads(s,k,roads=reachable(s)){
  return [...adjacent].filter(j=>roads.has(j)&&!separatedRoad(s.tiles[j])&&!isHighway(s.tiles[j])).sort((a,b)=>a-b);
 }
 function roadTree(s,starts,roads=reachable(s)){
- const prev=new Int32Array(N*N).fill(-1),distance=new Int32Array(N*N).fill(-1),queue=[];
- for(const k of starts)if(roads.has(k)&&distance[k]<0){distance[k]=0;queue.push(k);}
- for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of roadNeighbors(s,k,N))if(roads.has(j)&&distance[j]<0){prev[j]=k;distance[j]=distance[k]+1;queue.push(j);}}
+ const physical=nativePhysicalRoads(s);
+ const prev=new Int32Array(N*N).fill(-1),distance=new Float64Array(N*N).fill(-1),queue=[];
+ if(!physical.size){
+  for(const k of starts)if(roads.has(k)&&distance[k]<0){distance[k]=0;queue.push(k);}
+  for(let i=0;i<queue.length;i++){const k=queue[i];for(const j of roadNeighbors(s,k,N))if(roads.has(j)&&distance[j]<0){prev[j]=k;distance[j]=distance[k]+1;queue.push(j);}}
+  return {prev,distance};
+ }
+ const less=(a,b)=>a.d<b.d||a.d===b.d&&a.k<b.k;
+ function push(v){let i=queue.length;queue.push(v);while(i){const p=(i-1)>>1;if(!less(v,queue[p]))break;queue[i]=queue[p];i=p;}queue[i]=v;}
+ function pop(){const root=queue[0],v=queue.pop();if(queue.length){let i=0;while(i*2+1<queue.length){let j=i*2+1;if(j+1<queue.length&&less(queue[j+1],queue[j]))j++;if(!less(queue[j],v))break;queue[i]=queue[j];i=j;}queue[i]=v;}return root;}
+ for(const k of starts)if(roads.has(k)&&distance[k]<0){distance[k]=0;push({k,d:0});}
+ while(queue.length){const {k,d}=pop();if(d!==distance[k])continue;
+  const next=new Map(roadNeighbors(s,k,N).map(j=>[j,1]));
+  for(const [j,length] of physical.get(k)||[])next.set(j,Math.min(next.get(j)??Infinity,length));
+  for(const [j,length] of next){const cost=d+length;if(!roads.has(j)||(distance[j]>=0&&cost>=distance[j]-1e-9))continue;
+   distance[j]=cost;prev[j]=k;push({k:j,d:cost});
+  }
+ }
  return {prev,distance};
 }
 // Utility corridors follow connected roads. Capacity is reserved at full residential occupancy.
