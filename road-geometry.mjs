@@ -269,3 +269,10 @@ export function closestRoadNode(cursor,candidates,radius=12){
  for(const v of candidates){const d=(cursor.x-v.px)**2+(cursor.y-v.py)**2;if(d<limit||d===limit&&(!best||v.k<best.k)){best=v;limit=d;}}
  return best;
 }
+
+// Lot-local front is +Y. Quarter turns preserve rectangular world bounds.
+export function urbanFacadeFrame(bounds,side='south'){
+ const turn={south:0,west:1,north:2,east:3}[side]??0,x=bounds.x,y=bounds.y,w=turn%2?bounds.height:bounds.width,h=turn%2?bounds.width:bounds.height;
+ const world=(u,v)=>{u-=x;v-=y;return turn===0?[x+u,y+v]:turn===1?[x+h-v,y+u]:turn===2?[x+w-u,y+h-v]:[x+v,y+w-u];};
+ return {turn,x,y,w,h,world};
+}
