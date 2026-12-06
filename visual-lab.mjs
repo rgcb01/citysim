@@ -192,7 +192,7 @@ export const NATIVE_STRESS_CASES=[
  {id:'n1-blocks',name:'09 · Connected blocks',x:16,y:16,zoom:3.3,notes:'Nine automatic intersections; look for gaps, overlapping curb and abrupt cuts.'},
  {id:'n1-world-surface',name:'10 · Continuous terrain',x:32,y:0,zoom:3.3,notes:'Shared triangle mesh across chunk seams; continuous slopes and exact ground picking.'},
  {id:'n1-world-water',name:'11 · Continuous shoreline',x:32,y:-20,zoom:3.3,notes:'Submerged terrain, clipped coastline and dry land across chunk boundaries.'},
- {id:'n1-elevated',name:'12 · Grade-separated roads',x:-32,y:0,zoom:3.3,notes:'Native elevated deck crosses a ground street without a junction; ramp connects its north end to a surface approach.'}
+ {id:'n1-elevated',name:'12 · Grade-separated roads',x:-32,y:0,zoom:3.3,notes:'Native grade-separated crossings: elevated deck, surface approach ramp and sealed underground bore. Choose a tunnel depth to inspect underground roads.'}
 ];
 export function makeNativeConstructionLab(fresh,buildNative,place){
  const s=makeRoadLab(fresh,SPATIAL_LAB_ID),c=Math.floor(s.size/2);
@@ -224,6 +224,8 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
   const approach=road(-32,0,[0,-19],[0,-15]);
   const ramp=buildNative(s,approach.to,elevated.from,{profile:'ramp'});
   if(ramp.error)throw Error('Ramp fixture: '+ramp.error);
+  const tunnel=buildNative(s,{x:c-29,y:c-5,z:-1.5},{x:c-29,y:c+5,z:-1.5},{profile:'tunnel'});
+  if(tunnel.error)throw Error('Tunnel fixture: '+tunnel.error);
  }
  // A deterministic relief patch, away from all road test cases.
  if(s.size>=96)for(let y=c-8;y<=c+8;y++)for(let x=c+24;x<=c+40;x++){
