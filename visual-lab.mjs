@@ -207,7 +207,7 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
  road(-16,0,[-5,0],[5,0]);road(-16,0,[0,-5],[0,0]);
  for(const y of [-3,3])road(0,0,[-5,y],[5,y]);
  road(0,0,[0,-5],[0,5]);
- for(const y of [-2.7,-.9,.9,2.7])road(16,0,[-5,y],[5,y]);
+ for(const y of [-2.95,-2.05,.9,2.7])road(16,0,[-5,y],[5,y]);
  const chain=road(-16,16,[-6,-2],[0,0],[-3,0]);road(-16,16,chain.to,[6,2],[3,0]);
  road(0,16,[-5,0],[5,0]);
  for(const x of [-4,-1,2,4]){const error=place(s,c+x,c+18,'park');if(error)throw Error('Native clearance building: '+error);}
