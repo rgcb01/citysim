@@ -15,3 +15,5 @@ export function graphMotionCurve(state,a,b){return entries.get(state)?.curves?.g
 
 export function nativeTrafficTransition(state,a,b){return entries.get(state)?.nativeTransitions?.get(a+':'+b)||null;}
 export function hasNativeTraffic(state){return !!entries.get(state)?.nativeTransitions?.size;}
+
+export function nativePort(state,k){return entries.get(state)?.ports?.get(k)||null;}
