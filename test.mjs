@@ -1,3 +1,4 @@
+import './world-space-test.mjs';
 import './road-graph-test.mjs';
 import assert from 'node:assert/strict';
 import {createEngine} from './simulation.mjs';
