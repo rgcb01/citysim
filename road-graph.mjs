@@ -1,4 +1,4 @@
-import {tunnelVolume} from './road-tunnel-geometry.mjs';
+import {tunnelVolume,tunnelApproachGeometry} from './road-tunnel-geometry.mjs';
 import {validRoadPiers} from './bridge-support-geometry.mjs';
 import {makeMotionCurve,makeMotionChain} from './road-motion.mjs';
 import {enableGraphRouting,graphRoutingEnabled,roadRuntime,setRoadRuntime,invalidateGraphRouting} from './road-runtime.mjs';
@@ -265,7 +265,7 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
  // Native connectors are independent edges between surviving graph nodes.
  // Their endpoints must remain at the saved positions after reconciliation.
  const nativeLinks=[],nodes=new Map(graph.serialize().nodes.map(n=>[n.id,n])),freeNodes=[];
- const elevatedNodes=new Set((Array.isArray(prior?.nativeLinks)?prior.nativeLinks:[]).filter(e=>['elevated','ramp','tunnel'].includes(e?.profile)).flatMap(e=>[e.from,e.to]));
+ const elevatedNodes=new Set((Array.isArray(prior?.nativeLinks)?prior.nativeLinks:[]).filter(e=>['elevated','ramp','tunnel','tunnel-approach'].includes(e?.profile)).flatMap(e=>[e.from,e.to]));
  for(const n of Array.isArray(prior?.freeNodes)?prior.freeNodes.slice(0,4096):[]){
   if(!finitePoint(n)||!valid(n.id,'rn')||used.has(n.id)||n.x<0||n.y<0||n.x>=size||n.y>=size)continue;
   const t=state.tiles[Math.floor(n.y)*size+Math.floor(n.x)];
@@ -277,7 +277,8 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   const a=nodes.get(e.from),b=nodes.get(e.to);
   if(!a||!b||!equalPoint(a,e.points[0])||!equalPoint(b,e.points[3])||Math.hypot(a.x-b.x,a.y-b.y)<.25||Math.hypot(a.x-b.x,a.y-b.y)>12||nativeLinks.some(v=>v.from===e.from&&v.to===e.to||v.from===e.to&&v.to===e.from))continue;
   const c={x:(3*e.points[1].x-a.x)/2,y:(3*e.points[1].y-a.y)/2,z:a.z};
-  const elevated=['elevated','ramp','tunnel'].includes(e.profile);
+  const elevated=['elevated','ramp','tunnel','tunnel-approach'].includes(e.profile);
+  if(e.profile==='tunnel-approach'&&(!tunnelApproachGeometry(e.points)||!nativeLinks.some(v=>v.id===e.tunnelId&&v.profile==='tunnel'&&(v.from===e.to||v.to===e.to))))continue;
   if(e.profile==='tunnel'&&!tunnelVolume(e.points))continue;
   let validated=nativeAlignment(a,b,c);
   if(elevated){
@@ -290,7 +291,7 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   const points=e.points.map(copy);
   if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*roadHalfWidth.citystreet,controls:points.slice(1,3)});
-  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(elevated?{profile:e.profile}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(elevated?{profile:e.profile}:{}),...(e.profile==='tunnel-approach'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
  }
  const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
  for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);
@@ -328,7 +329,7 @@ export function deriveNativePorts(state,{graph,tileBinding,nativeLinks}){
  // midpoint of the exact in-cell parameter interval avoids aliasing
  // across parcel boundaries; it does not create a saved junction.
  for(const e of nativeLinks){
-  if(e.profile==='elevated'||e.profile==='ramp'||e.profile==='tunnel')continue;
+  if(e.profile)continue;
   const a=e.points[0],b=e.points[3],c={x:(3*e.points[1].x-a.x)/2,y:(3*e.points[1].y-a.y)/2},intervals=[0,1];
   for(const axis of ['x','y']){
    const A=a[axis]-2*c[axis]+b[axis],B=2*(c[axis]-a[axis]);
