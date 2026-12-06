@@ -1,7 +1,7 @@
 import {hasNativeTraffic} from './road-runtime.mjs';
 import {nativeLinkMask,planNativeConnection as planNativeLink,commitNativeConnection,removeNativeConnection as removeNativeLink} from './road-native.mjs';
 import {inspectAlignmentCrossings} from './road-intersections.mjs';
-import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry} from './road-graph.mjs?v=0.13.50';
+import {syncCityRoadGraph,beginRoadMutation,planFreeAlignment,commitRoadGeometry,storedRoadGeometry} from './road-graph.mjs?v=0.13.52';
 import {curveFootprintMask} from './road-clearance.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {walkable,walkingNeighbors as sharedWalkingNeighbors,commuterPool,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,MAX_GRADE_SPAN,isHighway,roadTransition,fastestRoadTree,detectRoundabouts,roadProfile,validRoadProfile,validRoadFlow,isOneWay,orientedProfile} from './traffic.mjs?v=0.13.36';
