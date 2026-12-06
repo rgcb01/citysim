@@ -1,4 +1,4 @@
-import {validWorldTerrain,expandWorldTerrain,syncLegacyTerrainChanges} from './world-space.mjs';
+import {validWorldTerrain,expandWorldTerrain,syncLegacyTerrainChanges,worldCellIsLevel} from './world-space.mjs';
 import {detectNativeBlocks as extractNativeBlocks,planNativeBlockInterior as inspectNativeBlockInterior} from './native-blocks.mjs';
 import {cubicMotionPoint,makeMotionCurve,sampleMotionCurve} from './road-motion.mjs';
 import {nativeRoadObstacles,parcelPolygon,inspectBuildingFootprint,nativeBuildingCellOccupied,validNativeBuildingGeometry,NATIVE_ROAD_RESERVE,inspectLandPolygon,nativeParcelCellOccupied} from './construction-space.mjs';
@@ -297,7 +297,7 @@ function urbanLotPlan(s,k,kind){
    for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++){
     const p={x:x-ox+dx,y:y-oy+dy};if(!validCell(p)){valid=false;continue;}
     const j=id(p.x,p.y),v=s.tiles[j];
-    if(v.zone!==b.urban||(v.district??null)!==(t.district??null)||effectiveZoneLimit(s,j)<b.density||v.terrain==="water"||constructionRoadBlocked(s,j)||v.elevation!==t.elevation||j!==k&&(v.kind||v.urbanOwner!==undefined&&urbanRoot(s,j)!==k))valid=false;
+    if(v.zone!==b.urban||(v.district??null)!==(t.district??null)||effectiveZoneLimit(s,j)<b.density||v.terrain==="water"||!compatibilityLand(s,j)||constructionRoadBlocked(s,j)||v.elevation!==t.elevation||j!==k&&(v.kind||v.urbanOwner!==undefined&&urbanRoot(s,j)!==k))valid=false;
     lots.push(j);
    }
    if(valid&&required.every(j=>lots.includes(j)))candidates.push(lots.sort((a,b)=>a-b));
@@ -361,11 +361,14 @@ function facilityLayout(s){
  }
  return {groups,cells};
 }
-function modulePlan(s,parent,kind,k){
+// Legacy simulation assets are still cell-based. Until foundations migrate,
+ // only add new ones on dry terrain matching their compatibility elevation.
+ function compatibilityLand(s,k){const t=s.tiles[k];return !!t&&(!s.nativeRoadOnly||worldCellIsLevel(s,k%N,Math.floor(k/N),(t.elevation||0)/3));}
+ function modulePlan(s,parent,kind,k){
  const b=catalog[kind],t=s.tiles[k];
  if(!b?.parent||!compatibleParent(s.tiles[parent]?.kind,b.parent))return "Select a compatible facility";
  if(!Number.isInteger(k)||!t||!neighbors(parent%N,Math.floor(parent/N)).includes(k))return "Choose a tile directly beside the facility";
- if(t.kind||t.zone||t.terrain==="water"||urbanRoot(s,k)!==null||constructionRoadBlocked(s,k))return "Expansion tile unavailable";
+ if(t.kind||t.zone||t.terrain==="water"||urbanRoot(s,k)!==null||constructionRoadBlocked(s,k)||!compatibilityLand(s,k))return "Expansion tile unavailable";
  if(b.parent==="park"&&Math.abs(terrainElevation(t)-terrainElevation(s.tiles[parent]))>1)return "Level terrain before expanding the park";
  if(b.localRichness&&richness(t,b.resource)<resources[b.resource].minimum)return "Expansion needs "+resources[b.resource].name.toLowerCase()+" richness of at least 25%";
  if(s.money<b.cost)return "Not enough funds";
@@ -475,7 +478,7 @@ function placeLegacy(s,x,y,kind,owner=null,deferSync=false){if(kind==='flatten'|
    if(other.gradeLinks)other.gradeLinks=other.gradeLinks.filter(p=>p[0]!==dx||p[1]!==dy);
   if(dx&&dy&&Array.isArray(other.roadLinks)){other.roadLinks=other.roadLinks.filter(key=>key!==dx+","+dy);if(!other.roadLinks.length)delete other.roadLinks;}
  }
- }t.kind=null;t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;delete t.roadType;delete t.roadProfile;delete t.roadFlow;delete t.roadLinks;delete t.roadAnchor;delete t.roadDeck;delete t.gradeLinks;delete t.roundaboutBuilt;delete t.owner;delete t.garbage;delete t.condition;delete t.abandoned;delete t.badDays;delete t.recoveryDays;if(!deferSync)syncCitizens(s);return null;}if(isRoadTool(kind))return buildArea(s,{x,y},{x,y},kind).error;const b=catalog[kind];if(!b)return "Select a tool";if(t.kind||urbanRoot(s,k)!==null||t.terrain==="water"||constructionRoadBlocked(s,k))return "Tile unavailable";if(b.resource&&!b.parent&&richness(t,b.resource)<resources[b.resource].minimum)return b.name+" needs "+resources[b.resource].name.toLowerCase()+" richness of at least "+resources[b.resource].minimum+"%";if(b.parent){if(owner===null)owner=near.filter(j=>compatibleParent(s.tiles[j].kind,b.parent)).sort((a,b)=>a-b)[0]??null;const error=modulePlan(s,owner,kind,k);if(error)return error;}if(s.money<b.cost)return "Not enough funds";s.money-=b.cost;capitalSpend(s,budgetCategory(kind),b.cost);t.kind=kind;t.zone=null;if(b.parent)t.owner=owner;if(s.inventoryVersion===1&&Object.keys(inventoryCapacity(t)).length)t.inventory={};syncCitizens(s);return null;}
+ }t.kind=null;t.zone=null;delete t.zoneDensity;delete t.zoneFrontage;delete t.roadType;delete t.roadProfile;delete t.roadFlow;delete t.roadLinks;delete t.roadAnchor;delete t.roadDeck;delete t.gradeLinks;delete t.roundaboutBuilt;delete t.owner;delete t.garbage;delete t.condition;delete t.abandoned;delete t.badDays;delete t.recoveryDays;if(!deferSync)syncCitizens(s);return null;}if(isRoadTool(kind))return buildArea(s,{x,y},{x,y},kind).error;const b=catalog[kind];if(!b)return "Select a tool";if(t.kind||urbanRoot(s,k)!==null||t.terrain==="water"||constructionRoadBlocked(s,k)||!compatibilityLand(s,k))return "Tile unavailable";if(b.resource&&!b.parent&&richness(t,b.resource)<resources[b.resource].minimum)return b.name+" needs "+resources[b.resource].name.toLowerCase()+" richness of at least "+resources[b.resource].minimum+"%";if(b.parent){if(owner===null)owner=near.filter(j=>compatibleParent(s.tiles[j].kind,b.parent)).sort((a,b)=>a-b)[0]??null;const error=modulePlan(s,owner,kind,k);if(error)return error;}if(s.money<b.cost)return "Not enough funds";s.money-=b.cost;capitalSpend(s,budgetCategory(kind),b.cost);t.kind=kind;t.zone=null;if(b.parent)t.owner=owner;if(s.inventoryVersion===1&&Object.keys(inventoryCapacity(t)).length)t.inventory={};syncCitizens(s);return null;}
 function stats(s){const roads=reachable(s),a={homes:0,jobs:0,power:0,water:0,waste:0,mines:0,factories:0,shops:0,commerceJobs:0,commercialBuildings:0,industrialJobs:0,abandoned:0,deteriorating:0,parks:0,buildings:0,offline:0,processing:0,stoneStorage:100,goodsStorage:100,rawStorage:{coal:100,iron:100,oil:100,crops:100,timber:100},productStorage:Object.fromEntries(productTypes.map(key=>[key,100])),recipeCapacity:{},dispatch:0,upkeep:0,powerUse:0,waterUse:0};s.tiles.forEach((t,k)=>{if(!t.kind||t.kind==="road"||t.kind==="footpath")return;const profile=operatingProfile(t.kind);if(t.abandoned)a.abandoned++;else if(catalog[t.kind]?.urban&&urbanCondition(t)<100)a.deteriorating++;if(!active(s,k,roads)){a.offline++;a.upkeep+=Math.ceil(profile.upkeep/2);return;}a.upkeep+=profile.upkeep;a.powerUse+=profile.powerUse;a.waterUse+=profile.waterUse;const b=catalog[t.kind];a.buildings++;a.homes+=b.people||0;a.jobs+=b.jobs||0;a.power+=b.power||0;a.water+=b.water||0;a.waste+=b.waste||0;for(const key of ['stoneStorage','goodsStorage','dispatch'])a[key]+=b[key]||0;if(b.recipe){a.recipeCapacity[b.recipe]=(a.recipeCapacity[b.recipe]||0)+(b.processing||0);if(b.recipe==='materials')a.processing+=b.processing||0;}for(const key of productTypes)a.productStorage[key]+=b.productStorage?.[key]||0;for(const key of rawTypes)a.rawStorage[key]+=b.rawStorage?.[key]||0;if(b.urban==="commercial"){a.commerceJobs+=b.jobs||0;a.commercialBuildings++;if(b.retail)a.shops++;}if(b.urban==="industrial"){a.factories++;a.industrialJobs+=b.jobs||0;}const field={mine:"mines",park:"parks"}[t.kind];if(field)a[field]++;});a.utilities=utilityNetwork(s,roads);a.powerNeed=a.utilities.power.need;a.waterNeed=a.utilities.water.need;a.wasteReport=wasteNetwork(s,roads);a.wasteNeed=a.wasteReport.generated;a.service=Math.min(a.utilities.power.ratio,a.utilities.water.ratio);a.wasteRatio=a.wasteReport.need?a.wasteReport.collected/a.wasteReport.need:1;a.pollution=pollutionReport(s,roads);a.emergency=emergencyNetwork(s,a.pollution,roads);a.neighborhood=neighborhoodReport(s,a,roads);a.happiness=a.neighborhood.wellbeing;return a;}
 
 const zones={residential:{name:"Residential",cost:5,building:"home"},commercial:{name:"Commercial",cost:8,building:"shop"},industrial:{name:"Industrial",cost:10,building:"factory"}};
@@ -1238,7 +1241,9 @@ function parallelRoadPlan(s,from,to,kind,level,options){
 }
 function plan(s,from,to,kind,mode="grid",level=0,options=null){
  if(s.nativeRoadOnly===true&&isRoadTool(kind))return {error:'Legacy road construction is disabled. Use native roads.',cost:0,changes:[]};
+ if(s.nativeRoadOnly&&kind==='flatten')return {error:'Use the native world terrain brush',cost:0,changes:[]};
  const p=planLegacy(s,from,to,kind,mode,level,options);
+ if(!p.error&&s.nativeRoadOnly&&(p.zoning||p.pedestrian)&&p.changes.some(k=>!compatibilityLand(s,k)))return {...p,error:'Construction needs dry, level native terrain'};
  if(p.error||!isRoadTool(kind)||!(s.nativeBuildings?.length||s.nativeParcels?.length))return p;
  // The retired parcel road tools use a conservative one-cell buffer until
  // their complete geometry is ported to the native construction engine.
@@ -1415,6 +1420,7 @@ function zoneStatus(s,k,a=stats(s),roads=reachable(s),report=null){
  const root=urbanRoot(s,k);if(root!==null&&root!==k)return zoneStatus(s,root,a,roads,report);
  const t=s.tiles[k],def=zones[t?.zone];if(!def)return null;
  if(t.abandoned)return {code:"abandoned",label:"Abandoned · awaiting recovery"};
+ if(!t.kind&&!compatibilityLand(s,k))return {code:"road",label:"Needs dry, level native terrain"};
  if(!t.kind&&constructionRoadBlocked(s,k))return {code:"road",label:"Road footprint overlaps this lot"};
  const connected=accessRoads(s,k,roads).length>0;
  if(!connected)return {code:"road",label:"Connect to the town road network"};
