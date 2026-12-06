@@ -30,7 +30,7 @@ try{
   const page=await browser.newPage({viewport});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify({version:4,seed:'browser-empty',day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:Array.from({length:576},(_,i)=>({terrain:'grass',elevation:0,kind:i===300?'road':null,zone:null}))}));});
-  await page.goto('http://127.0.0.1:8765/');
+  await page.goto('http://127.0.0.1:8765/?city=1');
   const inspect=page.locator('[data-tool=inspect]'),panel=page.locator('#inspector'),title=page.locator('#inspect-title');
   await inspect.waitFor();
   await page.locator('#pause').click();
@@ -139,7 +139,7 @@ try{
  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},city);
- await page.goto('http://127.0.0.1:8765/');
+ await page.goto('http://127.0.0.1:8765/?city=1');
  await page.locator('[data-tool=inspect]').waitFor();
  await page.locator('#pause').click();
  const map=await page.locator('#map').boundingBox(),mx=map.x+map.width/2,my=map.y+map.height*.45;
@@ -226,7 +226,7 @@ try{
  const earthPage=await browser.newPage({viewport:{width:1280,height:800}}),earthErrors=[];
  earthPage.on('pageerror',e=>earthErrors.push(e.message));
  await earthPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},earth);
- await earthPage.goto('http://127.0.0.1:8765/');
+ await earthPage.goto('http://127.0.0.1:8765/?city=1');
  await earthPage.locator('#pause').click();
  await selectBuildTool(earthPage,'flatten');
  const em=await earthPage.locator('#map').boundingBox(),ex=em.x+em.width/2,ey=em.y+em.height*.45;
@@ -250,7 +250,7 @@ try{
  const roadPage=await browser.newPage({viewport:{width:1280,height:800}}),roadErrors=[];
  roadPage.on('pageerror',e=>roadErrors.push(e.message));
  await roadPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
- await roadPage.goto('http://127.0.0.1:8765/');
+ await roadPage.goto('http://127.0.0.1:8765/?city=1');
  await roadPage.locator('#pause').click();
  await selectBuildTool(roadPage,'citystreet');
  await roadPage.locator('[data-road-shape="diagonal"]').click();assert.equal(await roadPage.locator('#road-mode').inputValue(),'diagonal');assert.equal(await roadPage.locator('[data-road-shape="diagonal"]').getAttribute('aria-pressed'),'true');await roadPage.locator('#road-assist summary').click();await roadPage.locator('#road-guides').uncheck();await roadPage.locator('#road-guides').check();await roadPage.locator('#road-guide-density').selectOption('3');await roadPage.locator('#road-guide-density').selectOption('2');await roadPage.locator('#road-assist summary').click();
@@ -321,7 +321,7 @@ try{
  const chainPage=await browser.newPage({viewport:{width:1280,height:800}}),chainErrors=[];
  chainPage.on('pageerror',e=>chainErrors.push(e.message));
  await chainPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
- await chainPage.goto('http://127.0.0.1:8765/');await chainPage.locator('#pause').click();await selectBuildTool(chainPage,'citystreet');
+ await chainPage.goto('http://127.0.0.1:8765/?city=1');await chainPage.locator('#pause').click();await selectBuildTool(chainPage,'citystreet');
  await chainPage.locator('#road-chain').check();
  const cm=await chainPage.locator('#map').boundingBox(),cx=cm.x+cm.width/2,cy=cm.y+cm.height*.45;
  await chainPage.mouse.click(cx,cy+12);await chainPage.mouse.move(cx+72,cy+48);assert.match(await chainPage.locator('#road-hud-metrics').textContent(),/Direct 3.00 parcels/);
@@ -332,13 +332,13 @@ try{
  assert.deepEqual(chainErrors,[]);await chainPage.close();
  const pairPage=await browser.newPage({viewport:{width:1280,height:800}}),pairErrors=[];
  pairPage.on('pageerror',e=>pairErrors.push(e.message));await pairPage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
- await pairPage.goto('http://127.0.0.1:8765/');await pairPage.locator('#pause').click();await selectBuildTool(pairPage,'citystreet');await pairPage.locator('#road-action').selectOption('parallel');await pairPage.locator('#road-parallel-gap').selectOption('3');
+ await pairPage.goto('http://127.0.0.1:8765/?city=1');await pairPage.locator('#pause').click();await selectBuildTool(pairPage,'citystreet');await pairPage.locator('#road-action').selectOption('parallel');await pairPage.locator('#road-parallel-gap').selectOption('3');
  const pm=await pairPage.locator('#map').boundingBox(),px=pm.x+pm.width/2,py=pm.y+pm.height*.45;
  await pairPage.mouse.move(px+48,py+36);await pairPage.mouse.down();await pairPage.mouse.move(px+120,py+72,{steps:6});assert.match(await pairPage.locator('#road-hud-detail').textContent(),/Two roads/);await pairPage.mouse.up();await pairPage.locator('#save').click();
  const pairSaved=await pairPage.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));assert.equal(pairSaved.tiles[roadEngine.id(69,64)].kind,'road');assert.equal(pairSaved.tiles[roadEngine.id(69,67)].kind,'road');assert.equal(pairSaved.tiles[roadEngine.id(69,65)].kind,null);assert.deepEqual(pairErrors,[]);await pairPage.close();
  const curvePage=await browser.newPage({viewport:{width:1280,height:800}}),curveErrors=[];
  curvePage.on('pageerror',e=>curveErrors.push(e.message));await curvePage.addInitScript(saved=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify(saved));},roadsCity);
- await curvePage.goto('http://127.0.0.1:8765/');await curvePage.locator('#pause').click();await selectBuildTool(curvePage,'citystreet');await curvePage.locator('[data-road-shape="freecurve"]').click();
+ await curvePage.goto('http://127.0.0.1:8765/?city=1');await curvePage.locator('#pause').click();await selectBuildTool(curvePage,'citystreet');await curvePage.locator('[data-road-shape="freecurve"]').click();
  const fm=await curvePage.locator('#map').boundingBox(),fx=fm.x+fm.width/2,fy=fm.y+fm.height*.45;
  await curvePage.mouse.click(fx,fy+12);assert.match(await curvePage.locator('#road-hud-hint').textContent(),/2\/3/);
  await curvePage.mouse.click(fx+24,fy+48);assert.match(await curvePage.locator('#road-hud-hint').textContent(),/3\/3/);
@@ -354,7 +354,7 @@ try{
  console.log('Road layout, continuous clicks, fine-grid construction and elevation keyboard drag/save passed');
  const publicLab=await browser.newPage({viewport:{width:1600,height:1000}}),publicLabErrors=[];
  publicLab.on('pageerror',e=>publicLabErrors.push(e.message));
- await publicLab.goto('http://127.0.0.1:8765/');
+ await publicLab.goto('http://127.0.0.1:8765/?city=1');
  await publicLab.locator('#lab-open').click();
  assert.equal(await publicLab.locator('#lab-case').inputValue(),'v6-overview');
  assert.deepEqual(await publicLab.locator('#lab-case optgroup').evaluateAll(groups=>groups.map(g=>g.label)),['Roads · living city','Buildings','Performance','Spatial resolution','Roads · playable structures']);
@@ -460,4 +460,37 @@ try{
  assert.equal(await labPage.locator('#lab-current').getAttribute('src'),first);await labPage.locator('#lab-close').click();
  await labPage.locator('#lab-exit').click();assert.equal(await labPage.locator('#road-lab').isVisible(),false);assert.equal(await labPage.evaluate(()=>localStorage.getItem('citysim-v1')),normalSave);assert.deepEqual(labErrors,[]);await labPage.close();
  console.log('Road lab fixed-size deterministic capture and normal-save isolation passed');
+ const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
+ focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
+ await focusPage.goto('http://127.0.0.1:8765/');await focusPage.locator('#road-lab').waitFor({state:'visible'});
+ assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),10);
+ assert.equal(await focusPage.locator('#construction-dock').isVisible(),false);assert.equal(await focusPage.locator('#pause').isDisabled(),true);
+ assert.equal(await focusPage.locator('#graph-connect').isVisible(),true);assert.equal(await focusPage.locator('#graph-curve').isVisible(),true);
+ assert.match(await focusPage.locator('#graph-info').textContent(),/nodes · .*segments/);
+ const {mkdir:mkdirNative,writeFile:writeNative}=await import('node:fs/promises');await mkdirNative('visual-artifacts/native-construction-v1',{recursive:true});
+ const cases=await focusPage.locator('#lab-case option').evaluateAll(els=>els.map(el=>el.value));
+ const images=new Map();
+ for(const name of cases){
+  await focusPage.locator('#lab-case').selectOption(name);await focusPage.locator('#lab-compare').click();await focusPage.locator('#lab-current').evaluate(img=>img.decode());
+  const png=await focusPage.locator('#lab-current').getAttribute('src');assert.match(png,/^data:image\/png;base64,/);
+  assert.deepEqual(await focusPage.locator('#lab-current').evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1600,1000]);
+  images.set(name,png);await writeNative('visual-artifacts/native-construction-v1/'+name+'.png',Buffer.from(png.split(',')[1],'base64'));
+  await focusPage.locator('#lab-close').click();
+ }
+ assert.equal(new Set(images.values()).size,cases.length);
+ await focusPage.locator('#lab-case').selectOption('n1-cross');await focusPage.locator('#lab-compare').click();
+ assert.equal(await focusPage.locator('#lab-current').getAttribute('src'),images.get('n1-cross'));
+ await focusPage.locator('#lab-pin').click();
+ await focusPage.waitForFunction(()=>document.getElementById('lab-reference-label').textContent.includes('saved locally'));
+ await focusPage.waitForFunction(()=>document.getElementById('lab-difference').textContent.includes('0.000% changed'));
+ await focusPage.locator('#lab-close').click();await focusPage.reload();await focusPage.locator('#lab-case').selectOption('n1-cross');await focusPage.locator('#lab-compare').click();
+ await focusPage.waitForFunction(()=>document.getElementById('lab-reference').src.startsWith('data:image/png'));
+ assert.equal(await focusPage.locator('#lab-reference').getAttribute('src'),images.get('n1-cross'));
+ await focusPage.locator('#lab-close').click();await focusPage.locator('#lab-reset').click();await focusPage.locator('#lab-compare').click();
+ assert.equal(await focusPage.locator('#lab-current').getAttribute('src'),images.get('n1-cross'));await focusPage.locator('#lab-close').click();
+ await focusPage.locator('#lab-case').selectOption('n1-clearance');await focusPage.locator('#lab-visual-options summary').click();await focusPage.locator('#lab-occupancy').check();
+ await focusPage.locator('#lab-compare').click();const occupancy=await focusPage.locator('#lab-current').getAttribute('src');assert.notEqual(occupancy,images.get('n1-clearance'));
+ await writeNative('visual-artifacts/native-construction-v1/n1-clearance-occupancy.png',Buffer.from(occupancy.split(',')[1],'base64'));await focusPage.locator('#lab-close').click();
+ assert.equal(await focusPage.evaluate(()=>localStorage.getItem('citysim-v1')),'protected-save');assert.deepEqual(focusErrors,[]);await focusPage.close();
+ console.log('Native construction stress: all ten fixed captures, occupancy, persistent comparison, deterministic reset and save isolation passed');
 }finally{await browser?.close();server.kill();}
