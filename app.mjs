@@ -1,4 +1,4 @@
-import {initializeWorldTerrain} from './world-space.mjs';
+import {initializeWorldTerrain,createWorldSurface,pickWorldTriangle} from './world-space.mjs';
 import {rectangleFootprint} from './construction-space.mjs';
 import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.60';
 import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,makeNativeConstructionLab,NATIVE_STRESS_ID,NATIVE_STRESS_GROUP,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.60';
@@ -32,10 +32,13 @@ function nativePointerTarget(e){
  const {x,y}=graphPointer(e);let hit=null,dist=11;
  if(!e.altKey)for(const n of diagnosticGraph.serialize().nodes){if(n.z<0&&roadLevel>=0)continue;const p=graphScreen(n),d=Math.hypot(p[0]-x,p[1]-y);if(d<dist){dist=d;hit=n;}}
  if(hit)return hit.id;
- const cell=unproject(x,y,groundFaces);if(!inside(cell))return null;
- const o=origin(),z=heightAt(cell.x,cell.y),diff=(x-o.x)/(24*zoom),sum=((y-o.y)/zoom+z)/12;
- const world=cameraPoint((sum+diff)/2,(sum-diff)/2,N,-rotation);
- const ground={x:Math.max(cell.x,Math.min(cell.x+.999999,world.x)),y:Math.max(cell.y,Math.min(cell.y+.999999,world.y)),z:(state.tiles[id(cell.x,cell.y)].elevation||0)/3};
+ let ground=activeWorldSurface()?pickGroundWorld(x,y):null;
+ if(!ground){
+  const cell=unproject(x,y,groundFaces);if(!inside(cell))return null;
+  const o=origin(),z=heightAt(cell.x,cell.y),diff=(x-o.x)/(24*zoom),sum=((y-o.y)/zoom+z)/12;
+  const world=cameraPoint((sum+diff)/2,(sum-diff)/2,N,-rotation);
+  ground={x:Math.max(cell.x,Math.min(cell.x+.999999,world.x)),y:Math.max(cell.y,Math.min(cell.y+.999999,world.y)),z:(state.tiles[id(cell.x,cell.y)].elevation||0)/3};
+ }
  if(!e.altKey&&!(graphCurveMode&&graphEnd)){
   const snap=diagnosticGraph.nearest(ground,{maxDistance:.28,maxHeightDifference:1e-6});
   if(snap&&state.roadTopology?.nativeLinks?.some(v=>v.id===snap.edge))return snap.point;
@@ -49,7 +52,8 @@ function setNativeBuildingMode(mode){
  for(const key of ['place','remove'])$('native-building-'+key).setAttribute('aria-pressed',String(key===mode));
 }
 function buildingGroundPoint(e){
- const {x,y}=graphPointer(e),cell=unproject(x,y,groundFaces);if(!inside(cell))return null;
+ const {x,y}=graphPointer(e),hit=activeWorldSurface()?pickGroundWorld(x,y):null;if(hit)return {x:hit.x,y:hit.y};
+ const cell=unproject(x,y,groundFaces);if(!inside(cell))return null;
  const o=origin(),diff=(x-o.x)/(24*zoom),sum=((y-o.y)/zoom+heightAt(cell.x,cell.y))/12;
  const p=cameraPoint((sum+diff)/2,(sum-diff)/2,N,-rotation);
  return {x:Math.max(cell.x,Math.min(cell.x+.999999,p.x)),y:Math.max(cell.y,Math.min(cell.y+.999999,p.y))};
@@ -250,6 +254,16 @@ function project(x,y,z=0){const o=origin(),p=cameraPoint(x,y,N,rotation);return 
 function updateCameraAngle(){$('camera-angle').textContent=(rotation*90)+'°';}
 function rotateCamera(delta){if(brush||drag)return;const o=origin(),diff=(w/2-o.x)/(24*zoom),sum=(h*.45-o.y)/(12*zoom),focus=cameraPoint((sum+diff)/2,(sum-diff)/2,N,-rotation);rotation=(rotation+delta+4)%4;const p=cameraPoint(focus.x,focus.y,N,rotation);pan={x:-(p.x-p.y)*24*zoom,y:(N-p.x-p.y)*12*zoom};hover=null;updateCameraAngle();render();}
 let pickCell=null,pickFaces=[],groundFaces=[],deckFaces=[];
+let surfaceSnapshot=null,worldSurface=null;
+function activeWorldSurface(){
+ if(!focusedLab()||!state.worldTerrain)return null;
+ if(surfaceSnapshot!==state.worldTerrain){surfaceSnapshot=state.worldTerrain;worldSurface=createWorldSurface(state);}
+ return worldSurface;
+}
+function pickGroundWorld(px,py){
+ for(let i=groundFaces.length-1;i>=0;i--){const f=groundFaces[i];if(f.world){const hit=pickWorldTriangle(f.world,f.points,px,py);if(hit)return hit;}}
+ return null;
+}
 function unproject(px,py,faces=pickFaces){for(let i=faces.length-1;i>=0;i--){const {points,cell}=faces[i];if(containsRoadPoint(points,px,py))return cell;}return {x:-1,y:-1};}
 const roadChainEnabled=()=>isRoadTool(tool)&&roadChain&&!closedRoadMode()&&!freeCurveMode()&&!roadBridge&&!roadConvert&&!roadParallel&&roadLevel===0;
 const freeCurveEnabled=()=>isRoadTool(tool)&&freeCurveMode()&&!roadBridge&&!roadConvert&&!roadParallel&&roadLevel===0;
@@ -737,7 +751,9 @@ function tintTerrain(hex,amount){
 const terrainColors=['#a8bf91','#a6bc8d','#a2b789','#9eb285','#98ad80','#92a67c','#8c9e76','#899673','#878f70','#898d76','#92937e','#9b9a88','#aaa99a'];
 function landscapeTile(x,y,k,t,z,land,heat){
  const editing=!!brush||isRoadTool(tool)||tool==='footpath'||!!zones[tool]||tool==='flatten'||tool==='district'||tool==='bulldoze';
- tile(x,y,heat||land,editing?'#85977d66':undefined);groundFaces.push(pickFaces[pickFaces.length-1]);
+ const mesh=activeWorldSurface()?.cellTriangles(x,y);
+ if(mesh){for(const world of mesh.triangles){const points=world.map(v=>project(v.x,v.y,v.z*27));polygon(points,heat||land,undefined);groundFaces.push({...pickFaces[pickFaces.length-1],world});}}
+ else{tile(x,y,heat||land,editing?'#85977d66':undefined);groundFaces.push(pickFaces[pickFaces.length-1]);}
  if(heat||t.kind||t.zone)return;
  const old=pickCell;pickCell=null;
  if(t.terrain==='water'){
@@ -968,7 +984,7 @@ function render(){
  for(let sum=minSum;sum<=maxSum;sum++)for(let x=Math.max(0,sum-N+1,Math.floor((sum+minDiff)/2));x<=Math.min(N-1,sum,Math.ceil((sum+maxDiff)/2));x++){
   const viewY=sum-x,world=cameraCell(x,viewY,N,-rotation);{const x=world.x,y=world.y;const k=id(x,y),t=state.tiles[k],z=heightAt(x,y);pickCell={x,y};visible.push({x,y,k,t,z});
   const level=t.elevation||0,variation=Math.floor(sceneryRandom(k,1)*9)-4;
-  for(const [i,[dx,dy]] of cameraFrontSides(rotation).entries()){const other=heightAt(x+dx,y+dy);if(z<=other)continue;const [p,q]=sidePoints(x,y,dx,dy,z),[r,s]=sidePoints(x,y,dx,dy,other);polygon([p,q,s,r],tintTerrain(i?'#919c80':'#798773',variation));if(z-other>=18){const [u,v]=sidePoints(x,y,dx,dy,z-8);line(u,v,i?'#b2ac9280':'#a6a28c80',1.2*zoom);}}
+  if(!activeWorldSurface())for(const [i,[dx,dy]] of cameraFrontSides(rotation).entries()){const other=heightAt(x+dx,y+dy);if(z<=other)continue;const [p,q]=sidePoints(x,y,dx,dy,z),[r,s]=sidePoints(x,y,dx,dy,other);polygon([p,q,s,r],tintTerrain(i?'#919c80':'#798773',variation));if(z-other>=18){const [u,v]=sidePoints(x,y,dx,dy,z-8);line(u,v,i?'#b2ac9280':'#a6a28c80',1.2*zoom);}}
   const base=t.terrain==='water'?'#84acb5':t.terrain==='sand'?'#d6c6a0':t.terrain==='forest'?(level>=8?'#899a75':'#98b182'):terrainColors[Math.min(12,level)];
   const land=tintTerrain(base,variation),heat=(overlay==='air'||overlay==='soil'||overlay.startsWith('resource'))?overlayCells.get(k)?.level.color:null;
   landscapeTile(x,y,k,t,z,land,heat);
