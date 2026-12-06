@@ -1244,7 +1244,7 @@ function parallelRoadPlan(s,from,to,kind,level,options){
  return {cells,paths,parallel:true,spacing:gap,cost,error:null,changes:combine('changes'),links:combine('links'),anchors:combine('anchors'),micro:[],fine:false,gradeEdges:combine('gradeEdges'),profileEdits:combine('profileEdits'),ramps:(p.ramps||0)+(q.ramps||0)};
 }
 function plan(s,from,to,kind,mode="grid",level=0,options=null){
- if(kind==='flatten'&&(s.worldCavities?.length||s.worldCuts?.length))return {error:'Use native terrain tools to protect excavated volumes',cost:0,changes:[]};
+ if(kind==='flatten'&&(s.worldCavities?.length||s.worldCuts?.length||s.roadTopology?.nativeLinks?.some(e=>e.profile==='tunnel-access')))return {error:'Use native terrain tools to protect excavated volumes',cost:0,changes:[]};
  if(s.nativeRoadOnly===true&&isRoadTool(kind))return {error:'Legacy road construction is disabled. Use native roads.',cost:0,changes:[]};
  if(s.nativeRoadOnly&&kind==='flatten')return {error:'Use the native world terrain brush',cost:0,changes:[]};
  const p=planLegacy(s,from,to,kind,mode,level,options);

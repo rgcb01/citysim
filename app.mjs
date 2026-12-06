@@ -1,3 +1,4 @@
+import {tunnelAccessCut} from './road-tunnel-geometry.mjs';
 import {pierVolume} from './bridge-support-geometry.mjs';
 import {planWorldBrush,applyWorldBrush} from './world-terrain-edit.mjs';
 import {initializeWorldTerrain,createWorldSurface,pickWorldTriangle} from './world-space.mjs';
@@ -179,13 +180,13 @@ function connectGraphAtPointer(e){
  if(!graphStart){graphStart=hit;graphPreview=null;say($('native-deck-height').value==='approach'?'Choose the endpoint of an existing tunnel':'Choose the destination · Alt disables node snapping');render();return;}
  if(graphCurveMode&&!graphEnd){graphEnd=hit;graphPreview=null;say('Choose the curve control point');render();return;}
  const control=graphCurveMode?nativeTargetPoint(hit):null;
- const p=buildNativeConnection(state,graphStart,graphCurveMode?graphEnd:hit,{control,profile:$('native-deck-height').value==='approach'?'tunnel-approach':$('native-deck-height').value==='ramp'?'ramp':Number($('native-deck-height').value)<0?'tunnel':Number($('native-deck-height').value)>0?'elevated':undefined});
+ const p=buildNativeConnection(state,graphStart,graphCurveMode?graphEnd:hit,{control,profile:$('native-deck-height').value==='approach'?'tunnel-access':$('native-deck-height').value==='ramp'?'ramp':Number($('native-deck-height').value)<0?'tunnel':Number($('native-deck-height').value)>0?'elevated':undefined});
  if(p.error){say(p.error);render();return;}
  graphStart=null;graphPreview=null;graphEnd=null;say('Road built · $'+p.cost);refresh();
 }
 function previewNativeConnection(e){
  if(!graphStart)return;
- const target=nativePointerTarget(e);graphPreview=target?{target:graphEnd??target,plan:planNativeConnection(state,graphStart,graphEnd??target,{control:graphEnd?nativeTargetPoint(target):null,profile:$('native-deck-height').value==='approach'?'tunnel-approach':$('native-deck-height').value==='ramp'?'ramp':Number($('native-deck-height').value)<0?'tunnel':Number($('native-deck-height').value)>0?'elevated':undefined})}:null;
+ const target=nativePointerTarget(e);graphPreview=target?{target:graphEnd??target,plan:planNativeConnection(state,graphStart,graphEnd??target,{control:graphEnd?nativeTargetPoint(target):null,profile:$('native-deck-height').value==='approach'?'tunnel-access':$('native-deck-height').value==='ramp'?'ramp':Number($('native-deck-height').value)<0?'tunnel':Number($('native-deck-height').value)>0?'elevated':undefined})}:null;
  if(graphPreview){const p=graphPreview.plan;say(p.error||(p.previewOnly?'Approach preview · $'+p.cost+' · cut '+p.cut.toFixed(2)+(p.requiresDrainage?' · drainage required':''):'Free road · $'+p.cost));}
 }
 function drawNativePreview(){
@@ -228,10 +229,11 @@ function drawNativeConnections(pass,elevated=false){
  const old=pickCell;pickCell=null;
  for(const e of state.roadTopology?.nativeLinks||[]){
   if(e.profile==='tunnel'||(e.profile==='elevated'||e.profile==='ramp')!==elevated)continue;
+  const end=e.profile==='tunnel-access'?tunnelAccessCut(e.points)?.portalT??0:1;if(!end)continue;
   const half=roadHalfWidth.citystreet,base=graphRoadSampler(e.points,half,half,0,0),sample=(t,extra=0)=>{const p=base(t,extra),z=cubicRoadPoint(e.points,t).z*27+1;return {...p,z,left:[p.left[0],p.left[1],z],right:[p.right[0],p.right[1],z]};},m=roadMaterials.citystreet;
-  if(pass==='base'){paintRibbon(sample,0,1,.13,'#c6c8bc');paintRibbon(sample,0,1,.035,m.edge);}
-  else if(pass==='asphalt')paintRibbon(sample,0,1,0,m.surface);
-  else if(pass==='markings'){const len=Math.hypot(e.points[3].x-e.points[0].x,e.points[3].y-e.points[0].y);for(let d=.32;d<len-.32;d+=.42)paintStripe(sample,d/len,Math.min((len-.32)/len,(d+.2)/len),0,'#e3e1cb',.75);}
+  if(pass==='base'){paintRibbon(sample,0,end,.13,'#c6c8bc');paintRibbon(sample,0,end,.035,m.edge);}
+  else if(pass==='asphalt')paintRibbon(sample,0,end,0,m.surface);
+  else if(pass==='markings'){const len=Math.hypot(e.points[3].x-e.points[0].x,e.points[3].y-e.points[0].y);for(let d=.32;d<len*end-.32;d+=.42)paintStripe(sample,d/len,Math.min(end-.32/len,(d+.2)/len),0,'#e3e1cb',.75);}
  }
  pickCell=old;
 }
