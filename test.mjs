@@ -1,3 +1,4 @@
+import './road-vertical-test.mjs';
 import './world-corridor-test.mjs';
 import './world-cavity-test.mjs';
 import './world-foundation-test.mjs';

@@ -1,3 +1,4 @@
+import {makeNativeVerticalProfile} from './road-vertical.mjs';
 import {worldCellIsLevel} from './world-space.mjs';
 import {cubicMotionPoint} from './road-motion.mjs';
 import {makeMotionCurve} from './road-motion.mjs';
@@ -42,7 +43,10 @@ export function planNativeConnection(state,from,to,options=null){
  const a=resolve(from),b=resolve(to);
  if(!a||!b||a.id===b.id)return fail('Choose distinct nodes or free points on level land');
  from=a.id;to=b.id;
- const points=nativeAlignment(a,b,options?.control??null);
+ // Production remains flat until grade-aware junction persistence is ready.
+ if(Math.abs(a.z-b.z)>1e-9||options?.control&&Math.abs(options.control.z-a.z)>1e-9)return fail('Choose a level road');
+ const profile=makeNativeVerticalProfile(a,b,{control:options?.control??null});
+ const points=profile.error?null:profile.points;
  if(!points)return fail('Use a level road of 0.25–12 parcels with a gentle forward curve');
  const length=makeMotionCurve(points).length;
  if(data.edges.some(e=>e.from===from&&e.to===to||e.from===to&&e.to===from))return fail('Nodes are already connected');
