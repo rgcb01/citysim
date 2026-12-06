@@ -5,13 +5,13 @@ import {reconcileRoadTopology,createRoadGraph} from './road-graph.mjs';
 import {roadRuntime} from './road-runtime.mjs';
 import {roadConflicts} from './road-clearance.mjs';
 import {makeNativeVerticalProfile} from './road-vertical.mjs';
-import {tunnelVolume,TUNNEL_COVER} from './road-tunnel-geometry.mjs';
+import {tunnelVolume,TUNNEL_COVER,tunnelAccessCut} from './road-tunnel-geometry.mjs';
 import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
 import {nativeWorldVolumes} from './world-volumes.mjs';
 import {NATIVE_ROAD_RESERVE,convexFootprintsOverlap,parcelPolygon} from './construction-space.mjs';
 import {worldPolygonBounds} from './world-space.mjs';
 const EPS=1e-8;
-export function planNativeTunnelApproach(state,ground,target){
+export function planNativeTunnelApproach(state,ground,target,{build=false}={}){
  const fail=(error,details={})=>({error,cost:0,...details});
  const runtime=roadRuntime(state)||reconcileRoadTopology({...state}),graph=runtime.graph,data=graph.serialize();
  const nodes=new Map(data.nodes.map(n=>[n.id,n])),links=state.roadTopology?.nativeLinks||[];
@@ -57,6 +57,22 @@ export function planNativeTunnelApproach(state,ground,target){
   candidate.addEdge(from,target,{id,kind:'citystreet',width:2*NATIVE_ROAD_RESERVE-.16,controls:profile.points.slice(1,3)});
   if(roadConflicts(candidate,id,{radiusForEdge:e=>links.some(v=>v.id===e.id)||e.id===id?NATIVE_ROAD_RESERVE:e.width/2+.08}).length)return fail('Approach conflicts with an existing road');
  }catch(err){return fail('Cannot validate approach: '+err.message);}
+ if(build){
+  const cut=tunnelAccessCut(profile.points);
+  if(!cut||!state.worldTerrain)return fail('Invalid dry portal cut');
+  if(links.some(e=>e.profile==='tunnel-access'&&e.to===target))return fail('Tunnel endpoint already has access');
+  const work=inspectTerrainEarthwork(state,{polygon:cut.polygon,level:cut.level,gradeX:cut.gradeX,gradeY:cut.gradeY});
+  if(work.error)return fail(work.error);
+  if(b.z-.15<work.waterLevel-EPS||work.wetArea>EPS)return fail('Portal requires drainage; only dry access supported');
+  if(work.minDelta< -EPS||work.cut<=EPS)return fail('Portal requires a cut without fill');
+  const topology=state.roadTopology;
+  if(!topology||links.length>=2048||(!groundId&&(topology.freeNodes||[]).length>=4096)||!Number.isSafeInteger(topology.nextId)||topology.nextId>=Number.MAX_SAFE_INTEGER-2)return fail('Native network capacity reached');
+  let nextId=topology.nextId;const freeNodes=[],from=groundId||'rn:'+nextId++;
+  if(!groundId)freeNodes.push({id:from,x:a.x,y:a.y,z:a.z});
+  const id='re:'+nextId++,cost=Math.ceil(L*100+work.cut*30);
+  if(!Number.isFinite(state.money)||state.money<cost)return fail('Not enough funds');
+  return {error:null,id,from,to:target,points:profile.points,cost,freeNodes,nextId,nextLinks:[...links,{id,from,to:target,kind:'citystreet',points:profile.points,profile:'tunnel-access'}],junctions:[],newIds:[id],portal:{x:a.x+(b.x-a.x)*cut.portalT,y:a.y+(b.y-a.y)*cut.portalT,z:b.z},cut:work.cut,openPolygon:cut.polygon,requiresDrainage:false};
+ }
  const cost=Math.ceil(L*100+cut*30+coveredVolume*75);
  if(!Number.isFinite(state.money)||state.money<cost)return fail('Not enough funds');
  return {error:null,previewOnly:true,points:profile.points,grade,portal:{x:a.x+portalDistance*ux,y:a.y+portalDistance*uy,z:a.z-portalDistance*grade},openPolygon,coveredPolygon,cut,coveredVolume,cost,requiresDrainage:b.z-.15<base.waterLevel};
