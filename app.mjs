@@ -203,7 +203,7 @@ function drawNativeConnections(pass,elevated=false){
  const old=pickCell;pickCell=null;
  for(const e of state.roadTopology?.nativeLinks||[]){
   if((e.profile==='elevated')!==elevated)continue;
-  const half=roadHalfWidth.citystreet,base=graphRoadSampler(e.points,half,half,0,0),sample=(t,extra=0)=>({...base(t,extra),z:cubicRoadPoint(e.points,t).z*27+1}),m=roadMaterials.citystreet;
+  const half=roadHalfWidth.citystreet,base=graphRoadSampler(e.points,half,half,0,0),sample=(t,extra=0)=>{const p=base(t,extra),z=cubicRoadPoint(e.points,t).z*27+1;return {...p,z,left:[p.left[0],p.left[1],z],right:[p.right[0],p.right[1],z]};},m=roadMaterials.citystreet;
   if(pass==='base'){paintRibbon(sample,0,1,.13,'#c6c8bc');paintRibbon(sample,0,1,.035,m.edge);}
   else if(pass==='asphalt')paintRibbon(sample,0,1,0,m.surface);
   else if(pass==='markings'){const len=Math.hypot(e.points[3].x-e.points[0].x,e.points[3].y-e.points[0].y);for(let d=.32;d<len-.32;d+=.42)paintStripe(sample,d/len,Math.min((len-.32)/len,(d+.2)/len),0,'#e3e1cb',.75);}
