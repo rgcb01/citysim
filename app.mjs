@@ -2,7 +2,7 @@ import {rectangleFootprint} from './construction-space.mjs';
 import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.60';
 import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,makeNativeConstructionLab,NATIVE_STRESS_ID,NATIVE_STRESS_GROUP,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.60';
 import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,urbanFacadeFrame,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.60';
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroMask,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,planNativeBuilding,alignNativeBuilding,buildNativeBuilding,removeNativeBuilding,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.61';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,EARTHWORK_COST,roadMicroMask,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,planNativeBuilding,alignNativeBuilding,buildNativeBuilding,removeNativeBuilding,planNativeParcels,buildNativeParcels,removeNativeParcel,planParcelBuilding,buildParcelBuilding,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.62';
 import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.60';
 import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.60';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
@@ -19,7 +19,7 @@ let labSession=null,labCase=defaultLabCase,labReferenceUrl=null;
 let graphDiagnostic=false,diagnosticGraph=null,graphSplitMode=false,graphConnectMode=false,graphRemoveMode=false,graphStart=null,graphPreview=null,graphCurveMode=false,graphEnd=null;
 function updateGraphDiagnostic(){const shared=syncCityRoadGraph(state,{enable:true});diagnosticGraph=graphDiagnostic||focusedLab()?shared:null;const s=graphDiagnostic||focusedLab()?shared?.serialize():null;$('graph-info').textContent=s?s.nodes.length+' nodes · '+s.edges.length+' segments · graph routing':'';}
 function drawGraphDiagnostic(){if(!diagnosticGraph||!graphDiagnostic)return;const s=diagnosticGraph.serialize();ctx.save();ctx.globalAlpha=.85;for(const e of s.edges){const p=diagnosticGraph.edgePoints(e.id);if(p.every(v=>v.z<0)&&roadLevel>=0)continue;const points=Array.from({length:9},(_,i)=>cubicRoadPoint(p,i/8));ctx.beginPath();points.forEach((v,i)=>{const q=project(v.x,v.y,(v.z<0?0:v.z*27)+4);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);});ctx.strokeStyle='#f2ce66';ctx.lineWidth=1.4;ctx.stroke();}const anchors=new Set(Object.values(state.roadTopology?.anchors||{}));for(const n of s.nodes){if(anchors.has(n.id)&&!graphConnectMode||n.z<0&&roadLevel>=0)continue;const q=project(n.x,n.y,Math.max(0,n.z*27)+4);ctx.beginPath();ctx.arc(q[0],q[1],4.5,0,Math.PI*2);ctx.fillStyle=n.id===graphStart?'#75d7a0':'#f4cd76';ctx.fill();ctx.strokeStyle='#534b34';ctx.lineWidth=1;ctx.stroke();}ctx.restore();}
-function setGraphSplitMode(value){setNativeBuildingMode(null);graphSplitMode=!!value;graphConnectMode=false;graphRemoveMode=false;graphStart=null;graphPreview=null;graphEnd=null;graphCurveMode=false;$('graph-curve').setAttribute('aria-pressed','false');brush=null;$('graph-split').setAttribute('aria-pressed',String(graphSplitMode));$('graph-connect').setAttribute('aria-pressed','false');$('graph-remove').setAttribute('aria-pressed','false');}
+function setGraphSplitMode(value){setNativeBuildingMode(null);setNativeParcelMode(null);graphSplitMode=!!value;graphConnectMode=false;graphRemoveMode=false;graphStart=null;graphPreview=null;graphEnd=null;graphCurveMode=false;$('graph-curve').setAttribute('aria-pressed','false');brush=null;$('graph-split').setAttribute('aria-pressed',String(graphSplitMode));$('graph-connect').setAttribute('aria-pressed','false');$('graph-remove').setAttribute('aria-pressed','false');}
 function graphScreen(n){return project(n.x,n.y,Math.max(0,n.z*27)+4);}
 function graphPointer(e){
  const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};
@@ -50,6 +50,69 @@ function buildingGroundPoint(e){
  const o=origin(),diff=(x-o.x)/(24*zoom),sum=((y-o.y)/zoom+heightAt(cell.x,cell.y))/12;
  const p=cameraPoint((sum+diff)/2,(sum-diff)/2,N,-rotation);
  return {x:Math.max(cell.x,Math.min(cell.x+.999999,p.x)),y:Math.max(cell.y,Math.min(cell.y+.999999,p.y))};
+}
+let nativeParcelMode=null,nativeParcelTarget=null,nativeParcelPreview=null;
+function setNativeParcelMode(mode){
+ nativeParcelMode=mode;nativeParcelTarget=null;nativeParcelPreview=null;
+ for(const key of ['zone-tool','build','remove'])$('native-parcel-'+key).setAttribute('aria-pressed',String(mode===key));
+}
+function parcelStatus(text){$('native-parcel-status').textContent=text;say(text);}
+function nativeParcelOptions(){return {zone:$('native-parcel-zone').value,width:$('native-parcel-width').valueAsNumber,depth:$('native-parcel-depth').valueAsNumber,side:$('native-parcel-side').value};}
+function parcelAtPointer(e){
+ const p=buildingGroundPoint(e);if(!p)return null;
+ return (state.nativeParcels||[]).find(lot=>containsRoadPoint(lot.polygon.map(q=>[q.x,q.y]),p.x,p.y))||null;
+}
+function roadAtParcelPointer(e){
+ const p=buildingGroundPoint(e);if(!p||!diagnosticGraph)return null;
+ const ids=new Set((state.roadTopology?.nativeLinks||[]).map(v=>v.id));
+ return diagnosticGraph.nearest({...p,z:(state.tiles[id(Math.floor(p.x),Math.floor(p.y))].elevation||0)/3},{maxDistance:.65,maxHeightDifference:1e-6,edgeFilter:id=>ids.has(id)})?.edge||null;
+}
+function updateParcelPreview(){
+ if(!nativeParcelTarget){nativeParcelPreview=null;return;}
+ if(nativeParcelMode==='zone-tool'){
+  nativeParcelPreview=planNativeParcels(state,nativeParcelTarget,nativeParcelOptions());
+  const p=nativeParcelPreview;parcelStatus(p.error||p.parcels.length+' clear lots · '+p.rejected.length+' blocked');
+ }else if(nativeParcelMode==='build'){
+  nativeParcelPreview=planParcelBuilding(state,nativeParcelTarget);
+  parcelStatus(nativeParcelPreview.error||'Building fits · $'+nativeParcelPreview.cost);
+ }else{nativeParcelPreview=null;parcelStatus('Clear lot · '+nativeParcelTarget);}
+}
+function previewNativeParcel(e){
+ const target=nativeParcelMode==='zone-tool'?roadAtParcelPointer(e):parcelAtPointer(e)?.id||null;
+ if(target===nativeParcelTarget)return;
+ nativeParcelTarget=target;updateParcelPreview();
+ if(!target)parcelStatus(nativeParcelMode==='zone-tool'?'Point at a native road':'Point at a native lot');
+}
+function handleNativeParcel(e){
+ previewNativeParcel(e);if(!nativeParcelTarget)return;
+ const target=nativeParcelTarget;
+ if(nativeParcelMode==='zone-tool'){
+  const p=buildNativeParcels(state,target,nativeParcelOptions());parcelStatus(p.error||p.parcels.length+' lots created · '+p.rejected.length+' blocked');
+ }else if(nativeParcelMode==='build'){
+  const p=buildParcelBuilding(state,target);parcelStatus(p.error||'Lot building placed · '+p.building.id);
+ }else parcelStatus(removeNativeParcel(state,target)?'Lot cleared · '+target:'Remove the building before clearing this lot');
+ nativeParcelTarget=null;nativeParcelPreview=null;refresh();
+}
+function drawNativeParcels(){
+ const fills={residential:'#80b76b88',commercial:'#6c9fca88',industrial:'#c3aa6388'},edges={residential:'#c5e1ab',commercial:'#b4d8fa',industrial:'#ead193'};
+ for(const lot of state.nativeParcels||[]){
+  const z=lot.elevation*9+1.5,pts=lot.polygon.map(q=>project(q.x,q.y,z));
+  polygon(pts,fills[lot.zone],edges[lot.zone]);
+  line(pts[0],pts[1],edges[lot.zone],2*zoom);
+  if(lot.id===nativeParcelTarget&&nativeParcelMode==='remove')polygon(pts,'#d34f4966','#f2867e');
+ }
+}
+function drawNativeParcelPreview(){
+ const p=nativeParcelPreview;if(!focusedLab()||!p)return;
+ if(nativeParcelMode==='zone-tool'){
+  for(const lot of [...(p.parcels||[]),...(p.rejected||[])]){
+   const pts=lot.polygon.map(q=>project(q.x,q.y,(lot.elevation??0)*9+3));
+   polygon(pts,lot.error?'#d34f4966':'#61b99777',lot.error?'#f2867e':'#c0f4d2');
+  }
+ }else if(nativeParcelMode==='build'&&p.polygon?.length){
+  const pts=p.polygon.map(q=>project(q.x,q.y,(p.elevation??0)*9+3));
+  polygon(pts,p.error?'#d34f4977':'#61b99777',p.error?'#f2867e':'#c0f4d2');
+ }
 }
 function nativeBuildingSpec(p){
  return {...p,kind:$('native-building-kind').value,width:$('native-building-width').valueAsNumber,depth:$('native-building-depth').valueAsNumber,angle:$('native-building-angle').valueAsNumber*Math.PI/180};
@@ -1084,7 +1147,7 @@ function render(){
  }
  for(const car of frameCars)if(car.nativeConnector||raisedRoad(state.tiles[car.from])||raisedRoad(state.tiles[car.to]))drawCar(car);
  if(focusedLab()&&labSettings.occupancy){ctx.save();ctx.globalAlpha=.45;for(const {x,y,k} of visible){const mask=roadMicroMask(state,k);if(!mask)continue;for(let i=0;i<16;i++)if(mask&(1<<i)){const u=x+(i%4)/4,v=y+Math.floor(i/4)/4,z=heightAt(x,y)+2;polygon([project(u,v,z),project(u+.25,v,z),project(u+.25,v+.25,z),project(u,v+.25,z)],'#5789bd','#f1f4f0');}}ctx.restore();}
- drawNativeBuildings();drawGraphDiagnostic();drawNativePreview();drawNativeBuildingPreview();
+ drawNativeParcels();drawNativeBuildings();drawGraphDiagnostic();drawNativePreview();drawNativeBuildingPreview();drawNativeParcelPreview();
  // Below-ground view is a surface projection: avoids drawing tunnels over
  // unrelated lower screen parcels, and keeps the normal terrain picker.
  if(roadLevel<0&&labShow('roads')){ctx.save();ctx.setLineDash([5*zoom,4*zoom]);
@@ -1393,6 +1456,7 @@ canvas.addEventListener('pointerdown',e=>{
  if(e.button===2||e.button===1||e.shiftKey&&!isRoadTool(tool)){drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);return;}
  if(e.button!==0)return;
  if(spatialActive()){say('Spatial study is a read-only geometry experiment. Use the grid selector.');return;}
+ if(focusedLab()&&nativeParcelMode){handleNativeParcel(e);return;}
  if(focusedLab()&&nativeBuildingMode){handleNativeBuilding(e);return;}
  if(graphSplitMode){splitGraphAtPointer(e);return;}
  if(graphConnectMode){connectGraphAtPointer(e);return;}
@@ -1431,6 +1495,7 @@ canvas.addEventListener('pointerdown',e=>{
 });
 canvas.addEventListener('pointermove',e=>{
  if(drag){pan.x+=e.clientX-drag.x;pan.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};}
+ else if(focusedLab()&&nativeParcelMode){previewNativeParcel(e);}
  else if(focusedLab()&&nativeBuildingMode==='place'){previewBuilding(buildingGroundPoint(e));}
  else if(graphConnectMode){previewNativeConnection(e);}
  else{hover=pointerCell(e);if(brush&&inside(hover)){brush.to=hover;if(brush.kind==='flatten'&&brush.options?.terrainMode!=='level'){const stroke=brush.options.stroke,last=stroke.at(-1);if(last.x!==hover.x||last.y!==hover.y)stroke.push(hover);}const b=plan(state,brush.from,brush.to,brush.kind,brush.mode,brush.level,brush.options);say(b.error||(b.districtEdit?districtNotice(b):b.conversion?conversionNotice(b):brush.kind==='bulldoze'?removalNotice(b):brush.kind==='flatten'?terrainNotice(b):labels[brush.kind]+' · '+b.changes.length+' tiles'+(b.ramps?' · '+b.ramps+' highway access connection(s)':'')+(b.fine&&!b.elevated?' · '+b.micro.reduce((n,r)=>n+r.mask.toString(2).replace(/0/g,'').length,0)+' microcells':'')+' · $'+b.cost));}}
@@ -1442,9 +1507,9 @@ canvas.addEventListener('pointerup',e=>{
  drag=null;refresh();
 });
 for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{if(brush?.chain&&event==='lostpointercapture'){drag=null;return;}if(brush)say('Construction cancelled');brush=null;drag=null;render();});
-canvas.addEventListener('pointerleave',()=>{hover=null;nativeBuildingPoint=null;render();});
+canvas.addEventListener('pointerleave',()=>{hover=null;nativeBuildingPoint=null;nativeParcelTarget=null;nativeParcelPreview=null;render();});
 canvas.addEventListener('wheel',e=>{e.preventDefault();const old=zoom;const o=origin();zoom=Math.max(.45,Math.min(2.8,zoom*Math.exp(-e.deltaY*.001)));const n=origin();pan.x+=e.offsetX-(n.x+(e.offsetX-o.x)*zoom/old);pan.y+=e.offsetY-(n.y+(e.offsetY-o.y)*zoom/old);render();},{passive:false});
-window.addEventListener('keydown',e=>{if(isRoadTool(tool)&&!e.target.matches?.('input,textarea')&&(e.key==='PageUp'||e.key==='PageDown')){e.preventDefault();setRoadLevel(roadLevel+(e.key==='PageUp'?1:-1));return;}if(e.target.matches?.('input,textarea,select'))return;if(e.key.toLowerCase()==='q'||e.key.toLowerCase()==='e'){e.preventDefault();rotateCamera(e.key.toLowerCase()==='q'?-1:1);return;}if(e.key==='Escape'){if(focusedLab()&&(nativeBuildingMode||graphStart||graphConnectMode||graphRemoveMode||graphSplitMode)){setGraphSplitMode(false);say('Construction cancelled');render();return;}if(moduleBuild){moduleBuild=null;say('Expansion cancelled');}else if(brush){brush=null;say('Construction cancelled');}else{selected=null;inspectOpen=false;}refresh();return;}const d={w:[0,45],s:[0,-45],a:[45,0],d:[-45,0]}[e.key.toLowerCase()];if(d){pan.x+=d[0];pan.y+=d[1];render();}});window.addEventListener('resize',resize);
+window.addEventListener('keydown',e=>{if(isRoadTool(tool)&&!e.target.matches?.('input,textarea')&&(e.key==='PageUp'||e.key==='PageDown')){e.preventDefault();setRoadLevel(roadLevel+(e.key==='PageUp'?1:-1));return;}if(e.target.matches?.('input,textarea,select'))return;if(e.key.toLowerCase()==='q'||e.key.toLowerCase()==='e'){e.preventDefault();rotateCamera(e.key.toLowerCase()==='q'?-1:1);return;}if(e.key==='Escape'){if(focusedLab()&&(nativeParcelMode||nativeBuildingMode||graphStart||graphConnectMode||graphRemoveMode||graphSplitMode)){setGraphSplitMode(false);say('Construction cancelled');render();return;}if(moduleBuild){moduleBuild=null;say('Expansion cancelled');}else if(brush){brush=null;say('Construction cancelled');}else{selected=null;inspectOpen=false;}refresh();return;}const d={w:[0,45],s:[0,-45],a:[45,0],d:[-45,0]}[e.key.toLowerCase()];if(d){pan.x+=d[0];pan.y+=d[1];render();}});window.addEventListener('resize',resize);
 $('camera-left').onclick=()=>rotateCamera(-1);$('camera-right').onclick=()=>rotateCamera(1);
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';refresh();};$('speed').onclick=()=>{speed=speed===1?2:speed===2?4:1;$('speed').textContent=speed+'×';};
 function save(){if(labSession){say('Lab is temporary. Use Capture PNG or return to your city.');return;}try{localStorage.setItem('citysim-v1',JSON.stringify(state));say('Town saved locally');}catch{say('Local storage unavailable');}}
@@ -1464,25 +1529,30 @@ function enterLab(){
  if(labSession)return;
  labSession={state,paused,pan:{...pan},zoom,overlay,roadLevel,rotation};rotation=0;updateCameraAngle();labCase=defaultLabCase;$('lab-case').value=labCase;$('lab-tunnels').checked=false;
  $('road-lab').hidden=false;$('lab-open').hidden=true;
- if(focusedLab()){$('native-building-tools').hidden=false;document.body.classList.add('native-construction-focus');for(const key of ['traffic','vegetation']){$('lab-layer-'+key).checked=false;$('lab-layer-'+key).disabled=true;}for(const key of ['graph-split','graph-connect','graph-curve','graph-remove'])$(key).hidden=false;$('pause').disabled=true;$('speed').disabled=true;$('lab-tunnels').disabled=true;}$('reset').disabled=true;$('save').disabled=true;resize();resetLab();
+ if(focusedLab()){$('native-parcel-tools').hidden=false;$('native-building-tools').hidden=false;document.body.classList.add('native-construction-focus');for(const key of ['traffic','vegetation']){$('lab-layer-'+key).checked=false;$('lab-layer-'+key).disabled=true;}for(const key of ['graph-split','graph-connect','graph-curve','graph-remove'])$(key).hidden=false;$('pause').disabled=true;$('speed').disabled=true;$('lab-tunnels').disabled=true;}$('reset').disabled=true;$('save').disabled=true;resize();resetLab();
 }
 function leaveLab(){
  if(!labSession)return;setGraphSplitMode(false);
- const old=labSession;labSession=null;document.body.classList.remove('native-construction-focus');$('native-building-tools').hidden=true;for(const key of ['traffic','vegetation']){$('lab-layer-'+key).disabled=false;$('lab-layer-'+key).checked=labSettings[key];}for(const key of ['graph-split','graph-connect','graph-curve','graph-remove'])$(key).hidden=!graphDiagnostic;$('pause').disabled=false;$('speed').disabled=false;$('lab-tunnels').disabled=false;state=old.state;paused=old.paused;pan=old.pan;zoom=old.zoom;roadLevel=old.roadLevel;rotation=old.rotation;updateCameraAngle();$('road-level').value=String(roadLevel);$('pause').textContent=paused?'Resume':'Pause';
+ const old=labSession;labSession=null;document.body.classList.remove('native-construction-focus');$('native-parcel-tools').hidden=true;$('native-building-tools').hidden=true;for(const key of ['traffic','vegetation']){$('lab-layer-'+key).disabled=false;$('lab-layer-'+key).checked=labSettings[key];}for(const key of ['graph-split','graph-connect','graph-curve','graph-remove'])$(key).hidden=!graphDiagnostic;$('pause').disabled=false;$('speed').disabled=false;$('lab-tunnels').disabled=false;state=old.state;paused=old.paused;pan=old.pan;zoom=old.zoom;roadLevel=old.roadLevel;rotation=old.rotation;updateCameraAngle();$('road-level').value=String(roadLevel);$('pause').textContent=paused?'Resume':'Pause';
  $('road-lab').hidden=true;$('lab-open').hidden=false;$('reset').disabled=false;$('save').disabled=false;labClear();resize();refresh();setOverlay(old.overlay);say('Returned to your city. Lab did not change your save.');
 }
 function labCapture(){
  if(!labSession)return null;
- const saved={w,h,zoom,pan:{...pan},hover,selected,brush,tool,overlay,roadLevel,graphStart,graphPreview,graphEnd,nativeBuildingPoint},minute=state.minute;
+ const saved={w,h,zoom,pan:{...pan},hover,selected,brush,tool,overlay,roadLevel,graphStart,graphPreview,graphEnd,nativeBuildingPoint,nativeParcelTarget,nativeParcelPreview},minute=state.minute;
  try{
-  w=1600;h=1000;canvas.width=w;canvas.height=h;ctx.setTransform(1,0,0,1,0,0);hover=null;selected=null;brush=null;graphStart=null;graphPreview=null;graphEnd=null;nativeBuildingPoint=null;tool='inspect';overlay='none';roadLevel=$('lab-tunnels').checked?-1:0;if(labFixture()===URBAN_LAB_ID)state.minute=allLabCases.find(v=>v.id===labCase).minute;labCamera();render();
+  w=1600;h=1000;canvas.width=w;canvas.height=h;ctx.setTransform(1,0,0,1,0,0);hover=null;selected=null;brush=null;graphStart=null;graphPreview=null;graphEnd=null;nativeBuildingPoint=null;nativeParcelTarget=null;nativeParcelPreview=null;tool='inspect';overlay='none';roadLevel=$('lab-tunnels').checked?-1:0;if(labFixture()===URBAN_LAB_ID)state.minute=allLabCases.find(v=>v.id===labCase).minute;labCamera();render();
   return canvas.toDataURL('image/png');
  }finally{
-  ({w,h,zoom,pan,hover,selected,brush,tool,overlay,roadLevel,graphStart,graphPreview,graphEnd,nativeBuildingPoint}=saved);state.minute=minute;resize();
+  ({w,h,zoom,pan,hover,selected,brush,tool,overlay,roadLevel,graphStart,graphPreview,graphEnd,nativeBuildingPoint,nativeParcelTarget,nativeParcelPreview}=saved);state.minute=minute;resize();
  }
 }
-function labFilename(){return 'citysim-'+labFixture()+'-'+labCase.replace(/^(?:v[23456]|b1|s1|g1)-/,'')+($('lab-tunnels').checked?'-underground':'')+(rotation?'-rot'+rotation*90:'')+(spatialActive()?'-grid'+labSettings.divisions+'x'+labSettings.divisions+(labSettings.grid?'-lines':'')+(labSettings.occupancy?'-occupancy':''):'')+(['roads','buildings','traffic','vegetation'].filter(k=>!labShow(k)).map(k=>'-no-'+k).join(''))+(labSettings.roadDetail==='simple'?'-simple-roads':'')+(labSettings.buildingDetail==='simple'?'-simple-buildings':'')+(focusedLab()&&labSettings.occupancy?'-occupancy':'')+(focusedLab()&&graphDiagnostic?'-graph':'')+'-0.13.61.png';}
+function labFilename(){return 'citysim-'+labFixture()+'-'+labCase.replace(/^(?:v[23456]|b1|s1|g1)-/,'')+($('lab-tunnels').checked?'-underground':'')+(rotation?'-rot'+rotation*90:'')+(spatialActive()?'-grid'+labSettings.divisions+'x'+labSettings.divisions+(labSettings.grid?'-lines':'')+(labSettings.occupancy?'-occupancy':''):'')+(['roads','buildings','traffic','vegetation'].filter(k=>!labShow(k)).map(k=>'-no-'+k).join(''))+(labSettings.roadDetail==='simple'?'-simple-roads':'')+(labSettings.buildingDetail==='simple'?'-simple-buildings':'')+(focusedLab()&&labSettings.occupancy?'-occupancy':'')+(focusedLab()&&graphDiagnostic?'-graph':'')+'-0.13.62.png';}
 $('lab-case').replaceChildren(...labGroups.map(({id,label,cases})=>{const group=document.createElement('optgroup');group.label=showLabHistory?id:label;group.append(...cases.map(v=>new Option(showLabHistory?v.name:v.name.replace(/^\d+ · /,''),v.id)));return group;}));
+for(const key of ['zone-tool','build','remove'])$('native-parcel-'+key).onclick=()=>{
+ const mode=nativeParcelMode===key?null:key;setGraphSplitMode(false);setNativeParcelMode(mode);
+ parcelStatus(mode==='zone-tool'?'Point at a road · click to zone':mode==='build'?'Point at a lot · click to build':mode==='remove'?'Click a vacant lot to clear':'Zoning tool ended');render();
+};
+for(const key of ['zone','width','depth','side'])$('native-parcel-'+key).oninput=()=>{updateParcelPreview();render();};
 for(const key of ['place','remove'])$('native-building-'+key).onclick=()=>{
  const mode=nativeBuildingMode===key?null:key;setGraphSplitMode(false);setNativeBuildingMode(mode);
  buildingStatus(mode==='place'?'Move over the ground · click to place':mode==='remove'?'Click a native building to demolish':'Building tool ended');render();
