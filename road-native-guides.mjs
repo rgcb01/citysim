@@ -1,3 +1,4 @@
+import {nativeAlignment} from './road-graph.mjs';
 // Native world-space drafting aids. Nothing is persisted: the road builder
 // receives the same snapped point for preview and commit.
 const EPS=1e-8,TAU=Math.PI*2;
@@ -69,4 +70,41 @@ export function nativeDraftGuides(links,raw,start=null,{tolerance=.22,disabled=f
   return {a:at(l.p,l.v,Math.min(0,t)-1.5),b:at(l.p,l.v,Math.max(0,t)+1.5),kind:l.kind,active:selected.includes(l)};
  });
  return {point:best?.p||raw,guides,kind:best?.kind||null};
+}
+
+// Curve-control guides are based on exact endpoint derivatives, not the
+// polygonal nearest-road approximation used for straight drafting.
+// A quadratic has one control point: two tangencies are possible only
+// when their tangent rays meet at a valid forward control.
+function endpointRays(links,point){
+ const rays=[];
+ for(const e of links){
+  if(e.profile)continue;
+  for(const end of [0,3]){
+   const p=e.points[end],q=e.points[end===0?1:2];
+   if(distance(p,point)>.035||Math.abs(p.z-point.z)>1e-6)continue;
+   const v=unit(p.x-q.x,p.y-q.y);
+   if(v)rays.push({p:point,v,kind:'tangent'});
+  }
+ }
+ return rays;
+}
+export function nativeCurveGuides(links,raw,start,end,{tolerance=.22,disabled=false}={}){
+ const free={point:raw,guides:[],kind:null};
+ if(disabled||!raw||!start||!end||Math.abs(start.z-end.z)>1e-8)return free;
+ const a=endpointRays(links,start),b=endpointRays(links,end),lines=[...a,...b],candidates=[];
+ const consider=(point,selected,kind,bonus=0)=>{
+  if(!point)return;
+  point={...point,z:start.z};
+  if(selected.some(l=>dot(sub(point,l.p),l.v)<=EPS))return;
+  const d=distance(raw,point);if(d>tolerance||!nativeAlignment(start,end,point))return;
+  candidates.push({point,selected,kind,score:d/tolerance+bonus});
+ };
+ for(const l of lines)consider(at(l.p,l.v,dot(sub(raw,l.p),l.v)),[l],'tangent');
+ for(const l of a)for(const r of b)consider(intersection(l,r),[l,r],'double-tangent',-.2);
+ candidates.sort((a,b)=>a.score-b.score);
+ const best=candidates[0],selected=best?.selected||[];
+ const visible=lines.filter(l=>{const t=dot(sub(raw,l.p),l.v);return t>0&&distance(raw,at(l.p,l.v,t))<tolerance*2;});
+ const guides=[...new Set([...selected,...visible])].slice(0,4).map(l=>({a:l.p,b:at(l.p,l.v,Math.max(1,dot(sub(raw,l.p),l.v)+1)),kind:l.kind,active:selected.includes(l)}));
+ return {point:best?.point||raw,guides,kind:best?.kind||null};
 }
