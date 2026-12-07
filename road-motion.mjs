@@ -12,6 +12,7 @@ export function makeMotionCurve(points){
  return {points,distances,length:distances.at(-1)};
 }
 export function sampleMotionCurve(curve,fraction){
+ if(curve.window)return sampleMotionCurve(curve.window,curve.lo+(curve.hi-curve.lo)*Math.max(0,Math.min(1,fraction)));
  if(curve.parts){let target=Math.max(0,Math.min(1,fraction))*curve.length;for(const [i,p] of curve.parts.entries()){if(target<=p.length||i===curve.parts.length-1)return sampleMotionCurve(p,target/(p.length||1));target-=p.length;}}
  const {points,distances,length}=curve,target=Math.max(0,Math.min(1,fraction))*length;
  let lo=0,hi=distances.length-1;
