@@ -523,12 +523,12 @@ try{
  const click=(x,y)=>page.mouse.click(cx+(x-y)*24*z,cy+(x+y)*12*z);
  await page.locator('#native-cross-section').selectOption('avenue');
  await click(-3,0);await page.mouse.move(cx+3*24*z,cy+3*12*z);
- await click(3,0);assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await click(3,.1);assert.match(await page.locator('#notice').textContent(),/Road built/);
  await page.locator('#native-cross-section').selectOption('street');
  await click(0,-3);await click(0,3);assert.match(await page.locator('#notice').textContent(),/Road built/);
  await page.locator('#sandbox-save').click();
  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-native-sandbox-v1')));
- const saved=await read();assert.equal(saved.roadTopology.nativeLinks.length,4);assert.equal(saved.citizens.length,0);
+ const saved=await read();assert.equal(saved.roadTopology.nativeLinks.length,4);assert.equal(saved.citizens.length,0);assert.ok(saved.roadTopology.nativeLinks.filter(e=>e.section==='avenue').every(e=>e.points.every(p=>Math.abs(p.y-64)<1e-5)));
  await page.reload();await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,4);
  await page.locator('#graph-remove').click();await click(2,0);assert.match(await page.locator('#notice').textContent(),/Connection removed/);
  await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,3);
