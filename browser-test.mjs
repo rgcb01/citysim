@@ -545,6 +545,16 @@ try{
  await click(-5,2);assert.match(await page.locator('#notice').textContent(),/Road built/);
  await page.keyboard.press('Escape');await page.locator('#sandbox-save').click();const chained=await read();assert.equal(chained.roadTopology.nativeLinks.length,6);
  assert.equal(chained.roadTopology.nativeLinks.at(-2).to,chained.roadTopology.nativeLinks.at(-1).from);
+ const last=chained.roadTopology.nativeLinks.at(-1),mid=last.points.reduce((p,v,i)=>({x:p.x+v.x*[.125,.375,.375,.125][i],y:p.y+v.y*[.125,.375,.375,.125][i]}),{x:0,y:0});
+ await page.locator('#graph-upgrade').click();await page.locator('#native-cross-section').selectOption('avenue');
+ await page.mouse.move(cx+(mid.x-mid.y)*24*z,cy+((mid.x+mid.y-128)*12-1)*z);
+ assert.match(await page.locator('#notice').textContent(),/Convert to avenue/);
+ await page.mouse.click(cx+(mid.x-mid.y)*24*z,cy+((mid.x+mid.y-128)*12-1)*z);
+ assert.match(await page.locator('#notice').textContent(),/Road converted/);
+ await page.locator('#sandbox-save').click();const converted=(await read()).roadTopology.nativeLinks.find(v=>v.id===last.id);
+ assert.deepEqual(converted.points,last.points);assert.equal(converted.section,'avenue');
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,chained.roadTopology.nativeLinks);
+
  assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),null);
  assert.deepEqual(errors,[]);await page.close();
  console.log('Production sandbox: blank entry, build crossing, save, reload and demolition passed');
