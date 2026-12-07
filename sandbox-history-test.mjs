@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createSandboxHistory} from './sandbox-history.mjs';
+import {createEngine} from './simulation.mjs';
+import {makeNativeSandbox} from './visual-lab.mjs';
+const e=createEngine(128),h=createSandboxHistory();let s=makeNativeSandbox(e.fresh);
+const p=(x,y)=>({x,y,z:0});
+let before=h.snapshot(s),a=e.buildNativeConnection(s,p(61,64),p(67,64));assert.equal(a.error,null);h.record(before);
+before=h.snapshot(s);const b=e.buildNativeConnection(s,a.to,p(67,67));assert.equal(b.error,null);h.record(before);
+const chain=JSON.parse(JSON.stringify(s.roadTopology));assert.equal(chain.nativeLinks.length,2);assert.equal(chain.nativeLinks[1].from,chain.nativeLinks[0].to);
+s=h.undo(s);assert.equal(s.roadTopology.nativeLinks.length,1);assert.ok(h.canRedo);
+s=h.redo(s);assert.deepEqual(s.roadTopology,chain);
+before=h.snapshot(s);assert.ok(e.removeNativeConnection(s,s.roadTopology.nativeLinks[1].id));h.record(before);
+s=h.undo(s);assert.deepEqual(s.roadTopology,chain);
+s=h.undo(s);before=h.snapshot(s);assert.equal(e.buildNativeConnection(s,a.to,p(67,61)).error,null);h.record(before);assert.equal(h.canRedo,false);
+const tiny=createSandboxHistory({maxEntries:2,maxChars:1000});for(let n=0;n<5;n++)tiny.record(JSON.stringify({n}));let q=tiny.undo({n:5});assert.equal(q.n,4);q=tiny.undo(q);assert.equal(q.n,3);assert.equal(tiny.undo(q),null);tiny.clear();assert.equal(tiny.canRedo,false);
+console.log('Sandbox history: continuous road IDs, exact geometry restoration, deletion undo, redo invalidation and bounded history passed');
