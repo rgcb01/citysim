@@ -194,7 +194,8 @@ export const NATIVE_STRESS_CASES=[
  {id:'n1-world-surface',name:'10 · Continuous terrain',x:32,y:0,zoom:3.3,notes:'Shared triangle mesh across chunk seams; continuous slopes and exact ground picking.'},
  {id:'n1-world-water',name:'11 · Continuous shoreline',x:32,y:-20,zoom:3.3,notes:'Submerged terrain, clipped coastline and dry land across chunk boundaries.'},
  {id:'n1-elevated',name:'12 · Grade-separated roads',x:-32,y:0,zoom:3.3,notes:'Native grade-separated crossings: elevated deck, surface approach ramp and sealed underground bore. Choose a tunnel depth to inspect underground roads.'},
- {id:'n1-open-cut',name:'13 · Inclined excavation',x:32,y:16,zoom:3.3,notes:'Real dry open cut across parcel and chunk boundaries, with an inclined floor and retaining walls.'}
+ {id:'n1-open-cut',name:'13 · Inclined excavation',x:32,y:16,zoom:3.3,notes:'Real dry open cut across parcel and chunk boundaries, with an inclined floor and retaining walls.'},
+ {id:'n1-tapers',name:'14 · Native width transitions',x:0,y:-32,zoom:3.3,notes:'Arterial to street and avenue to boulevard: inspect taper edges, median ends and the Lanes diagnostic.'}
 ];
 export function makeNativeConstructionLab(fresh,buildNative,place){
  const s=makeRoadLab(fresh,SPATIAL_LAB_ID),c=Math.floor(s.size/2);
@@ -220,6 +221,12 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
  for(const y of [-4,0,4])road(16,16,[-6,y],[6,y]);
  for(const x of [-4,0,4])road(16,16,[x,-6],[x,6]);
  if(s.size>=96){
+  for(const [dy,first,second] of [[-3,'arterial','street'],[3,'avenue','boulevard']]){
+   const a=buildNative(s,p(0,-32,-6,dy),p(0,-32,0,dy),{section:first});
+   if(a.error)throw Error('Taper fixture: '+a.error);
+   const b=buildNative(s,a.to,p(0,-32,6,dy),{section:second});
+   if(b.error)throw Error('Taper fixture: '+b.error);
+  }
   road(-32,0,[-5,0],[5,0]);
   const elevated=buildNative(s,{x:c-32,y:c-5,z:1},{x:c-32,y:c+5,z:1.5},{profile:'elevated'});
   if(elevated.error)throw Error('Elevated fixture: '+elevated.error);
