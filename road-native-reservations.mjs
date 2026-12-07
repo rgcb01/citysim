@@ -1,3 +1,4 @@
+import {nativeTrafficControls,nativeNextGreen,nativeApproachDwell,nativeApproachRank} from './road-native-controls.mjs';
 import {makeMotionCurve,sampleMotionCurve} from './road-motion.mjs';
 // A bounded, deterministic daily reservation model, independent of rendering.
 // Connector proximity is a conservative sampled centerline test, not rigid
@@ -39,9 +40,10 @@ export function nativeReservationClock(trip,minute){
 }
 export function reserveNativeMovements(routines,network){
  if(!network||!routines.some(r=>r.trips.some(t=>t.nativeEvents?.length)))return {routines,reservations:[],delay:0};
- const conflicts=nativeMovementConflicts(network),until=new Map(),reservations=[],result=routines.map(r=>({...r,trips:[]})),heap=[];
+ const controls=nativeTrafficControls(network),conflicts=nativeMovementConflicts(network),until=new Map(),reservations=[],result=routines.map(r=>({...r,trips:[]})),heap=[];
  let delay=0;
- const less=(a,b)=>a.ready<b.ready||a.ready===b.ready&&(a.id<b.id||a.id===b.id&&a.index<b.index);
+ const less=(a,b)=>a.ready<b.ready||a.ready===b.ready&&(a.rank<b.rank||a.rank===b.rank&&(a.id<b.id||a.id===b.id&&a.index<b.index));
+ function schedule(x){const e=x.events[x.eventIndex],movement=controls.movements.get(e.id);x.arrival=x.trip.start+e.at+x.wait;x.ready=x.arrival+nativeApproachDwell(movement);x.rank=nativeApproachRank(movement);push(x);}
  function push(x){let i=heap.length;heap.push(x);while(i){const p=(i-1)>>1;if(!less(x,heap[p]))break;heap[i]=heap[p];i=p;}heap[i]=x;}
  function pop(){const root=heap[0],x=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&less(heap[j+1],heap[j]))j++;if(!less(heap[j],x))break;heap[i]=heap[j];i=j;}heap[i]=x;}return root;}
  function nextTrip(index,tripIndex,previousEnd){
@@ -50,7 +52,7 @@ export function reserveNativeMovements(routines,network){
    const t=r.trips[i],dwell=t.purpose==='home'&&r.trips[i-1]?.purpose==='shopping'?45:0,start=Math.max(t.start,previousEnd+dwell),shift=start-t.start;
    const trip={...t,start,end:t.end+shift,...(t.segmentEnds?{segmentEnds:t.segmentEnds.map(x=>x+shift)}:{})};
    const events=(trip.nativeEvents||[]).map(e=>({...e,at:eventOffset(trip,e.start),leave:eventOffset(trip,e.end)})).filter(e=>conflicts.has(e.id)&&e.leave>e.at+EPS).sort((a,b)=>a.at-b.at);
-   if(events.length){push({index,id:r.citizen?.id??index,tripIndex:i,trip,events,eventIndex:0,wait:0,holds:[],ready:start+events[0].at});return;}
+   if(events.length){schedule({index,id:r.citizen?.id??index,tripIndex:i,trip,events,eventIndex:0,wait:0,holds:[]});return;}
    target.trips.push(trip);previousEnd=trip.end;
   }
  }
@@ -58,12 +60,16 @@ export function reserveNativeMovements(routines,network){
  while(heap.length){
   const x=pop(),e=x.events[x.eventIndex];let release=x.ready;
   for(const id of conflicts.get(e.id))release=Math.max(release,until.get(id)??-Infinity);
-  const wait=release-x.ready,exit=release+e.leave-e.at;
+  const movement=controls.movements.get(e.id);
+  if(movement)release=nativeNextGreen(movement.control,movement.approach,release);
+  // Do not claim a future slot while another eligible approach could use it.
+  if(release>x.ready+EPS){x.ready=release;push(x);continue;}
+  const wait=release-x.arrival,exit=release+e.leave-e.at;
   until.set(e.id,exit+HEADWAY);
-  reservations.push({id:e.id,node:e.node,citizen:x.id,arrival:x.ready,start:release,end:exit,wait});
-  if(wait>EPS){x.holds.push({start:x.ready,end:release,id:e.id});x.wait+=wait;delay+=wait;}
+  reservations.push({id:e.id,node:e.node,citizen:x.id,arrival:x.arrival,start:release,end:exit,wait,control:movement?.approach.kind??'uncontrolled'});
+  if(wait>EPS){x.holds.push({start:x.arrival,end:release,id:e.id});x.wait+=wait;delay+=wait;}
   x.eventIndex++;
-  if(x.eventIndex<x.events.length){x.ready=x.trip.start+x.events[x.eventIndex].at+x.wait;push(x);continue;}
+  if(x.eventIndex<x.events.length){schedule(x);continue;}
   const t={...x.trip,end:x.trip.end+x.wait,delay:(x.trip.delay||0)+x.wait,nativeHolds:x.holds,nativeDelay:x.wait};
   result[x.index].trips.push(t);nextTrip(x.index,x.tripIndex+1,t.end);
  }
