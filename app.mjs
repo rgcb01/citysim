@@ -1,3 +1,4 @@
+import {detectNativeBlocks} from './native-blocks.mjs';
 import {nativeDraftGuides,nativeCurveGuides,nativeBlockClosure} from './road-native-guides.mjs';
 import {nativeTrafficControls,nativeSignalState} from './road-native-controls.mjs';
 import {nativeLanes} from './road-runtime.mjs';
@@ -211,10 +212,10 @@ function connectGraphAtPointer(e){
  const hit=nativePointerTarget(e);if(!hit){say('Choose a road node or a point on the ground');return;}
  if(!graphStart){graphStart=hit;graphPreview=null;say($('native-deck-height').value==='approach'?'Choose the endpoint of an existing tunnel':'Choose the destination · Alt disables node snapping');render();return;}
  if(graphCurveMode&&!graphEnd){graphEnd=hit;graphPreview=null;say(sandboxMode?'Move the curve control · automatic endpoint tangents':'Choose the curve control point');render();return;}
- const control=graphCurveMode?nativeTargetPoint(hit):null;
+ const control=graphCurveMode?nativeTargetPoint(hit):null,blocksBefore=sandboxMode?detectNativeBlocks(state).length:0;
  const p=buildNativeConnection(state,graphStart,graphCurveMode?graphEnd:hit,{control,section:$('native-deck-height').value==='0'?$('native-cross-section').value:undefined,direction:$('native-direction').disabled?undefined:$('native-direction').value,profile:$('native-deck-height').value==='approach'?'tunnel-approach':$('native-deck-height').value==='ramp'?'ramp':Number($('native-deck-height').value)<0?'tunnel':Number($('native-deck-height').value)>0?'elevated':undefined});
  if(p.error){say(p.error);render();return;}
- graphStart=null;graphPreview=null;graphEnd=null;nativeGuidePreview=null;say(sandboxMode?'Road built · choose the next start point':'Road built · $'+p.cost);refresh();
+ graphStart=null;graphPreview=null;graphEnd=null;nativeGuidePreview=null;const closed=sandboxMode?detectNativeBlocks(state).length-blocksBefore:0;say(sandboxMode?(closed>0?'Road built · '+closed+' new block'+(closed===1?'':'s')+' enclosed':'Road built · choose the next start point'):'Road built · $'+p.cost);refresh();
 }
 function previewNativeConnection(e){
  if(!graphStart){nativePointerTarget(e);return;}
@@ -223,7 +224,7 @@ function previewNativeConnection(e){
 }
 function drawNativePreview(){
  if(!graphConnectMode)return;
- if(nativeGuidePreview){ctx.save();for(const g of nativeGuidePreview.guides){const a=graphScreen(g.a),b=graphScreen(g.b);ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=g.active?'#8ee8ff':'#dce5d9aa';ctx.lineWidth=g.active?2:1;ctx.stroke();}ctx.setLineDash([]);if(nativeGuidePreview.kind){const p=graphScreen(nativeGuidePreview.point);ctx.beginPath();ctx.arc(p[0],p[1],5,0,Math.PI*2);ctx.strokeStyle='#b7f1ff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#273b39';ctx.font='11px system-ui';ctx.fillText(({angle:'Angle',diagonal:'45°',alignment:'Alignment',block:'Block spacing',tangent:'Tangent','double-tangent':'Both tangents',closure:'Close block'})[nativeGuidePreview.kind],p[0]+9,p[1]-8);}ctx.restore();}
+ if(nativeGuidePreview){ctx.save();for(const g of nativeGuidePreview.guides){const a=graphScreen(g.a),b=graphScreen(g.b);ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=g.active?'#8ee8ff':'#dce5d9aa';ctx.lineWidth=g.active?2:1;ctx.stroke();}ctx.setLineDash([]);if(nativeGuidePreview.kind){const p=graphScreen(nativeGuidePreview.point);ctx.beginPath();ctx.arc(p[0],p[1],5,0,Math.PI*2);ctx.strokeStyle='#b7f1ff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#273b39';ctx.font='11px system-ui';ctx.fillText(({angle:'Angle',diagonal:'45°',alignment:'Alignment',block:'Block spacing',tangent:'Tangent','double-tangent':'Both tangents',closure:'Align junction'})[nativeGuidePreview.kind],p[0]+9,p[1]-8);}ctx.restore();}
  if(!graphStart)return;
  const a=nativeTargetPoint(graphStart),b=nativeTargetPoint(graphPreview?.target);if(!a)return;
  const p=graphScreen(a);ctx.save();
