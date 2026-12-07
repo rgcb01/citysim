@@ -476,7 +476,8 @@ try{
  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify({version:4,seed:'native-only',day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:Array.from({length:576},(_,i)=>({terrain:'grass',elevation:0,kind:i===300?'road':null,zone:null}))}));});
- await page.goto('http://127.0.0.1:8765/?city=1');
+ await page.goto('http://127.0.0.1:8765/');
+ assert.equal(await page.locator('#road-lab').isVisible(),false);assert.equal(await page.locator('#construction-dock').isVisible(),true);
  await page.locator('#pause').click();
  for(const kind of ['citystreet','avenue','highway'])assert.equal(await page.locator('[data-tool='+kind+']').count(),0);
  assert.equal(await page.locator('#graph-connect').isVisible(),true);assert.equal(await page.locator('#graph-curve').isVisible(),true);assert.equal(await page.locator('#graph-remove').isVisible(),true);
@@ -515,7 +516,7 @@ try{
  }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
- await focusPage.goto('http://127.0.0.1:8765/');await focusPage.locator('#road-lab').waitFor({state:'visible'});
+ await focusPage.goto('http://127.0.0.1:8765/?lab=native');await focusPage.locator('#road-lab').waitFor({state:'visible'});
  assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),14);
  assert.equal(await focusPage.locator('#construction-dock').isVisible(),false);assert.equal(await focusPage.locator('#pause').isDisabled(),true);
  assert.equal(await focusPage.locator('#graph-connect').isVisible(),true);assert.equal(await focusPage.locator('#graph-curve').isVisible(),true);
