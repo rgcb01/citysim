@@ -44,7 +44,7 @@ export function nativeTrafficControls(network){
 export function nativeSignalState(control,approach,minute){
  if(approach.kind!=='signal')return null;
  const t=((minute%control.cycle)+control.cycle)%control.cycle,begin=approach.phase*(NATIVE_SIGNAL_GREEN+NATIVE_SIGNAL_CLEARANCE);
- return t>=begin&&t<begin+NATIVE_SIGNAL_GREEN?'green':'red';
+ return t>=begin-EPS&&t<begin+NATIVE_SIGNAL_GREEN-EPS?'green':'red';
 }
 export function nativeNextGreen(control,approach,minute){
  if(approach.kind!=='signal'||nativeSignalState(control,approach,minute)==='green')return minute;
