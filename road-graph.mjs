@@ -1,3 +1,4 @@
+import {nativeLaneNetwork} from './road-native-lanes.mjs';
 import {nativeSection,validNativeSection,validNativeDirection,nativeOneWay,nativeDirectionAllowed} from './road-cross-section.mjs';
 import {tunnelVolume,tunnelAccessCut} from './road-tunnel-geometry.mjs';
 import {validRoadPiers} from './bridge-support-geometry.mjs';
@@ -502,7 +503,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
  }
  for(const [key,v] of nativeTransitions){const [a,b]=key.split(':').map(Number);directed.get(a).push(b);curves.set(key,v.motion);}
  const physicalRoads=projectNativePhysicalRoads({graph:g,parents,tileBinding,nativeLinks,portBinding,cuts});
- setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments,nativeLinks,nativeTransitions,physicalRoads,ports});return g;
+ setRoadRuntime(state,{graph:g,directed,curves,tileBinding,anchors,links,parents,segments,nativeLinks,nativeTransitions,physicalRoads,ports,laneNetwork:nativeLaneNetwork(nativeLinks)});return g;
 }
 export function beginRoadMutation(state){if(graphRoutingEnabled(state))invalidateGraphRouting(state);}
 
