@@ -1,4 +1,5 @@
-import {graphDrivingNeighbors,graphMotionCurve,nativeTrafficTransition,hasNativeTraffic,nativePort} from './road-runtime.mjs';
+import {nativeLaneMotionPlan} from './road-native-lane-motion.mjs';
+import {graphDrivingNeighbors,graphMotionCurve,nativeTrafficTransition,hasNativeTraffic,nativePort,nativeLanes} from './road-runtime.mjs';
 import {sampleMotionCurve} from './road-motion.mjs';
 // Daily routines are deterministic from the citizen identity and current assigned roads.
 export const MAX_VISIBLE_CARS=96;
@@ -289,6 +290,8 @@ export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),r
   const connectors=route.slice(1).map((k,i)=>nativeTrafficTransition(state,route[i],k));
   const segments=highwaySegments(state,route,c.id)||(hasNative?route.slice(1).map((b,i)=>{const a=route[i],from=state.tiles[a],to=state.tiles[b];return {a,b,lane:0,startOffset:directionalLaneProfiles[roadClass(from)].offsets[0],endOffset:directionalLaneProfiles[roadClass(to)].offsets[0],minutes:roadEdgeMinutes(state,a,b)};}):null);
   if(segments)for(let i=0;i<segments.length;i++)if(connectors[i])Object.assign(segments[i],{lane:0,startOffset:.12,endOffset:.12,highway:false,avenue:false,transition:'through',minutes:connectors[i].minutes});
+  const lanePlan=nativeLaneMotionPlan(nativeLanes(state),connectors,c.id);
+  if(lanePlan&&segments)for(let i=0;i<segments.length;i++){native[i]=lanePlan.motions[i];Object.assign(segments[i],{lane:lanePlan.ranks[i],startOffset:0,endOffset:0,nativeLaneIds:lanePlan.laneIds[i]});}
   const sum=segments?.reduce((n,e)=>n+e.minutes,0)||1;
   let cursor=departure;
   const segmentEnds=segments?segments.map(e=>{e.minutes=e.minutes/sum*duration;return cursor+=e.minutes;}):null;
@@ -526,7 +529,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const native=trip.native?.[i],p=native?sampleMotionCurve(native,alpha):curvePoint({x:ax,y:ay},{x:bx,y:by},trip.curves?.[i],alpha);
  const laneOffset=e?e.startOffset+(e.endOffset-e.startOffset)*alpha:.15;
  const length=Math.hypot(p.dx,p.dy)||1,ux=p.dx/length,uy=p.dy/length;
- return {id:c.id,from:a,to:b,alpha,nativeConnector:trip.connectors?.[i]??null,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,highway:!!e?.highway,avenue:!!e?.avenue,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],...(native?{native}:{}),startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
+ return {id:c.id,from:a,to:b,alpha,nativeConnector:trip.connectors?.[i]??null,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,...(e?.nativeLaneIds?{nativeLaneIds:e.nativeLaneIds}:{}),highway:!!e?.highway,avenue:!!e?.avenue,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],...(native?{native}:{}),startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }
 // Render a finite queue per directed segment and lane without stacking cars.
  // Overflow remains in trafficStatus and the forecast, but is not drawn.
