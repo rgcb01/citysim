@@ -63,7 +63,7 @@ function graphPointer(e){
 function nativePointerTarget(e){
  nativeGuidePreview=null;if(!diagnosticGraph)return null;
  const {x,y}=graphPointer(e);let hit=null,dist=11;const offset=Number($('native-deck-height').value)||0,approach=$('native-deck-height').value==='approach',tunnelNodes=new Set((state.roadTopology?.nativeLinks||[]).filter(v=>v.profile==='tunnel').flatMap(v=>[v.from,v.to]));
- if(!e.altKey&&!(sandboxMode&&graphCurveMode&&graphEnd))for(const n of diagnosticGraph.serialize().nodes){if(approach?(graphStart?!tunnelNodes.has(n.id):tunnelNodes.has(n.id)||Math.abs(n.z-(activeWorldSurface()?.sample(n.x,n.y)?.z??0))>1e-6):n.z<0&&roadLevel>=0&&offset>=0)continue;if(offset&&Math.abs(n.z-(activeWorldSurface()?.sample(n.x,n.y)?.z??0)-offset)>.2)continue;const p=graphScreen(n),d=Math.hypot(p[0]-x,p[1]-y);if(d<dist){dist=d;hit=n;}}
+ if(!e.altKey&&!(sandboxMode&&graphCurveMode&&graphEnd))for(const n of diagnosticGraph.serialize().nodes){if(approach?(graphStart?!tunnelNodes.has(n.id):tunnelNodes.has(n.id)||Math.abs(n.z-(activeWorldSurface()?.sample(n.x,n.y)?.z??0))>1e-6):n.z<0&&roadLevel>=0&&offset>=0)continue;if(offset&&Math.abs(n.z-(activeWorldSurface()?.sample(n.x,n.y)?.z??0)-offset)>.2)continue;const p=graphScreen(n),groundScreen=project(n.x,n.y,n.z*27),d=Math.min(Math.hypot(p[0]-x,p[1]-y),Math.hypot(groundScreen[0]-x,groundScreen[1]-y));if(d<dist){dist=d;hit=n;}}
  if(hit)return hit.id;
  if(approach&&graphStart)return null;
  let ground=activeWorldSurface()?pickGroundWorld(x,y):null;
@@ -81,7 +81,7 @@ function nativePointerTarget(e){
    if(g.kind){nativeGuidePreview=g;const node=diagnosticGraph.serialize().nodes.find(n=>Math.hypot(n.x-g.point.x,n.y-g.point.y,n.z-g.point.z)<.025);return node?.id??g.point;}
   }
   const snap=diagnosticGraph.nearest(ground,{maxDistance:.28,maxHeightDifference:1e-6});
-  if(snap&&state.roadTopology?.nativeLinks?.some(v=>v.id===snap.edge))return snap.point;
+  if(snap&&state.roadTopology?.nativeLinks?.some(v=>v.id===snap.edge)){const p=snap.point,node=diagnosticGraph.serialize().nodes.find(n=>Math.hypot(n.x-p.x,n.y-p.y,n.z-p.z)<.025);return node?.id??p;}
  }
  if(sandboxMode&&graphConnectMode&&$('native-deck-height').value==='0'&&!e.altKey){
   const start=nativeTargetPoint(graphStart),links=state.roadTopology?.nativeLinks||[],opts={tolerance:Math.min(.45,Math.max(.07,9/(24*zoom)))},g=graphCurveMode&&graphEnd?nativeCurveGuides(links,ground,start,nativeTargetPoint(graphEnd),opts):nativeDraftGuides(links,ground,start,opts);
