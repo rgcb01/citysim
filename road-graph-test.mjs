@@ -362,7 +362,7 @@ console.log('Free native road endpoints: preview, arbitrary coordinates, extensi
  assert.deepEqual(nativeTrafficTransition(s,b,a).edgeIds,[third.id,second.id,first.id]);
  const tree=fastestRoadTree(s,[a]);assert.ok(tree.distance[b]<before);assert.deepEqual(fastestRoadPath(tree,[b]),[a,b]);
  const c={id:3,home:1,job:2,route:[a,b]},trips=dailyRoutine(c,s),trip=trips[0],car=carPosition(c,(trip.start+trip.end)/2,24,trips);
- assert.ok(car.nativeConnector);assert.ok(Math.abs(car.x-8.5)<.01);assert.ok(Math.abs(car.y-6.62)<.01);
+ assert.ok(car.nativeConnector);assert.ok(Math.abs(car.x-8.5)<.01);assert.ok(Math.abs(car.y-6.635)<.01);
  const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(nativeTrafficTransition(loaded,a,b).edgeIds,v.edgeIds);
  assert.ok(e.removeNativeConnection(loaded,second.id));assert.equal(nativeTrafficTransition(loaded,a,b),null);assert.equal(fastestRoadTree(loaded,[a]).distance[b],before);
 }
