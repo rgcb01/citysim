@@ -17,3 +17,6 @@ export function nativeTrafficTransition(state,a,b){return entries.get(state)?.na
 export function hasNativeTraffic(state){return !!entries.get(state)?.nativeTransitions?.size;}
 
 export function nativePort(state,k){return entries.get(state)?.ports?.get(k)||null;}
+
+// Surface lane topology is derived alongside the shared road graph.
+export function nativeLanes(state){return entries.get(state)?.laneNetwork??null;}
