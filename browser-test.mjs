@@ -476,7 +476,8 @@ try{
  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1',JSON.stringify({version:4,seed:'native-only',day:0,minute:360,money:6000,stone:0,materials:0,pop:0,citizens:[],nextCitizenId:1,tiles:Array.from({length:576},(_,i)=>({terrain:'grass',elevation:0,kind:i===300?'road':null,zone:null}))}));});
- await page.goto('http://127.0.0.1:8765/?city=1');
+ await page.goto('http://127.0.0.1:8765/');
+ assert.equal(await page.locator('#road-lab').isVisible(),false);assert.equal(await page.locator('#construction-dock').isVisible(),true);
  await page.locator('#pause').click();
  for(const kind of ['citystreet','avenue','highway'])assert.equal(await page.locator('[data-tool='+kind+']').count(),0);
  assert.equal(await page.locator('#graph-connect').isVisible(),true);assert.equal(await page.locator('#graph-curve').isVisible(),true);assert.equal(await page.locator('#graph-remove').isVisible(),true);
@@ -513,9 +514,32 @@ try{
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')).worldTerrain),edited.worldTerrain);
  assert.deepEqual(errors,[]);await page.close();
  }
+ {
+ // Production entry, no legacy interception or pre-populated save.
+ const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/');
+ await page.locator('#pause').click();assert.ok(await page.locator('#city-road-shortcut').isVisible());
+ await page.locator('#save').click();
+ const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ const initial=await save();assert.equal(initial.nativeRoadOnly,true);assert.equal(initial.roadTopology.nativeLinks.length,1);
+ const box=await page.locator('#map').boundingBox(),cx=box.x+box.width/2,cy=box.y+box.height*.45;
+ const click=async(x,y)=>page.mouse.click(cx+(x-y)*24,cy+(x+y+1)*12);
+ for(const [x,y,k] of [[1,-1,'power'],[3,-1,'water']]){await selectBuildTool(page,k);await click(x,y);}
+ for(const [x,y,k] of [[1,1,'residential'],[2,1,'commercial'],[3,1,'industrial']]){await selectBuildTool(page,k);await page.locator('#zone-layout').selectOption('frontage');await page.locator('#zone-density').selectOption('1');await click(x,y);}
+ await page.locator('#save').click();const zoned=await save();
+ assert.equal(zoned.tiles[63*128+65].kind,'power');assert.equal(zoned.tiles[63*128+67].kind,'water');
+ assert.equal(zoned.tiles[65*128+65].zone,'residential');assert.equal(zoned.tiles[65*128+66].zone,'commercial');
+ await page.locator('#speed').click();await page.locator('#speed').click();await page.locator('#pause').click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#metrics .metric')].some(el=>el.querySelector('small')?.textContent==='People'&&Number(el.querySelector('b')?.textContent)>0),{},{timeout:60000});
+ await page.locator('#pause').click();await page.locator('#save').click();const grown=await save();
+ assert.ok(grown.tiles.some(t=>t.zone==='residential'&&t.kind));assert.ok(grown.pop>0);
+ await page.reload();await page.locator('#save').click();assert.ok((await save()).pop>0);
+ assert.deepEqual(errors,[]);await page.close();
+ console.log('Production playable city: default entry, starter native road, service placement, zoning, population and reload passed');
+ }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
- await focusPage.goto('http://127.0.0.1:8765/');await focusPage.locator('#road-lab').waitFor({state:'visible'});
+ await focusPage.goto('http://127.0.0.1:8765/?lab=native');await focusPage.locator('#road-lab').waitFor({state:'visible'});
  assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),14);
  assert.equal(await focusPage.locator('#construction-dock').isVisible(),false);assert.equal(await focusPage.locator('#pause').isDisabled(),true);
  assert.equal(await focusPage.locator('#graph-connect').isVisible(),true);assert.equal(await focusPage.locator('#graph-curve').isVisible(),true);
