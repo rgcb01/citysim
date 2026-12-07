@@ -229,8 +229,9 @@ function drawNativePreview(){
  ctx.beginPath();ctx.arc(p[0],p[1],5,0,Math.PI*2);ctx.fillStyle='#75d7a0';ctx.fill();ctx.restore();
 }
 function removeGraphAtPointer(e){
- const {x,y}=graphPointer(e);let best=null,dist=10;
- for(const n of state.roadTopology?.nativeLinks||[]){if((n.profile==='tunnel')!==(Number($('native-deck-height').value)<0))continue;let a=graphScreen(n.points[0]);for(let i=1;i<=32;i++){const b=graphScreen(cubicRoadPoint(n.points,i/32)),dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);if(d<dist){best=n.id;dist=d;}a=b;}}
+ const {x,y}=graphPointer(e);let best=null,dist=12;
+ const screen=(p,profile)=>profile==='tunnel'?project(p.x,p.y,(activeWorldSurface()?.sample(p.x,p.y)?.z??0)*27+5):project(p.x,p.y,p.z*27+1);
+ for(const n of state.roadTopology?.nativeLinks||[]){if((n.profile==='tunnel')!==(Number($('native-deck-height').value)<0))continue;let a=screen(n.points[0],n.profile);for(let i=1;i<=32;i++){const b=screen(cubicRoadPoint(n.points,i/32),n.profile),dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);if(d<dist){best=n.id;dist=d;}a=b;}}
  if(best&&removeNativeConnection(state,best)){say('Connection removed');refresh();}else say('Click a native connection');
 }
 function drawNativeTunnelOverlay(){
