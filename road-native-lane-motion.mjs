@@ -9,7 +9,7 @@ function sampledMotion(points){
   const a=points[i-1],b=points[i],d=Math.hypot(b.x-a.x,b.y-a.y);
   if(d<EPS)continue;
   const mix=t=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});
-  parts.push(makeMotionCurve([a,mix(1/3),mix(2/3),b]));
+  parts.push({points:[a,mix(1/3),mix(2/3),b],distances:[0,d],length:d});
  }
  return makeMotionChain(parts);
 }
