@@ -367,7 +367,7 @@ function nativeAccessEdges(nativeLinks,cuts=new Map()){
   const stops=[{node:e.from,t:0},...list,{node:e.to,t:1}];
   for(let i=1;i<stops.length;i++){
    const a=stops[i-1],b=stops[i];
-   edges.push({...e,from:a.node,to:b.node,points:subcurve(e.points,a.t,b.t)});
+   edges.push({...e,from:a.node,to:b.node,points:subcurve(e.points,a.t,b.t),accessLo:a.t,accessHi:b.t});
   }
  }
  return edges;
@@ -468,7 +468,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
   if(!nativeDirectionAllowed(link,reverse))continue;
    const motion=makeMotionCurve(reverse?link.points.slice().reverse():link.points);
   if(!adjacency.has(from))adjacency.set(from,[]);
-  adjacency.get(from).push({to,id:link.id,motion});
+  adjacency.get(from).push({to,id:link.id,motion,profile:link.profile,reverse,t0:reverse?(link.accessHi??1):(link.accessLo??0),t1:reverse?(link.accessLo??0):(link.accessHi??1)});
    if(!adjacency.has(to))adjacency.set(to,[]);
  }
  const departures=new Map(),arrivals=new Map();
@@ -491,7 +491,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
      const key=a.k+':'+b.k,length=a.parts.reduce((n,p)=>n+p.length,0)+d+b.parts.reduce((n,p)=>n+p.length,0),minutes=length*10,old=nativeTransitions.get(key);
      if(old&&old.minutes<=minutes)continue;
      const motion=makeMotionChain([...a.parts,...middle.map(e=>e.motion),...b.parts]);
-     nativeTransitions.set(key,{motion,minutes,id:middle[0].id,edgeIds:middle.map(e=>e.id)});
+     nativeTransitions.set(key,{motion,minutes,id:middle[0].id,edgeIds:middle.map(e=>e.id),...(!a.parts.length&&!b.parts.length&&middle.every(e=>!e.profile)?{lanePieces:middle.map(e=>({edge:e.id,reverse:e.reverse,t0:e.t0,t1:e.t1,length:e.motion.length}))}:{})});
     }
    }
    if(node!==source&&tileBinding.has(node)&&arrivals.has(node))continue;
