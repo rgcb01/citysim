@@ -42,9 +42,9 @@ import {makeNativeSandbox} from './visual-lab.mjs';
 {
  const engine=createEngine(128),s=makeNativeSandbox(engine.fresh),c=64;
  const a=p(c-3,c-2),b=p(c+3,c-2),d=p(c-3,c+2),e=p(c+3,c+2);
- for(const [x,y] of [[a,b],[a,d],[d,e]]){
-  const result=engine.buildNativeConnection(s,x,y);assert.equal(result.error,null,result.error);
- }
+ const first=engine.buildNativeConnection(s,a,b);assert.equal(first.error,null,first.error);
+ const second=engine.buildNativeConnection(s,first.from,d);assert.equal(second.error,null,second.error);
+ const third=engine.buildNativeConnection(s,second.to,e);assert.equal(third.error,null,third.error);
  assert.equal(engine.detectNativeBlocks(s).length,0);
  const start=p(c+2,c-2),raw=p(c+2.13,c+2.07),g=nativeBlockClosure(s.roadTopology.nativeLinks,raw,start);
  assert.equal(g.kind,'closure');near(g.point.x,c+2);near(g.point.y,c+2);
