@@ -1,3 +1,4 @@
+import './road-native-control-test.mjs';
 import './road-native-reservation-test.mjs';
 import './road-native-lane-motion-test.mjs';
 import './road-native-lane-test.mjs';

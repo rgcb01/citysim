@@ -14,7 +14,7 @@ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' != '+b);
  assert.ok(!conflicts.get('a').has('c'));assert.ok(!conflicts.get('a').has('d'));
  const trip=id=>({purpose:'work',start:10,end:20,segmentEnds:[20],segmentMotion:[10],nativeEvents:[{id,node:id==='d'?'other':'n',start:{segment:0,fraction:.2},end:{segment:0,fraction:.6}}]});
  const routines=['a','b','c','d'].map((id,i)=>({citizen:{id:i},trips:[trip(id),{purpose:'home',start:21,end:26,segmentEnds:[26]}]}));
- const result=reserveNativeMovements(routines,network),[ra,rb,rc,rd]=result.reservations;
+ const result=reserveNativeMovements(routines,network),[ra,rb,rc,rd]=['a','b','c','d'].map(id=>result.reservations.find(r=>r.id===id));
  near(ra.start,12);near(rb.start,16.65);near(rc.start,12);near(rd.start,12);
  near(result.delay,4.65);near(result.routines[1].trips[0].end,24.65);near(result.routines[1].trips[1].start,24.65);
  const held=result.routines[1].trips[0],clock=nativeReservationClock(held,14);assert.ok(clock.queued);near(clock.minute,12);
