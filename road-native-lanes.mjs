@@ -65,7 +65,7 @@ export function nativeLaneNetwork(links){
    for(const lane of exit)add(incoming[nearestRank(lane.rank,exit.length,incoming.length)],lane,node,turn);
   }
  }
- const result={lanes,connections,outgoing};cache.set(links,result);return result;
+ const result={lanes,connections,outgoing,junctions:geometry.hubs};cache.set(links,result);return result;
 }
 export function nativeLaneRoute(network,from,to){
  if(!network.lanes.has(from)||!network.lanes.has(to))return null;
