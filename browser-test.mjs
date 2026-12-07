@@ -514,6 +514,29 @@ try{
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')).worldTerrain),edited.worldTerrain);
  assert.deepEqual(errors,[]);await page.close();
  }
+ {
+ // Production entry, no legacy interception or pre-populated save.
+ const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/');
+ await page.locator('#pause').click();assert.ok(await page.locator('#city-road-shortcut').isVisible());
+ await page.locator('#save').click();
+ const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')));
+ const initial=await save();assert.equal(initial.nativeRoadOnly,true);assert.equal(initial.roadTopology.nativeLinks.length,1);
+ const box=await page.locator('#map').boundingBox(),cx=box.x+box.width/2,cy=box.y+box.height*.45;
+ const click=async(x,y)=>page.mouse.click(cx+(x-y)*24,cy+(x+y+1)*12);
+ for(const [x,y,k] of [[1,-1,'power'],[3,-1,'water']]){await selectBuildTool(page,k);await click(x,y);}
+ for(const [x,y,k] of [[1,1,'residential'],[2,1,'commercial'],[3,1,'industrial']]){await selectBuildTool(page,k);await page.locator('#zone-layout').selectOption('frontage');await page.locator('#zone-density').selectOption('1');await click(x,y);}
+ await page.locator('#save').click();const zoned=await save();
+ assert.equal(zoned.tiles[63*128+65].kind,'power');assert.equal(zoned.tiles[63*128+67].kind,'water');
+ assert.equal(zoned.tiles[65*128+65].zone,'residential');assert.equal(zoned.tiles[65*128+66].zone,'commercial');
+ await page.locator('#speed').click();await page.locator('#speed').click();await page.locator('#pause').click();
+ await page.waitForFunction(()=>{const el=document.getElementById('growth-notes');return el&&/1\/1/.test(el.textContent);},{},{timeout:60000});
+ await page.locator('#pause').click();await page.locator('#save').click();const grown=await save();
+ assert.ok(grown.tiles.some(t=>t.zone==='residential'&&t.kind));assert.ok(grown.pop>0);
+ await page.reload();await page.locator('#save').click();assert.ok((await save()).pop>0);
+ assert.deepEqual(errors,[]);await page.close();
+ console.log('Production playable city: default entry, starter native road, service placement, zoning, population and reload passed');
+ }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
  await focusPage.goto('http://127.0.0.1:8765/?lab=native');await focusPage.locator('#road-lab').waitFor({state:'visible'});
