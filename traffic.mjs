@@ -1,3 +1,4 @@
+import {reserveNativeMovements,nativeReservationClock} from './road-native-reservations.mjs';
 import {nativeLaneMotionPlan} from './road-native-lane-motion.mjs';
 import {graphDrivingNeighbors,graphMotionCurve,nativeTrafficTransition,hasNativeTraffic,nativePort,nativeLanes} from './road-runtime.mjs';
 import {sampleMotionCurve} from './road-motion.mjs';
@@ -295,7 +296,7 @@ export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),r
   const sum=segments?.reduce((n,e)=>n+e.minutes,0)||1;
   let cursor=departure;
   const segmentEnds=segments?segments.map(e=>{e.minutes=e.minutes/sum*duration;return cursor+=e.minutes;}):null;
-  trips.push({purpose,path:route,start:departure,end:departure+duration,...(segments?{segments,segmentEnds}:{}),...(curves.some(Boolean)?{curves}:{}),...(hasNative?{native}:{}),...(connectors.some(Boolean)?{connectors:connectors.map(v=>v?.id??null)}:{}),...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
+  trips.push({purpose,path:route,start:departure,end:departure+duration,...(segments?{segments,segmentEnds}:{}),...(curves.some(Boolean)?{curves}:{}),...(hasNative?{native}:{}),...(lanePlan?.events.length?{nativeEvents:lanePlan.events}:{}),...(connectors.some(Boolean)?{connectors:connectors.map(v=>v?.id??null)}:{}),...(route.some(k=>validRoadAnchor(state?.tiles?.[k]?.roadAnchor)||state?.tiles?.[k]?.gradeLinks?.length)?{points:route.map(k=>roadPoint(state,k))}:{})});return departure+duration;};
  const wc=walkCache??(state?.tiles?.some(t=>t.kind==='footpath')?new Map():null);
  const workWalk=wc&&work?chooseWalkingPath(state,c.home,c.job,c.route,wc):null,shopWalk=wc&&shop?chooseWalkingPath(state,c.home,c.shop,c.shoppingRoute,wc):null;
  if(work&&(workWalk||!directed||legalRoute(c.route)&&legalRoute([...c.route].reverse()))){const depart=390+offset(c.id,13,90),arrive=add('work',c.route,depart,false,workWalk);add('home',c.route,Math.max(arrive+480,960+offset(c.id,91,90)),true,workWalk);}
@@ -490,7 +491,8 @@ export function commuterPool(state,limit=MAX_VISIBLE_CARS){
  const firstForecast=forecastLoad(state,initial,state.size||Math.sqrt(state.tiles?.length||576),rings);
  const baseline=rerouteCitizens(state,initial,firstForecast);
  const forecast=baseline===initial?firstForecast:forecastLoad(state,baseline,firstForecast.N,rings);
- const routines=baseline.map(r=>({citizen:r.citizen,trips:congestedRoutine(r.trips,forecast)}));
+ const reserved=reserveNativeMovements(baseline.map(r=>({citizen:r.citizen,trips:congestedRoutine(r.trips,forecast)})),nativeLanes(state)),routines=reserved.routines;
+ forecast.nativeReservations=reserved.reservations;forecast.nativeJunctionDelay=reserved.delay;
  let workDelay=0,workMinutes=0,plannedWorkMinutes=0,workers=0;
  for(let i=0;i<routines.length;i++){
   const free=baseline[i].trips,actual=routines[i].trips;
@@ -511,6 +513,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  minute=((minute%1440)+1440)%1440;
  const status=routineAt(c,minute,trips),trip=status.trip;
  if(!trip||trip.mode==='walk'||trip.path.length<2)return null;
+ const clock=nativeReservationClock(trip,minute);minute=clock.minute;
  const path=trip.path,steps=path.length-1;let i,alpha;
  if(trip.segmentEnds?.length){i=trip.segmentEnds.findIndex(end=>minute<end);if(i<0)i=steps-1;const start=i?trip.segmentEnds[i-1]:trip.start;alpha=Math.max(0,Math.min(1,(minute-start)/(trip.segmentEnds[i]-start)));}
  else{const t=status.progress*steps;i=Math.min(steps-1,Math.floor(t));alpha=t-i;}
@@ -518,11 +521,11 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const distance=Math.max(Math.abs(a%N-b%N),Math.abs(Math.floor(a/N)-Math.floor(b/N)));if(!trip.connectors?.[i]&&distance!==1&&!(distance>=2&&distance<=MAX_GRADE_SPAN&&trip.points&&(a%N===b%N||Math.floor(a/N)===Math.floor(b/N))))return null;
  const ax=trip.points?.[i]?.x??a%N+.5,ay=trip.points?.[i]?.y??Math.floor(a/N)+.5,bx=trip.points?.[i+1]?.x??b%N+.5,by=trip.points?.[i+1]?.y??Math.floor(b/N)+.5,dx=bx-ax,dy=by-ay;
  const e=trip.segments?.[i],wait=trip.segmentWait?.[i]||0,motion=trip.segmentMotion?.[i]||0;
- let queued=false;
+ let queued=clock.queued;
  if(wait>0&&motion>0){
   const elapsed=alpha*(motion+wait),approach=motion*.8;
-  queued=elapsed>=approach&&elapsed<approach+wait;
-  alpha=elapsed<approach?elapsed/motion:queued?.8:(elapsed-wait)/motion;
+  const legacyQueued=elapsed>=approach&&elapsed<approach+wait;queued=queued||legacyQueued;
+  alpha=elapsed<approach?elapsed/motion:legacyQueued?.8:(elapsed-wait)/motion;
  }
  if(e?.transition==="entry")alpha=.65*alpha+.35*alpha*alpha;
  else if(e?.transition==="exit")alpha=1.35*alpha-.35*alpha*alpha;
