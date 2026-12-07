@@ -513,9 +513,36 @@ try{
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-v1')).worldTerrain),edited.worldTerrain);
  assert.deepEqual(errors,[]);await page.close();
  }
+ {
+ const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:8765/');await page.locator('#road-lab').waitFor({state:'visible'});
+ assert.equal(await page.locator('#lab-case').inputValue(),'n1-sandbox');
+ assert.equal(await page.locator('#graph-connect').getAttribute('aria-pressed'),'true');
+ const box=await page.locator('#map').boundingBox(),cx=box.x+box.width/2,cy=box.y+box.height/2,z=2.8*Math.min(box.width/1600,box.height/1000);
+ const click=(x,y)=>page.mouse.click(cx+(x-y)*24*z,cy+(x+y)*12*z);
+ await page.locator('#native-cross-section').selectOption('avenue');
+ await click(-3,0);await page.mouse.move(cx+3*24*z,cy+3*12*z);
+ await click(3,.1);assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await page.locator('#native-cross-section').selectOption('street');
+ await click(0,-3);await click(0,3);assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await page.locator('#sandbox-save').click();
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-native-sandbox-v1')));
+ const saved=await read();assert.equal(saved.roadTopology.nativeLinks.length,4);assert.equal(saved.citizens.length,0);assert.ok(saved.roadTopology.nativeLinks.filter(e=>e.section==='avenue').every(e=>e.points.every(p=>Math.abs(p.y-64)<1e-5)));
+ await page.reload();await page.locator('#sandbox-save').click();const restored=await read();assert.deepEqual(restored.roadTopology.nativeLinks,saved.roadTopology.nativeLinks);
+ const edge=restored.roadTopology.nativeLinks.filter(e=>e.section==='avenue').sort((a,b)=>b.points[3].x-a.points[3].x)[0];
+ const m=edge.points.reduce((p,v,i)=>({x:p.x+v.x*[.125,.375,.375,.125][i],y:p.y+v.y*[.125,.375,.375,.125][i],z:p.z+v.z*[.125,.375,.375,.125][i]}),{x:0,y:0,z:0});
+ const newBox=await page.locator('#map').boundingBox(),newZoom=2.8*Math.min(newBox.width/1600,newBox.height/1000);
+ const px=newBox.x+newBox.width/2+(m.x-m.y)*24*newZoom,py=newBox.y+newBox.height/2+((m.x+m.y-128)*12-m.z*27-1)*newZoom;
+ await page.locator('#graph-remove').click();await page.mouse.move(px,py);await page.mouse.click(px,py);assert.match(await page.locator('#notice').textContent(),/Connection removed/);
+ await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,3);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),null);
+ assert.deepEqual(errors,[]);await page.close();
+ console.log('Production sandbox: blank entry, build crossing, save, reload and demolition passed');
+ }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
- await focusPage.goto('http://127.0.0.1:8765/');await focusPage.locator('#road-lab').waitFor({state:'visible'});
+ await focusPage.goto('http://127.0.0.1:8765/?lab=native');await focusPage.locator('#road-lab').waitFor({state:'visible'});
  assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),14);
  assert.equal(await focusPage.locator('#construction-dock').isVisible(),false);assert.equal(await focusPage.locator('#pause').isDisabled(),true);
  assert.equal(await focusPage.locator('#graph-connect').isVisible(),true);assert.equal(await focusPage.locator('#graph-curve').isVisible(),true);

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {createEngine} from './simulation.mjs';
+import {makeNativeSandbox} from './visual-lab.mjs';
+import {syncCityRoadGraph} from './road-graph.mjs';
+const e=createEngine(128),s=makeNativeSandbox(e.fresh),c=s.size/2;
+assert.equal(s.nativeRoadOnly,true);assert.equal(s.constructionLab,true);
+assert.ok(s.tiles.every(t=>!t.kind&&!t.zone));assert.equal(s.citizens.length,0);
+assert.ok(s.worldTerrain);syncCityRoadGraph(s,{enable:true});
+const a=e.buildNativeConnection(s,{x:c-3,y:c,z:0},{x:c+3,y:c,z:0},{section:'avenue'});assert.equal(a.error,null,a.error);
+const b=e.buildNativeConnection(s,{x:c,y:c-3,z:0},{x:c,y:c+3,z:0},{section:'street'});assert.equal(b.error,null,b.error);
+assert.equal(s.roadTopology.nativeLinks.length,4);
+assert.ok(s.tiles.every(t=>t.kind!=='road'));
+const restored=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(restored);assert.equal(restored.roadTopology.nativeLinks.length,4);
+assert.equal(restored.constructionLab,true);assert.equal(restored.nativeRoadOnly,true);
+assert.ok(e.removeNativeConnection(restored,restored.roadTopology.nativeLinks[0].id));
+assert.equal(restored.roadTopology.nativeLinks.length,3);
+console.log('Native sandbox: blank world, real roads, intersection, persistence and demolition passed');

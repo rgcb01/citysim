@@ -463,3 +463,12 @@ export function makeRoadLab(fresh,fixture=LAB_ID,prepareCity=null){
  path(13,13,seq(-5,5,x=>[x,0,Math.abs(x)>=4?0:Math.abs(x)===3?-1:-2]).filter(p=>p[0]!==0));
  return s;
 }
+
+// Free construction uses the exact same native world and production tools as
+// the fixed fixture, but contains no authored roads, buildings or citizens.
+export const NATIVE_SANDBOX_CASE={id:'n1-sandbox',name:'Free construction',x:0,y:0,zoom:2.8,notes:'Blank world · build any road · no simulation or budget limit.'};
+export function makeNativeSandbox(fresh,seed='native-sandbox'){
+ const s=fresh(seed);for(const t of s.tiles){t.kind=null;t.zone=null;delete t.roadType;}
+ delete s.roadTopology;delete s.roadGeometry;s.nativeRoadOnly=true;s.constructionLab=true;s.money=1e12;s.pop=0;s.citizens=[];s.minute=720;
+ initializeWorldTerrain(s);return s;
+}

@@ -1,3 +1,5 @@
+import './road-native-guide-test.mjs';
+import './native-sandbox-test.mjs';
 import './road-native-control-test.mjs';
 import './road-native-reservation-test.mjs';
 import './road-native-lane-motion-test.mjs';
