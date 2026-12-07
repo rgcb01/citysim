@@ -529,8 +529,12 @@ try{
  await page.locator('#sandbox-save').click();
  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-native-sandbox-v1')));
  const saved=await read();assert.equal(saved.roadTopology.nativeLinks.length,4);assert.equal(saved.citizens.length,0);assert.ok(saved.roadTopology.nativeLinks.filter(e=>e.section==='avenue').every(e=>e.points.every(p=>Math.abs(p.y-64)<1e-5)));
- await page.reload();await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,4);
- await page.locator('#graph-remove').click();await click(2,0);assert.match(await page.locator('#notice').textContent(),/Connection removed/);
+ await page.reload();await page.locator('#sandbox-save').click();const restored=await read();assert.deepEqual(restored.roadTopology.nativeLinks,saved.roadTopology.nativeLinks);
+ const edge=restored.roadTopology.nativeLinks.filter(e=>e.section==='avenue').sort((a,b)=>b.points[3].x-a.points[3].x)[0];
+ const m=edge.points.reduce((p,v,i)=>({x:p.x+v.x*[.125,.375,.375,.125][i],y:p.y+v.y*[.125,.375,.375,.125][i],z:p.z+v.z*[.125,.375,.375,.125][i]}),{x:0,y:0,z:0});
+ const newBox=await page.locator('#map').boundingBox(),newZoom=2.8*Math.min(newBox.width/1600,newBox.height/1000);
+ const px=newBox.x+newBox.width/2+(m.x-m.y)*24*newZoom,py=newBox.y+newBox.height/2+((m.x+m.y-128)*12-m.z*27-1)*newZoom;
+ await page.locator('#graph-remove').click();await page.mouse.move(px,py);await page.mouse.click(px,py);assert.match(await page.locator('#notice').textContent(),/Connection removed/);
  await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,3);
  assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),null);
  assert.deepEqual(errors,[]);await page.close();
