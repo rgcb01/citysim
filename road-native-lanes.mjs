@@ -19,9 +19,9 @@ function classify(a,b){
  if(Math.abs(angle)>Math.PI*5/6)return null;
  return Math.abs(angle)<=Math.PI/6?'straight':angle>0?'right':'left';
 }
-function connector(a,b,node,turn){
+function connector(a,b,node,turn,taper){
  const p=sampleNativeLane(a,1),q=sampleNativeLane(b,0),u=directionAt(a,a.end),v=directionAt(b,b.start);
- const h=Math.hypot(q.x-p.x,q.y-p.y)/3;
+ const h=taper?Math.abs((q.x-p.x)*u.x+(q.y-p.y)*u.y)/3:Math.hypot(q.x-p.x,q.y-p.y)/3;
  return {id:a.id+'>'+b.id,node,from:a.id,to:b.id,turn,points:[p,{x:p.x+u.x*h,y:p.y+u.y*h,z:p.z},{x:q.x-v.x*h,y:q.y-v.y*h,z:q.z},q]};
 }
 function nearestRank(index,fromCount,toCount){
@@ -30,7 +30,7 @@ function nearestRank(index,fromCount,toCount){
 }
 export function nativeLaneNetwork(links){
  if(cache.has(links))return cache.get(links);
- const geometry=nativeJunctionGeometry(links),lanes=new Map(),nodes=new Map(),connections=[],outgoing=new Map();
+ const geometry=nativeJunctionGeometry(links),taperNodes=new Set(geometry.hubs.filter(h=>h.taper).map(h=>h.id)),lanes=new Map(),nodes=new Map(),connections=[],outgoing=new Map();
  function endpoint(id){if(!nodes.has(id))nodes.set(id,{incoming:new Map(),outgoing:new Map()});return nodes.get(id);}
  for(const e of links){
   if(e.profile)continue;
@@ -41,7 +41,7 @@ export function nativeLaneNetwork(links){
    const from=reverse?e.to:e.from,to=reverse?e.from:e.to,group=e.id+(reverse?':r':':f'),list=[];
    for(let rank=0;rank<count;rank++){
     const offset=(section.halfWidth-(rank+.5)*section.laneWidth)*(reverse?-1:1);
-    const lane={id:group+':'+rank,edge:e.id,from,to,rank,count,reverse,offset,start:reverse?hi:lo,end:reverse?lo:hi,sample:planar};
+    const lane={id:group+':'+rank,edge:e.id,from,to,rank,count,reverse,offset,start:reverse?hi:lo,end:reverse?lo:hi,sample:planar,tapers:geometry.tapers.get(e.id)||[]};
     lanes.set(lane.id,lane);outgoing.set(lane.id,[]);list.push(lane);
    }
    endpoint(from).outgoing.set(group,list);endpoint(to).incoming.set(group,list);
@@ -49,7 +49,7 @@ export function nativeLaneNetwork(links){
  }
  function add(a,b,node,turn){
   if(outgoing.get(a.id).some(c=>c.to===b.id))return;
-  const c=connector(a,b,node,turn);connections.push(c);outgoing.get(a.id).push(c);
+  const c=connector(a,b,node,turn,taperNodes.has(node));connections.push(c);outgoing.get(a.id).push(c);
  }
  for(const [node,groups] of nodes){
   for(const incoming of groups.incoming.values())for(const exit of groups.outgoing.values()){
