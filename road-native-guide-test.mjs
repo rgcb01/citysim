@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {nativeDraftGuides} from './road-native-guides.mjs';
+import {nativeDraftGuides,nativeCurveGuides} from './road-native-guides.mjs';
 const p=(x,y,z=0)=>({x,y,z}),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b);
 const e={id:'road',points:[p(0,0),p(2,0),p(4,0),p(6,0)]};
 {
@@ -16,3 +16,15 @@ const e={id:'road',points:[p(0,0),p(2,0),p(4,0),p(6,0)]};
  const high={...e,points:e.points.map(q=>({...q,z:1}))};assert.equal(nativeDraftGuides([high],p(3.4,4.1)).kind,null);
 }
 console.log('Native drafting: angles, free placement, block guides, alignment and elevation isolation passed');
+
+{
+ const a=p(6,0),b=p(10,2),g=nativeCurveGuides([e],p(8,.12),a,b);
+ assert.equal(g.kind,'tangent');near(g.point.y,0);assert.ok(g.guides.some(v=>v.active));
+ const end={id:'end',points:[p(10,2),p(11,3),p(12,4),p(13,5)]};
+ const both=nativeCurveGuides([e,end],p(8.1,.08),a,b);
+ assert.equal(both.kind,'double-tangent');near(both.point.x,8);near(both.point.y,0);
+ assert.equal(nativeCurveGuides([e,end],p(8.1,.08),a,b,{disabled:true}).kind,null);
+ assert.equal(nativeCurveGuides([e],p(5,0),a,b).kind,null);
+ assert.equal(nativeCurveGuides([e],p(8,0),a,p(10,2,1)).kind,null);
+}
+console.log('Native curve control: exact single and double tangents, validity and bypass passed');
