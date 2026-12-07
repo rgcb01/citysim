@@ -23,12 +23,22 @@ jobs:
         run: npm install --no-save --package-lock=false playwright@1.51.1
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Test city in real browser
+      - name: Assemble complete production site
+        run: |
+          mkdir site
+          cp *.html *.css site/
+          for file in *.mjs; do
+            case "$file" in
+              test.mjs|*-test.mjs|browser-test.mjs) ;;
+              *) cp "$file" site/ ;;
+            esac
+          done
+          touch site/.nojekyll
+      - name: Test the exact Pages artifact in real browser
+        env:
+          CITYSIM_SITE_DIR: site
         run: node browser-test.mjs
       - uses: actions/configure-pages@v5
-      - run: |
-          mkdir site
-          cp index.html style.css app.mjs simulation.mjs terrain.mjs traffic.mjs overlays.mjs road-geometry.mjs visual-lab.mjs road-graph.mjs road-runtime.mjs road-motion.mjs road-intersections.mjs road-clearance.mjs construction-space.mjs road-native.mjs graph-lab-model.mjs graph-lab.html graph-lab.mjs site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
