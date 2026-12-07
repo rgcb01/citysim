@@ -1,3 +1,4 @@
+import {nativeSection,validNativeSection} from './road-cross-section.mjs';
 import {tunnelVolume,tunnelAccessCut} from './road-tunnel-geometry.mjs';
 import {validRoadPiers} from './bridge-support-geometry.mjs';
 import {makeMotionCurve,makeMotionChain} from './road-motion.mjs';
@@ -288,10 +289,11 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
    validated=horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
   }
   if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
+  if(!validNativeSection(e.section)||e.profile&&e.section!==undefined&&e.section!=='street')continue;
   const points=e.points.map(copy);
   if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
-  graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*roadHalfWidth.citystreet,controls:points.slice(1,3)});
-  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(elevated?{profile:e.profile}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
+  graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*nativeSection(e).halfWidth,controls:points.slice(1,3)});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
  }
  const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
  for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);

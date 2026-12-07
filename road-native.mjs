@@ -1,3 +1,4 @@
+import {nativeSection,nativeRoadReserve,validNativeSection} from './road-cross-section.mjs';
 import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
 import {planNativeTunnelApproach} from './road-tunnel-approach.mjs';
 import {tunnelVolume,tunnelAccessCut} from './road-tunnel-geometry.mjs';
@@ -37,6 +38,7 @@ function nearbyPathDistances(graph,data,starts){
  }));
 }
 export function planNativeConnection(state,from,to,options=null){
+ if(!validNativeSection(options?.section)||options?.profile&&options?.section&&options.section!=='street')return {error:'Choose a valid surface road section; vertical roads currently use Street',cost:0};
  if(options?.profile==='tunnel-approach'){
   const p=planNativeTunnelApproach(state,from,to);if(p.error||p.requiresDrainage)return p;
   const fail=error=>({...p,error,cost:0});
@@ -100,7 +102,7 @@ export function planNativeConnection(state,from,to,options=null){
   try{
    const candidate=createRoadGraph(data);for(const p of freeNodes)candidate.addNode(p,p.id);
    candidate.addEdge(from,to,{id,kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
-   if(roadConflicts(candidate,id,{radiusForEdge:v=>nativeIds.has(v.id)||v.id===id?RESERVE:v.width/2+.08}).length)return fail('Tunnel needs clearance from other roads');
+   if(roadConflicts(candidate,id,{radiusForEdge:v=>v.id===id?RESERVE:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Tunnel needs clearance from other roads');
   }catch(err){return fail('Cannot validate tunnel: '+err.message);}
   if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
   const cost=Math.ceil(length*roadTypes.citystreet.cost*4+terrain.solidVolume*75);
@@ -130,7 +132,7 @@ export function planNativeConnection(state,from,to,options=null){
    const candidate=createRoadGraph(data);
    for(const p of freeNodes)candidate.addNode(p,p.id);
    candidate.addEdge(from,to,{id,kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
-   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,data,[from,to]),radiusForEdge:v=>nativeIds.has(v.id)||v.id===id?RESERVE:v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
+   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,data,[from,to]),radiusForEdge:v=>v.id===id?RESERVE:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
   }catch(err){return fail('Cannot validate elevated connection: '+err.message);}
   if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
   const supports=ramp?{piers:[],cost:0}:planBridgePiers(state,points);
@@ -183,20 +185,20 @@ export function planNativeConnection(state,from,to,options=null){
    if(cuts.get(e.id)?.length){candidate.removeEdge(e.id);splitLink(e,cuts.get(e.id),false);}
    else nextLinks.push(e);
   }
-  const incomingLink={id,from,to,kind:'citystreet',points};
+  const incomingLink={id,from,to,kind:'citystreet',points,...(options?.section&&options.section!=='street'?{section:options.section}:{})};
   if(incoming.length)splitLink(incomingLink,incoming,true);
   else {nextLinks.push(incomingLink);newIds.push(id);}
   const changed=new Set([...cuts].filter(([,list])=>list.length).map(([key])=>key).concat(newIds)),existing=new Set(data.edges.map(e=>e.id));
   for(const e of nextLinks)if(changed.has(e.id)||!existing.has(e.id))
-   candidate.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*RESERVE-.16,controls:e.points.slice(1,3)});
+   candidate.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*nativeSection(e).halfWidth,controls:e.points.slice(1,3)});
   const allNative=new Set(nextLinks.map(e=>e.id)),created=new Set(newIds),snapshot=candidate.serialize();
   const preexisting={edges:snapshot.edges.filter(e=>!created.has(e.id))};
   for(const edgeId of newIds){
    const e=nextLinks.find(v=>v.id===edgeId);
-   if(roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?RESERVE:v.width/2+.08}).length)return fail('Road footprints overlap outside a junction');
+   if(roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?nativeRoadReserve(nextLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Road footprints overlap outside a junction');
   }
  }catch(err){return fail('Cannot validate connection: '+err.message);}
- const cells=[],footprint=roadLandFootprint(points);
+ const cells=[],footprint=roadLandFootprint(points,nativeRoadReserve(options));
  if(oldLinks.some(e=>(e.piers||[]).some(p=>roadIntersectsPolygon(footprint.shape,pierVolume(e.points,p).polygon))))return fail('Connection intersects a bridge pier');
  if(nativeBuildingRoadObstacles(state,footprint.shape).length)return fail('Connection intersects a native building');
  if(nativeParcelRoadObstacles(state,footprint.shape).length)return fail('Connection intersects a native parcel');
@@ -207,7 +209,7 @@ export function planNativeConnection(state,from,to,options=null){
   cells.push({k,mask});
  }
  if(nextLinks.length>2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
- const cost=Math.ceil(length*roadTypes.citystreet.cost);
+ const cost=Math.ceil(length*roadTypes.citystreet.cost*nativeSection(options).costFactor);
  if(state.money<cost)return fail('Not enough funds');
  return {error:null,id,from,to,points,cost,cells,freeNodes,nextId,nextLinks,junctions,newIds};
 }

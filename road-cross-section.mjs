@@ -1,0 +1,17 @@
+// One authoritative cross section for native road geometry, costs and
+// occupancy. Width units match the continuous world; not physical meters.
+// Existing untyped links retain the original .27 half width.
+export const NATIVE_ROAD_SECTIONS=Object.freeze({
+ street:Object.freeze({id:'street',lanes:2,median:0,laneWidth:.27,halfWidth:.27,costFactor:1}),
+ avenue:Object.freeze({id:'avenue',lanes:4,median:0,laneWidth:.24,halfWidth:.48,costFactor:1.8}),
+ boulevard:Object.freeze({id:'boulevard',lanes:4,median:.18,laneWidth:.24,halfWidth:.57,costFactor:2.2}),
+ arterial:Object.freeze({id:'arterial',lanes:6,median:.18,laneWidth:.24,halfWidth:.81,costFactor:3})
+});
+export const validNativeSection=id=>id===undefined||typeof id==='string'&&Object.hasOwn(NATIVE_ROAD_SECTIONS,id);
+export const nativeSection=link=>NATIVE_ROAD_SECTIONS[validNativeSection(link?.section)?link?.section??'street':'street'];
+export const nativeRoadReserve=link=>nativeSection(link).halfWidth+.13;
+export function laneSeparators(link){
+ const s=nativeSection(link),out=[];
+ for(const side of [-1,1])for(let i=1;i<s.lanes/2;i++)out.push(side*(s.median/2+i*s.laneWidth));
+ return out;
+}
