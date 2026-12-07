@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {nativeDraftGuides} from './road-native-guides.mjs';
+const p=(x,y,z=0)=>({x,y,z}),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b);
+const e={id:'road',points:[p(0,0),p(2,0),p(4,0),p(6,0)]};
+{
+ const g=nativeDraftGuides([],p(5,.14),p(0,0));near(g.point.y,0);assert.equal(g.kind,'angle');assert.ok(g.guides.some(v=>v.active));
+ const d=nativeDraftGuides([],p(3,3.1),p(0,0));near(d.point.x,d.point.y);assert.equal(d.kind,'diagonal');
+ const free=nativeDraftGuides([],p(5,1.3),p(0,0));assert.equal(free.kind,null);
+ const off=nativeDraftGuides([e],p(6.1,4.1),p(0,0),{disabled:true});near(off.point.y,4.1);assert.equal(off.guides.length,0);
+}
+{
+ const b=nativeDraftGuides([e],p(3.4,4.1));near(b.point.y,4);assert.equal(b.kind,'block');
+ const a=nativeDraftGuides([e],p(6.1,2));near(a.point.x,6);assert.equal(a.kind,'alignment');
+ const joint=nativeDraftGuides([e],p(6.1,4.1),p(6,0));near(joint.point.x,6);near(joint.point.y,4);assert.equal(joint.kind,'block');
+ const bridge={...e,profile:'elevated'};assert.equal(nativeDraftGuides([bridge],p(3.4,4.1)).kind,null);
+ const high={...e,points:e.points.map(q=>({...q,z:1}))};assert.equal(nativeDraftGuides([high],p(3.4,4.1)).kind,null);
+}
+console.log('Native drafting: angles, free placement, block guides, alignment and elevation isolation passed');
