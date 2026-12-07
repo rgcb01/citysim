@@ -6,7 +6,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import {createEngine} from './simulation.mjs';
 const {fresh,place,buildArea,tick,id}=createEngine(24),largeId=(x,y)=>(y+52)*128+x+52;
-const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1'],{stdio:'ignore'});
+const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1'],{stdio:'ignore',cwd:process.env.CITYSIM_SITE_DIR||process.cwd()});
 let browser;
 // Keep historical browser regression coverage in the test harness only.
 // The production client has no URL switch enabling legacy road construction.
