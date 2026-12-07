@@ -230,3 +230,35 @@ export function removeNativeConnection(state,id){
  if(removed.some(e=>e.profile==='tunnel-access')&&state.worldTerrain)state.worldTerrain={...state.worldTerrain,revision:state.worldTerrain.revision+1};
  syncCityRoadGraph(state,{enable:true,rebuild:true});return true;
 }
+
+// Cross-section edits retain every persistent node, curve and edge ID.
+// Validate the replacement envelope before touching the authoritative graph.
+export function planNativeRoadSection(state,id,section){
+ const fail=error=>({error,cost:0});
+ if(typeof section!=='string'||!validNativeSection(section))return fail('Choose a valid road cross section');
+ const links=state.roadTopology?.nativeLinks||[],old=links.find(e=>e.id===id);
+ if(!old||old.profile)return fail('Choose an existing surface road');
+ if(nativeSection(old).id===section)return fail('Road already has this section');
+ const replacement={...old};if(section==='street')delete replacement.section;else replacement.section=section;
+ if(nativeOneWay(old)&&nativeSection(replacement).median>0)return fail('Median roads require two-way traffic');
+ const radius=nativeRoadReserve(replacement),points=old.points,N=state.size||Math.sqrt(state.tiles.length);
+ const footprint=roadLandFootprint(points,radius);
+ if(radius>nativeRoadReserve(old)){
+  if(links.some(e=>(e.piers||[]).some(p=>roadIntersectsPolygon(footprint.shape,pierVolume(e.points,p).polygon))))return fail('Wider road intersects a bridge pier');
+  if(nativeBuildingRoadObstacles(state,footprint.shape).length)return fail('Wider road intersects a native building');
+  if(nativeParcelRoadObstacles(state,footprint.shape).length)return fail('Wider road intersects a native parcel');
+  for(const {x,y} of footprint.cells){if(x<0||y<0||x>=N||y>=N)return fail('Wider road leaves the map');if(landCellConflict(state.tiles[y*N+x],{road:true,z:points[0].z})||!worldCellIsLevel(state,x,y,points[0].z))return fail('Wider road needs clear level land');}
+  try{
+   const runtime=roadRuntime(state)||reconcileRoadTopology({...state}),data=runtime.graph.serialize(),graph=createRoadGraph(data),byId=new Map(links.map(e=>[e.id,e]));byId.set(id,replacement);
+   if(roadConflicts(graph,id,{junctionDistances:nearbyPathDistances(graph,{edges:data.edges.filter(e=>e.id!==id)},[old.from,old.to]),radiusForEdge:e=>byId.has(e.id)?nativeRoadReserve(byId.get(e.id)):e.width/2+.08}).length)return fail('Wider road overlaps another road outside a junction');
+  }catch(err){return fail('Cannot validate road section: '+err.message);}
+ }
+ const cost=Math.ceil(makeMotionCurve(points).length*roadTypes.citystreet.cost*Math.max(0,nativeSection(replacement).costFactor-nativeSection(old).costFactor));
+ if(state.money<cost)return fail('Not enough funds');
+ return {error:null,id,points,section,replacement,cost};
+}
+export function commitNativeRoadSection(state,id,section){
+ const p=planNativeRoadSection(state,id,section);if(p.error)return p;
+ const topology=state.roadTopology;state.roadTopology={...topology,nativeLinks:topology.nativeLinks.map(e=>e.id===id?p.replacement:e)};
+ state.money-=p.cost;syncCityRoadGraph(state,{enable:true,rebuild:true});return p;
+}
