@@ -1,4 +1,4 @@
-import {nativeSection,nativeRoadReserve,validNativeSection} from './road-cross-section.mjs';
+import {nativeSection,nativeRoadReserve,validNativeSection,validNativeDirection,nativeOneWay} from './road-cross-section.mjs';
 import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
 import {planNativeTunnelApproach} from './road-tunnel-approach.mjs';
 import {tunnelVolume,tunnelAccessCut} from './road-tunnel-geometry.mjs';
@@ -38,6 +38,7 @@ function nearbyPathDistances(graph,data,starts){
  }));
 }
 export function planNativeConnection(state,from,to,options=null){
+ if(!validNativeDirection(options?.direction)||nativeOneWay(options)&&(options?.profile||nativeSection(options).median>0))return {error:'One-way roads require a surface street or avenue without median',cost:0};
  if(!validNativeSection(options?.section)||options?.profile&&options?.section&&options.section!=='street')return {error:'Choose a valid surface road section; vertical roads currently use Street',cost:0};
  if(options?.profile==='tunnel-approach'){
   const p=planNativeTunnelApproach(state,from,to);if(p.error||p.requiresDrainage)return p;
@@ -185,12 +186,12 @@ export function planNativeConnection(state,from,to,options=null){
    if(cuts.get(e.id)?.length){candidate.removeEdge(e.id);splitLink(e,cuts.get(e.id),false);}
    else nextLinks.push(e);
   }
-  const incomingLink={id,from,to,kind:'citystreet',points,...(options?.section&&options.section!=='street'?{section:options.section}:{})};
+  const incomingLink={id,from,to,kind:'citystreet',points,...(nativeOneWay(options)?{direction:'forward'}:{}),...(options?.section&&options.section!=='street'?{section:options.section}:{})};
   if(incoming.length)splitLink(incomingLink,incoming,true);
   else {nextLinks.push(incomingLink);newIds.push(id);}
   const changed=new Set([...cuts].filter(([,list])=>list.length).map(([key])=>key).concat(newIds)),existing=new Set(data.edges.map(e=>e.id));
   for(const e of nextLinks)if(changed.has(e.id)||!existing.has(e.id))
-   candidate.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*nativeSection(e).halfWidth,controls:e.points.slice(1,3)});
+   candidate.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:e.points.slice(1,3)});
   const allNative=new Set(nextLinks.map(e=>e.id)),created=new Set(newIds),snapshot=candidate.serialize();
   const preexisting={edges:snapshot.edges.filter(e=>!created.has(e.id))};
   for(const edgeId of newIds){
