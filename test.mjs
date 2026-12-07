@@ -1,3 +1,4 @@
+import './road-native-upgrade-test.mjs';
 import './sandbox-history-test.mjs';
 import './road-native-guide-test.mjs';
 import './native-sandbox-test.mjs';
