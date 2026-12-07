@@ -536,6 +536,15 @@ try{
  const px=newBox.x+newBox.width/2+(m.x-m.y)*24*newZoom,py=newBox.y+newBox.height/2+((m.x+m.y-128)*12-m.z*27-1)*newZoom;
  await page.locator('#graph-remove').click();await page.mouse.move(px,py);await page.mouse.click(px,py);assert.match(await page.locator('#notice').textContent(),/Connection removed/);
  await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,3);
+ await page.locator('#sandbox-undo').click();await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,restored.roadTopology.nativeLinks);
+ await page.keyboard.press('Control+y');await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,3);
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,restored.roadTopology.nativeLinks);
+ await click(-3,0);await page.mouse.move(cx-3*24*z-2*24*z,cy-3*12*z+2*12*z);
+ assert.match(await page.locator('#notice').textContent(),/\d+\.\d+ u · \d+°/);
+ await click(-3,2);assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await click(-5,2);assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await page.keyboard.press('Escape');await page.locator('#sandbox-save').click();const chained=await read();assert.equal(chained.roadTopology.nativeLinks.length,6);
+ assert.equal(chained.roadTopology.nativeLinks.at(-2).to,chained.roadTopology.nativeLinks.at(-1).from);
  assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),null);
  assert.deepEqual(errors,[]);await page.close();
  console.log('Production sandbox: blank entry, build crossing, save, reload and demolition passed');
