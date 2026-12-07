@@ -12,6 +12,12 @@ export const nativeSection=link=>NATIVE_ROAD_SECTIONS[validNativeSection(link?.s
 export const nativeRoadReserve=link=>nativeSection(link).halfWidth+.13;
 export function laneSeparators(link){
  const s=nativeSection(link),out=[];
+ if(nativeOneWay(link)){for(let i=1;i<s.lanes;i++)out.push(-s.halfWidth+i*s.laneWidth);return out;}
  for(const side of [-1,1])for(let i=1;i<s.lanes/2;i++)out.push(side*(s.median/2+i*s.laneWidth));
  return out;
 }
+
+// Direction is relative to the stored alignment (first point to last).
+export const validNativeDirection=id=>id===undefined||id==='both'||id==='forward';
+export const nativeOneWay=link=>link?.direction==='forward';
+export const nativeDirectionAllowed=(link,reverse=false)=>!reverse||!nativeOneWay(link);
