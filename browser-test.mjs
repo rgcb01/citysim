@@ -530,7 +530,7 @@ try{
  assert.equal(zoned.tiles[63*128+65].kind,'power');assert.equal(zoned.tiles[63*128+67].kind,'water');
  assert.equal(zoned.tiles[65*128+65].zone,'residential');assert.equal(zoned.tiles[65*128+66].zone,'commercial');
  await page.locator('#speed').click();await page.locator('#speed').click();await page.locator('#pause').click();
- await page.waitForFunction(()=>{const el=document.getElementById('growth-notes');return el&&/1\/1/.test(el.textContent);},{},{timeout:60000});
+ await page.waitForFunction(()=>[...document.querySelectorAll('#metrics .metric')].some(el=>el.querySelector('small')?.textContent==='People'&&Number(el.querySelector('b')?.textContent)>0),{},{timeout:60000});
  await page.locator('#pause').click();await page.locator('#save').click();const grown=await save();
  assert.ok(grown.tiles.some(t=>t.zone==='residential'&&t.kind));assert.ok(grown.pop>0);
  await page.reload();await page.locator('#save').click();assert.ok((await save()).pop>0);
