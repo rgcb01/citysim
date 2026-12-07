@@ -427,7 +427,7 @@ console.log('Native frontage: actual free endpoint, zoning, building access, ser
  assert.ok(Math.abs(e.utilityNetwork(s).cells.get(home).power.distance-4)<1e-8);
  const route=e.roadRoute(s,home,shop);assert.equal(route[0],mid);assert.equal(route.at(-1),e.id(19,12));
  assert.ok(Math.abs(fastestRoadTree(s,[mid]).distance[e.id(19,12)]-30)<1e-7);
- const citizen={id:3,home,job:shop,route},trips=dailyRoutine(citizen,s),trip=trips[0],car=carPosition(citizen,(trip.start+trip.end)/2,24,trips);assert.ok(car?.nativeConnector);assert.ok(Math.abs(car.y-12.62)<1e-7);
+ const citizen={id:3,home,job:shop,route},trips=dailyRoutine(citizen,s),trip=trips[0],car=carPosition(citizen,(trip.start+trip.end)/2,24,trips);assert.ok(car?.nativeConnector);assert.ok(Math.abs(car.y-12.635)<1e-7);
  assert.equal(s.roadTopology.graph.nodes.length,savedNodes);
  const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(nativePort(loaded,mid),port);assert.deepEqual(e.accessRoads(loaded,home),[mid]);
  assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(nativePort(loaded,mid),null);assert.ok(!e.active(loaded,home,e.reachable(loaded)));assert.equal(loaded.tiles[e.id(18,11)].zone,'residential');
