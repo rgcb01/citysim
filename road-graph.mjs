@@ -1,4 +1,4 @@
-import {nativeSection,validNativeSection} from './road-cross-section.mjs';
+import {nativeSection,validNativeSection,validNativeDirection,nativeOneWay,nativeDirectionAllowed} from './road-cross-section.mjs';
 import {tunnelVolume,tunnelAccessCut} from './road-tunnel-geometry.mjs';
 import {validRoadPiers} from './bridge-support-geometry.mjs';
 import {makeMotionCurve,makeMotionChain} from './road-motion.mjs';
@@ -289,11 +289,11 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
    validated=horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
   }
   if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
-  if(!validNativeSection(e.section)||e.profile&&e.section!==undefined&&e.section!=='street')continue;
+  if(!validNativeDirection(e.direction)||nativeOneWay(e)&&(e.profile||nativeSection(e).median>0)||!validNativeSection(e.section)||e.profile&&e.section!==undefined&&e.section!=='street')continue;
   const points=e.points.map(copy);
   if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
-  graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*nativeSection(e).halfWidth,controls:points.slice(1,3)});
-  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
+  graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:points.slice(1,3)});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(nativeOneWay(e)?{direction:'forward'}:{}),...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
  }
  const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
  for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);
@@ -463,11 +463,12 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
  const adjacency=new Map();
  for(const link of nativeAccessEdges(nativeLinks,cuts))for(const reverse of [false,true]){
   const from=reverse?link.to:link.from,to=reverse?link.from:link.to;
-  // All native links are currently two-way. Access subdivisions inherit
-  // this direction; they are not independent construction edges.
-  const motion=makeMotionCurve(reverse?link.points.slice().reverse():link.points);
+  // Access subdivisions inherit the owning alignment's legal direction.
+  if(!nativeDirectionAllowed(link,reverse))continue;
+   const motion=makeMotionCurve(reverse?link.points.slice().reverse():link.points);
   if(!adjacency.has(from))adjacency.set(from,[]);
   adjacency.get(from).push({to,id:link.id,motion});
+   if(!adjacency.has(to))adjacency.set(to,[]);
  }
  const departures=new Map(),arrivals=new Map();
  for(const node of adjacency.keys()){

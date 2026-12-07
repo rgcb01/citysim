@@ -4,7 +4,8 @@ import {initializeWorldTerrain} from './world-space.mjs';
 import {nativeSection,nativeRoadReserve,laneSeparators} from './road-cross-section.mjs';
 import {nativeRoadObstacles} from './construction-space.mjs';
 import {nativeWorldVolumes} from './world-volumes.mjs';
-import {syncCityRoadGraph} from './road-graph.mjs';
+import {roadRuntime} from './road-runtime.mjs';
+import {syncCityRoadGraph,graphNodeRoute} from './road-graph.mjs';
 {
  assert.equal(nativeSection({section:'boulevard'}).halfWidth,.57);
  assert.equal(nativeSection({section:'arterial'}).lanes,6);
@@ -30,3 +31,27 @@ import {syncCityRoadGraph} from './road-graph.mjs';
  assert.ok(s.roadTopology.nativeLinks.filter(v=>v.section==='arterial').every(v=>nativeRoadReserve(v)>.9));
 }
 console.log('Native road cross sections: widths, costs, occupancy, collision rejection, persistence and splitting passed');
+
+{
+ const e=createEngine(24),s=e.fresh('native-one-way');
+ for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}
+ s.money=100000;initializeWorldTerrain(s);
+ const p=e.buildNativeConnection(s,{x:4.5,y:8.5,z:0},{x:14.5,y:8.5,z:0},{direction:'forward',section:'avenue'});
+ assert.equal(p.error,null,p.error);
+ const check=(state)=>{
+ const g=syncCityRoadGraph(state,{rebuild:true}),runtime=roadRuntime(state),a=8*24+4,b=8*24+14;
+ assert.ok(graphNodeRoute(g,p.from,p.to));assert.equal(graphNodeRoute(g,p.to,p.from),null);
+ assert.ok(runtime.nativeTransitions.has(a+':'+b));assert.ok(!runtime.nativeTransitions.has(b+':'+a));
+ assert.ok(runtime.physicalRoads.get(a).has(b));assert.ok(runtime.physicalRoads.get(b).has(a));
+ };
+ check(s);check(e.migrate(JSON.parse(JSON.stringify(s))));
+ assert.equal(laneSeparators({section:'avenue',direction:'forward'}).length,3);
+ const before=JSON.stringify(s);
+ assert.ok(e.buildNativeConnection(s,{x:4,y:16,z:0},{x:14,y:16,z:0},{section:'boulevard',direction:'forward'}).error);
+ assert.equal(JSON.stringify(s),before);
+ const cross=e.buildNativeConnection(s,{x:9.5,y:3.5,z:0},{x:9.5,y:13.5,z:0});
+ assert.equal(cross.error,null,cross.error);
+ assert.equal(s.roadTopology.nativeLinks.filter(v=>v.direction==='forward').length,2);
+ check(s);
+}
+console.log('Native one-way road routing, physical access, splitting and persistence passed');
