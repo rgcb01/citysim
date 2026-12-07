@@ -1,3 +1,4 @@
+import './road-native-lane-test.mjs';
 import './road-native-junction-test.mjs';
 import './road-cross-section-test.mjs';
 import './road-dry-access-test.mjs';
