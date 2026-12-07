@@ -50,15 +50,15 @@ function plan(network,transitions,seed){
   }
   next[i]=choices;if(!possible[i].length)return null;
  }
- const chosen=[],turns=[];let lane=possible[0][seed%possible[0].length];
+ const chosen=[],turns=[],turnLinks=[];let lane=possible[0][seed%possible[0].length];
  for(let i=0;i<groups.length;i++){
   chosen.push(lane);
   if(i<groups.length-1){
    const choices=next[i].get(lane.id),c=choices[seed%choices.length];
-   turns.push(makeMotionCurve(c.points));lane=network.lanes.get(c.to);
+   turns.push(makeMotionCurve(c.points));turnLinks.push(c);lane=network.lanes.get(c.to);
   }
  }
- const bySegment=transitions.map(()=>[]),ranks=transitions.map(()=>null),laneIds=transitions.map(()=>[]);
+ const bySegment=transitions.map(()=>[]),ranks=transitions.map(()=>null),laneIds=transitions.map(()=>[]),events=new Map(),segmentLengths=transitions.map(()=>0);
  for(let i=0;i<groups.length;i++){
   const g=groups[i],lane=chosen[i],start=i?lane.start:g.t0,end=i<groups.length-1?lane.end:g.t1;
   const sign=lane.reverse?-1:1;
@@ -71,15 +71,27 @@ function plan(network,transitions,seed){
   if(i<turns.length&&turns[i].length>EPS)pieces.push(slice(turns[i],0,.5));
   if(!pieces.length||g.length<EPS)return null;
   const motion=makeMotionChain(pieces);let position=0;
+  const windows=[];
+  if(i&&turns[i-1].length>EPS)windows.push({index:i-1,lo:0,hi:turns[i-1].length/2});
+  if(i<turns.length&&turns[i].length>EPS)windows.push({index:i,lo:motion.length-turns[i].length/2,hi:motion.length});
   for(const part of g.parts){
    const lo=position/g.length;position+=part.length;
    const hi=Math.min(1,position/g.length);
-   bySegment[part.segment].push(slice(motion,lo,hi));
+   const piece=slice(motion,lo,hi),segment=part.segment,base=segmentLengths[segment];
+   for(const w of windows){
+    const left=Math.max(lo*motion.length,w.lo),right=Math.min(hi*motion.length,w.hi);
+    if(right-left<=EPS)continue;
+    const start={segment,distance:base+left-lo*motion.length},end={segment,distance:base+right-lo*motion.length};
+    const c=turnLinks[w.index],old=events.get(w.index);
+    if(old)old.end=end;else events.set(w.index,{id:c.id,node:c.node,start,end});
+   }
+   bySegment[segment].push(piece);segmentLengths[segment]+=piece.length;
    if(ranks[part.segment]===null)ranks[part.segment]=lane.rank;
    if(!laneIds[part.segment].includes(lane.id))laneIds[part.segment].push(lane.id);
   }
  }
- return {motions:bySegment.map(parts=>makeMotionChain(parts)),ranks,laneIds};
+ const fraction=point=>({segment:point.segment,fraction:Math.max(0,Math.min(1,point.distance/(segmentLengths[point.segment]||1)))});
+ return {motions:bySegment.map(parts=>makeMotionChain(parts)),ranks,laneIds,events:[...events.values()].map(e=>({...e,start:fraction(e.start),end:fraction(e.end)}))};
 }
 export function nativeLaneMotionPlan(network,transitions,seed=0){
  if(!network||!transitions.length||transitions.some(t=>!t?.lanePieces?.length))return null;
