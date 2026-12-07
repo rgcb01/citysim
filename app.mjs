@@ -72,7 +72,7 @@ function nativePointerTarget(e){
  if(!e.altKey&&!(graphCurveMode&&graphEnd)){
   if(sandboxMode&&graphConnectMode&&graphStart&&$('native-deck-height').value==='0'){
    const g=nativeBlockClosure(state.roadTopology?.nativeLinks||[],ground,nativeTargetPoint(graphStart),{tolerance:Math.min(.45,Math.max(.07,9/(24*zoom)))});
-   if(g.kind){nativeGuidePreview=g;return g.point;}
+   if(g.kind){nativeGuidePreview=g;const node=diagnosticGraph.serialize().nodes.find(n=>Math.hypot(n.x-g.point.x,n.y-g.point.y,n.z-g.point.z)<.025);return node?.id??g.point;}
   }
   const snap=diagnosticGraph.nearest(ground,{maxDistance:.28,maxHeightDifference:1e-6});
   if(snap&&state.roadTopology?.nativeLinks?.some(v=>v.id===snap.edge))return snap.point;
