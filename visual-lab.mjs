@@ -275,6 +275,13 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
   if(gradeX.error)throw Error('Graded X fixture: '+gradeX.error);
   const gradeT=buildNative(s,{x:c-35,y:c+13,z:.32},{x:c-35,y:c+16,z:.32});
   if(gradeT.error)throw Error('Graded T fixture: '+gradeT.error);
+  // A flat-to-incline transition, in unused space in the SAME stress map.
+  for(let y=c-36;y<=c-28;y++)for(let x=c-40;x<=c-24;x++)surface.heights[y*step+x]=Math.max(0,x-(c-35))*.08;
+  const approachFlat=buildNative(s,{x:c-39,y:c-32,z:0},{x:c-35,y:c-32,z:0});
+  if(approachFlat.error)throw Error('Flat grade transition fixture: '+approachFlat.error);
+  const smoothGrade=buildNative(s,approachFlat.to,{x:c-27,y:c-32,z:.64});
+  if(smoothGrade.error)throw Error('Smooth grade transition fixture: '+smoothGrade.error);
+
 
 
  }
