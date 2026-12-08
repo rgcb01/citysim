@@ -293,7 +293,7 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
    const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy),grade=(b.z-a.z)/L;
    const horizontal=nativeAlignment({...a,z:0},{...b,z:0},{...c,z:0});
    if(Math.abs(grade)>(e.earthwork&&e.section!=='highway'?SURFACE_MAX_GRADE:.12)+EPS||!horizontal)continue;
-   validated=horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
+   validated=e.earthwork===true&&nativeSurfaceRoadbed(e)?.variable?horizontal.map((p,i)=>({...p,z:e.points[i].z})):horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
   }
   if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
   if(e.section==='highway'&&!nativeOneWay(e)||!validNativeDirection(e.direction)||nativeOneWay(e)&&(e.profile||nativeSection(e).median>0)||!validNativeSection(e.section)||e.profile&&e.section!==undefined&&e.section!=='street')continue;
