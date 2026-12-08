@@ -37,7 +37,23 @@ function nearbyPathDistances(graph,data,starts){
   return [start,best];
  }));
 }
+// Identify a motorway attachment at a node or an exact interior snap.
+// A branch must travel with the carriageway; an ordinary road tool can
+// create an entrance or exit without a separate ramp palette item.
+function highwayContact(graph,links,p){
+ for(const e of links){
+  if(e.section!=='highway'||e.profile)continue;
+  if(e.from===p.id||e.to===p.id){const t=e.from===p.id?0:1;return {e,t,tangent:cubicMotionPoint(e.points,t)};}
+  const hit=graph.nearest(p,{maxDistance:.025,maxHeightDifference:1e-6});
+  if(hit?.edge===e.id&&hit.t>1e-6&&hit.t<1-1e-6)return {e,t:hit.t,tangent:cubicMotionPoint(e.points,hit.t)};
+ }
+ return null;
+}
 export function planNativeConnection(state,from,to,options=null){
+ if(options?.section==='highway'){
+  if(options.profile)return {error:'Highway carriageways currently require surface land',cost:0};
+  options={...options,direction:'forward'};
+ }
  if(!validNativeDirection(options?.direction)||nativeOneWay(options)&&(options?.profile||nativeSection(options).median>0))return {error:'One-way roads require a surface street or avenue without median',cost:0};
  if(!validNativeSection(options?.section)||options?.profile&&options?.section&&options.section!=='street')return {error:'Choose a valid surface road section; vertical roads currently use Street',cost:0};
  if(options?.profile==='tunnel-approach'){
@@ -79,6 +95,21 @@ export function planNativeConnection(state,from,to,options=null){
  from=a.id;to=b.id;
  // Production remains flat until grade-aware junction persistence is ready.
  if(!vertical&&(Math.abs(a.z-b.z)>1e-9||options?.control&&Math.abs(options.control.z-a.z)>1e-9))return fail('Choose a level road');
+ const existing=(roadRuntime(state)?state:shadow).roadTopology.nativeLinks||[],startHighway=highwayContact(g,existing,a),endHighway=highwayContact(g,existing,b);
+ let access=null;
+ if(!vertical&&options?.section!=='highway'&&(startHighway||endHighway)){
+  if(startHighway&&endHighway)return fail('Connect highway accesses one at a time');
+  if(nativeSection(options).median>0)return fail('Use a street or avenue for highway access');
+  const h=startHighway||endHighway,dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy),t=h.tangent,tl=Math.hypot(t.dx,t.dy);
+  const angle=Math.atan2(Math.abs(t.dx*dy-t.dy*dx),t.dx*dx+t.dy*dy);
+  if(length<1.5||!tl||angle<Math.PI/9||angle>Math.PI/3)return fail('Highway access needs a downstream approach at 20–60 degrees');
+  // Curve control reduces the angle near the highway without becoming
+  // tangent enough to produce overlapping parallel road reservations.
+  const sign=startHighway?1:-1,origin=startHighway?a:b,ux=dx/length,uy=dy/length,hx=t.dx/tl,hy=t.dy/tl;
+  const vx=ux*.8+hx*.2,vy=uy*.8+hy*.2;
+  const control=options?.control??{x:origin.x+sign*vx*length*.5,y:origin.y+sign*vy*length*.5,z:a.z};
+  options={...options,direction:'forward',control};access=startHighway?'exit':'entrance';
+ }
  const profile=makeNativeVerticalProfile(a,b,{control:options?.control??null});
  const points=profile.error?null:profile.points;
  if(!points)return fail('Use a level road of 0.25–12 parcels with a gentle forward curve');
@@ -166,6 +197,9 @@ export function planNativeConnection(state,from,to,options=null){
    if(h.type==='separated')continue;
    const first=endpoint(h.t,from,to),second=endpoint(h.u,edge.from,edge.to);
    if(first&&first===second)continue;
+   const motorway=oldLinks.find(v=>v.id===edge.id&&v.section==='highway');
+   if(motorway&&(!first||options?.section==='highway'))return fail('Highway crossings require grade separation; attach access at an endpoint');
+   if(options?.section==='highway'&&!second)return fail('Highway crossings require grade separation');
    if(oldLinks.some(v=>v.id===edge.id&&v.profile))return fail('Vertical road junction editing is not supported yet');
    if(h.type!=='junction')return fail('Crossing needs greater vertical clearance');
    if(!nativeIds.has(edge.id))return fail('Snap to an existing legacy road node');
@@ -212,7 +246,7 @@ export function planNativeConnection(state,from,to,options=null){
  if(nextLinks.length>2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
  const cost=Math.ceil(length*roadTypes.citystreet.cost*nativeSection(options).costFactor);
  if(state.money<cost)return fail('Not enough funds');
- return {error:null,id,from,to,points,cost,cells,freeNodes,nextId,nextLinks,junctions,newIds};
+ return {error:null,id,from,to,points,cost,cells,freeNodes,nextId,nextLinks,junctions,newIds,...(access?{access}:{})};
 }
 export function commitNativeConnection(state,from,to,options=null){
  const p=planNativeConnection(state,from,to,options);if(p.error)return p;
@@ -238,6 +272,7 @@ export function planNativeRoadSection(state,id,section){
  if(typeof section!=='string'||!validNativeSection(section))return fail('Choose a valid road cross section');
  const links=state.roadTopology?.nativeLinks||[],old=links.find(e=>e.id===id);
  if(!old||old.profile)return fail('Choose an existing surface road');
+ if(section==='highway'||old.section==='highway')return fail('Highway carriageways cannot yet be converted in place');
  if(nativeSection(old).id===section)return fail('Road already has this section');
  const replacement={...old};if(section==='street')delete replacement.section;else replacement.section=section;
  if(nativeOneWay(old)&&nativeSection(replacement).median>0)return fail('Median roads require two-way traffic');
