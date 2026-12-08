@@ -20,7 +20,9 @@ const c=p(10,10),west=edge('west','w','c',p(5,10),c,'arterial'),east=edge('east'
  assert.ok(sampleNativeLane(forward,0).y>10);
  assert.ok(sampleNativeLane(backward,0).y<10);
  assert.ok(sampleNativeLane(backward,0).x>sampleNativeLane(backward,1).x);
- for(const i of [0,1,2])assert.ok(outgoing.get('west:f:'+i).some(c=>c.to==='east:f:0'&&c.turn==='straight'));
+ assert.equal(network.turnLanes.get('west:f:0'),'right');assert.equal(network.turnLanes.get('west:f:1'),'straight');assert.equal(network.turnLanes.get('west:f:2'),'left');
+ assert.ok(outgoing.get('west:f:1').some(c=>c.to==='east:f:0'&&c.turn==='straight'));
+ assert.ok(!outgoing.get('west:f:0').some(c=>c.turn==='straight'));assert.ok(!outgoing.get('west:f:2').some(c=>c.turn==='straight'));
  assert.ok(outgoing.get('west:f:0').some(c=>c.to==='south:f:0'&&c.turn==='right'));
  assert.ok(outgoing.get('west:f:2').some(c=>c.to==='north:f:1'&&c.turn==='left'));
  assert.ok(!outgoing.get('west:f:1').some(c=>c.turn!=='straight'));
@@ -34,7 +36,7 @@ const c=p(10,10),west=edge('west','w','c',p(5,10),c,'arterial'),east=edge('east'
  const network=nativeLaneNetwork([west,east,ramp]);assert.ok(!network.lanes.has('ramp:f:0'));
  const smooth=edge('smooth','c','e',c,p(15,10),'arterial');
  const split=nativeLaneNetwork([west,smooth]);
- assert.equal(split.connections.length,6);
+ assert.equal(split.connections.length,6);assert.equal(split.turnLanes.size,0);
  for(let i=0;i<3;i++){const a=sampleNativeLane(split.lanes.get('west:f:'+i),1),b=sampleNativeLane(split.lanes.get('smooth:f:'+i),0);assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1e-8);}
 }
 {
@@ -47,3 +49,13 @@ const c=p(10,10),west=edge('west','w','c',p(5,10),c,'arterial'),east=edge('east'
  check(s);check(e.migrate(JSON.parse(JSON.stringify(s))));
 }
 console.log('Native lanes: directed offsets, turns, merges, splits and runtime persistence passed');
+
+{
+ const links=[west,east,north],n=nativeLaneNetwork(links);
+ assert.equal(n.turnLanes.get('west:f:2'),'left');assert.equal(n.turnLanes.get('west:f:0'),'straight');
+ assert.ok(n.outgoing.get('west:f:0').every(c=>c.turn==='straight'));
+ assert.ok(n.outgoing.get('west:f:2').every(c=>c.turn==='left'));
+ const removed=nativeLaneNetwork([west,east]);assert.equal(removed.turnLanes.size,0);
+ assert.ok(removed.outgoing.get('west:f:2').some(c=>c.turn==='straight'));
+}
+console.log('Dedicated arterial turn lanes: turn-only connectors, through access and reversion after removing a branch passed');
