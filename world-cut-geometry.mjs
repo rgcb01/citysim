@@ -45,6 +45,7 @@ export function cutTerrainTriangles(triangles,cuts){
 export function cutWallFaces(triangle,cut){
  const walls=[];
  for(let i=0;i<cut.polygon.length;i++){
+  if(cut.skipWalls?.includes(i))continue;
   const a=cut.polygon[i],b=cut.polygon[(i+1)%cut.polygon.length];let lo=0,hi=1;
   for(let j=0;j<3;j++){
    const p=triangle[j],q=triangle[(j+1)%3],d=v=>(q.x-p.x)*(v.y-p.y)-(q.y-p.y)*(v.x-p.x),da=d(a),db=d(b);
