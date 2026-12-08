@@ -234,7 +234,7 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
   if(pair.error)throw Error('Highway fixture: '+pair.error);
   const continuation=commitNativeHighwayPair(s,p(16,-32,0,0),p(16,-32,6,0));
   if(continuation.error)throw Error('Highway continuation fixture: '+continuation.error);
-  const on=buildNative(s,p(16,-32,-4,-3.2),pair.links[0].to);
+  const on=buildNative(s,p(16,-32,-4,4.8),pair.links[0].to);
   if(on.error)throw Error('Highway entrance fixture: '+on.error);
   const off=buildNative(s,pair.links[0].to,p(16,-32,4,4.8));
   if(off.error)throw Error('Highway exit fixture: '+off.error);
