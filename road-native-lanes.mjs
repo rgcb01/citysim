@@ -52,7 +52,17 @@ export function nativeLaneNetwork(links){
   if(outgoing.get(a.id).some(c=>c.to===b.id))return;
   const c=connector(a,b,node,turn,taperNodes.has(node));connections.push(c);outgoing.get(a.id).push(c);
  }
+ const turnLanes=new Map(),byId=new Map(links.map(e=>[e.id,e]));
  for(const [node,groups] of nodes){
+  for(const incoming of groups.incoming.values()){
+   const a=incoming[0],road=byId.get(a.edge);
+   if(road?.section!=='arterial'||incoming.length<3||Math.hypot(road.points[3].x-road.points[0].x,road.points[3].y-road.points[0].y)<3)continue;
+   const exits=[...groups.outgoing.values()].filter(list=>list[0].edge!==a.edge),directions=new Set(exits.map(list=>classify(directionAt(a,a.reverse?0:1),directionAt(list[0],list[0].reverse?1:0))).filter(Boolean));
+   if(exits.some(list=>byId.get(list[0].edge)?.section==='highway')||!directions.has('straight')||directions.size<2)continue;
+   if(directions.has('right'))turnLanes.set(incoming[0].id,'right');
+   if(directions.has('left'))turnLanes.set(incoming.at(-1).id,'left');
+   for(const lane of incoming)if(!turnLanes.has(lane.id))turnLanes.set(lane.id,'straight');
+  }
   for(const incoming of groups.incoming.values())for(const exit of groups.outgoing.values()){
    const a=incoming[0],b=exit[0];
    if(a.edge===b.edge)continue; // no automatic U-turn on same alignment
@@ -62,11 +72,12 @@ export function nativeLaneNetwork(links){
    if(turn==='left'){add(incoming.at(-1),exit.at(-1),node,turn);continue;}
    // Lane-count changes are explicit merges/splits. Match curb-to-center
    // ranks, preserving every lane on both sides of a straight movement.
-   for(const lane of incoming)add(lane,exit[nearestRank(lane.rank,incoming.length,exit.length)],node,turn);
-   for(const lane of exit)add(incoming[nearestRank(lane.rank,exit.length,incoming.length)],lane,node,turn);
+   const through=incoming.filter(lane=>!turnLanes.has(lane.id)||turnLanes.get(lane.id)==='straight');
+   for(const [i,lane] of through.entries())add(lane,exit[nearestRank(i,through.length,exit.length)],node,turn);
+   for(const lane of exit)add(through[nearestRank(lane.rank,exit.length,through.length)],lane,node,turn);
   }
  }
- const result={lanes,connections,outgoing,junctions:geometry.hubs};cache.set(links,result);return result;
+ const result={lanes,connections,outgoing,turnLanes,junctions:geometry.hubs};cache.set(links,result);return result;
 }
 export function nativeLaneRoute(network,from,to){
  if(!network.lanes.has(from)||!network.lanes.has(to))return null;

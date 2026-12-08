@@ -1,3 +1,4 @@
+import {nativeHighwayAuxiliary,nativeEffectiveRoadReserve} from './road-highway-auxiliary.mjs';
 import {nativeSurfaceRoadbed,nativeGradedJunctions,SURFACE_MAX_GRADE,SURFACE_MAX_EARTHWORK} from './road-surface-bed.mjs';
 import {nativeSection,nativeRoadReserve,validNativeSection,validNativeDirection,nativeOneWay} from './road-cross-section.mjs';
 import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
@@ -150,7 +151,7 @@ export function planNativeConnection(state,from,to,options=null){
   try{
    const candidate=createRoadGraph(data);for(const p of freeNodes)candidate.addNode(p,p.id);
    candidate.addEdge(from,to,{id,kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
-   if(roadConflicts(candidate,id,{radiusForEdge:v=>v.id===id?RESERVE:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Tunnel needs clearance from other roads');
+   if(roadConflicts(candidate,id,{radiusForEdge:v=>v.id===id?RESERVE:nativeIds.has(v.id)?nativeEffectiveRoadReserve(oldLinks.find(e=>e.id===v.id),nativeHighwayAuxiliary(oldLinks)):v.width/2+.08}).length)return fail('Tunnel needs clearance from other roads');
   }catch(err){return fail('Cannot validate tunnel: '+err.message);}
   if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
   const cost=Math.ceil(length*roadTypes.citystreet.cost*4+terrain.solidVolume*75);
@@ -180,7 +181,7 @@ export function planNativeConnection(state,from,to,options=null){
    const candidate=createRoadGraph(data);
    for(const p of freeNodes)candidate.addNode(p,p.id);
    candidate.addEdge(from,to,{id,kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
-   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,data,[from,to]),radiusForEdge:v=>v.id===id?RESERVE:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
+   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,data,[from,to]),radiusForEdge:v=>v.id===id?RESERVE:nativeIds.has(v.id)?nativeEffectiveRoadReserve(oldLinks.find(e=>e.id===v.id),nativeHighwayAuxiliary(oldLinks)):v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
   }catch(err){return fail('Cannot validate elevated connection: '+err.message);}
   if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
   const supports=ramp?{piers:[],cost:0}:planBridgePiers(state,points);
@@ -267,11 +268,16 @@ export function planNativeConnection(state,from,to,options=null){
    if(work.error||work.wetArea>1e-8||work.minDelta< -SURFACE_MAX_EARTHWORK||work.maxDelta>SURFACE_MAX_EARTHWORK||bed.polygon.some(p=>bed.level+bed.gradeX*p.x+bed.gradeY*p.y<work.waterLevel-1e-8))return fail('Junction terrain exceeds cut/fill limits');
    if(!earthwork)earthwork={cut:0,fill:0};
   }
-  const allNative=new Set(nextLinks.map(e=>e.id)),created=new Set(newIds),snapshot=candidate.serialize();
+  const aux=nativeHighwayAuxiliary(nextLinks),priorAux=nativeHighwayAuxiliary(oldLinks),allNative=new Set(nextLinks.map(e=>e.id)),created=new Set(newIds),snapshot=candidate.serialize();
   const preexisting={edges:snapshot.edges.filter(e=>!created.has(e.id))};
-  for(const edgeId of newIds){
+  const widened=[...aux.keys()].filter(id=>!priorAux.has(id));
+  for(const id of widened){const e=nextLinks.find(v=>v.id===id),fp=roadLandFootprint(e.points,nativeEffectiveRoadReserve(e,aux));
+   if(nativeBuildingRoadObstacles(state,fp.shape).length||nativeParcelRoadObstacles(state,fp.shape).length||oldLinks.some(r=>(r.piers||[]).some(p=>roadIntersectsPolygon(fp.shape,pierVolume(r.points,p).polygon))))return fail('Highway auxiliary lane needs clear roadside space');
+   for(const {x,y} of fp.cells)if(x<0||y<0||x>=N||y>=N||landCellConflict(state.tiles[y*N+x],{road:true,z:e.points[0].z})||!worldCellIsLevel(state,x,y,e.points[0].z))return fail('Highway auxiliary lane needs clear level roadside land');
+  }
+  for(const edgeId of new Set([...newIds,...widened])){
    const e=nextLinks.find(v=>v.id===edgeId);
-   if(roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?nativeRoadReserve(nextLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Road footprints overlap outside a junction');
+   if(roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?nativeEffectiveRoadReserve(nextLinks.find(e=>e.id===v.id),aux):v.width/2+.08}).length)return fail('Road footprints overlap outside a junction');
   }
  }catch(err){return fail('Cannot validate connection: '+err.message);}
  const cells=[];
@@ -313,7 +319,7 @@ export function planNativeRoadSection(state,id,section){
  if(typeof section!=='string'||!validNativeSection(section))return fail('Choose a valid road cross section');
  const links=state.roadTopology?.nativeLinks||[],old=links.find(e=>e.id===id);
  if(!old||old.profile||old.earthwork)return fail('Choose an existing level surface road');
- if(section==='highway'||old.section==='highway')return fail('Highway carriageways cannot yet be converted in place');
+ if(section==='highway'||old.section==='highway'||links.some(e=>e.section==='highway'&&[e.from,e.to].some(n=>n===old.from||n===old.to)))return fail('Highway carriageways cannot yet be converted in place');
  if(nativeSection(old).id===section)return fail('Road already has this section');
  const replacement={...old};if(section==='street')delete replacement.section;else replacement.section=section;
  if(nativeOneWay(old)&&nativeSection(replacement).median>0)return fail('Median roads require two-way traffic');
@@ -326,7 +332,7 @@ export function planNativeRoadSection(state,id,section){
   for(const {x,y} of footprint.cells){if(x<0||y<0||x>=N||y>=N)return fail('Wider road leaves the map');if(landCellConflict(state.tiles[y*N+x],{road:true,z:points[0].z})||!worldCellIsLevel(state,x,y,points[0].z))return fail('Wider road needs clear level land');}
   try{
    const runtime=roadRuntime(state)||reconcileRoadTopology({...state}),data=runtime.graph.serialize(),graph=createRoadGraph(data),byId=new Map(links.map(e=>[e.id,e]));byId.set(id,replacement);
-   if(roadConflicts(graph,id,{junctionDistances:nearbyPathDistances(graph,{edges:data.edges.filter(e=>e.id!==id)},[old.from,old.to]),radiusForEdge:e=>byId.has(e.id)?nativeRoadReserve(byId.get(e.id)):e.width/2+.08}).length)return fail('Wider road overlaps another road outside a junction');
+   if(roadConflicts(graph,id,{junctionDistances:nearbyPathDistances(graph,{edges:data.edges.filter(e=>e.id!==id)},[old.from,old.to]),radiusForEdge:e=>byId.has(e.id)?nativeEffectiveRoadReserve(byId.get(e.id),nativeHighwayAuxiliary([...byId.values()])):e.width/2+.08}).length)return fail('Wider road overlaps another road outside a junction');
   }catch(err){return fail('Cannot validate road section: '+err.message);}
  }
  const cost=Math.ceil(makeMotionCurve(points).length*roadTypes.citystreet.cost*Math.max(0,nativeSection(replacement).costFactor-nativeSection(old).costFactor));
@@ -345,6 +351,7 @@ export function planNativeRoadCurve(state,id,control){
  const fail=(error,points=null)=>({error,cost:0,points});
  const links=state.roadTopology?.nativeLinks||[],old=links.find(e=>e.id===id);
  if(!old||old.profile||old.earthwork)return fail('Choose a level surface road to reshape');
+ if(old.section==='highway'||links.some(e=>e.section==='highway'&&[e.from,e.to].some(n=>n===old.from||n===old.to)))return fail('Rebuild highway access geometry instead of reshaping it');
  const a=old.points[0],b=old.points[3],points=nativeAlignment(a,b,control);
  if(!points)return fail('Curve needs a gentle forward control');
  if(points.every((p,i)=>Math.hypot(p.x-old.points[i].x,p.y-old.points[i].y)<1e-7))return fail('Curve is unchanged',points);
@@ -364,7 +371,7 @@ export function planNativeRoadCurve(state,id,control){
    }
   }
   graph.removeEdge(id);graph.addEdge(old.from,old.to,{id,kind:old.kind,width:2*nativeSection(old).halfWidth,backward:!nativeOneWay(old),controls:points.slice(1,3)});
-  if(roadConflicts(graph,id,{junctionDistances:nearbyPathDistances(graph,{edges:data.edges.filter(e=>e.id!==id)},[old.from,old.to]),radiusForEdge:e=>byId.has(e.id)?nativeRoadReserve(byId.get(e.id)):e.width/2+.08}).length)return fail('Curve overlaps another road outside a junction',points);
+  if(roadConflicts(graph,id,{junctionDistances:nearbyPathDistances(graph,{edges:data.edges.filter(e=>e.id!==id)},[old.from,old.to]),radiusForEdge:e=>byId.has(e.id)?nativeEffectiveRoadReserve(byId.get(e.id),nativeHighwayAuxiliary([...byId.values()])):e.width/2+.08}).length)return fail('Curve overlaps another road outside a junction',points);
  }catch(err){return fail('Cannot validate curve: '+err.message,points);}
  const cost=Math.ceil(Math.max(0,makeMotionCurve(points).length-makeMotionCurve(old.points).length)*roadTypes.citystreet.cost*nativeSection(old).costFactor);
  if(state.money<cost)return fail('Not enough funds',points);
@@ -383,7 +390,7 @@ export function planNativeNodeMove(state,id,target){
  const fail=(error,replacements=[])=>({error,cost:0,replacements});
  const topology=state.roadTopology,old=topology?.freeNodes?.find(n=>n.id===id),links=topology?.nativeLinks||[];
  const incident=links.filter(e=>e.from===id||e.to===id),N=state.size||Math.sqrt(state.tiles.length);
- if(!old||!incident.length||incident.some(e=>e.profile||e.earthwork))return fail('Choose a free surface node without vertical road attachments');
+ if(!old||!incident.length||incident.some(e=>e.profile||e.earthwork||e.section==='highway'||links.some(h=>h.section==='highway'&&[h.from,h.to].some(n=>n===e.from||n===e.to))))return fail('Choose a free surface node without vertical road attachments');
  if(!target||![target.x,target.y,target.z].every(Number.isFinite)||target.z!==old.z||target.x<0||target.y<0||target.x>=N||target.y>=N)return fail('Move the node on the same level land');
  if(Math.hypot(target.x-old.x,target.y-old.y)<1e-5)return fail('Node is unchanged');
  const runtime=roadRuntime(state)||reconcileRoadTopology({...state}),data=runtime.graph.serialize();
@@ -398,7 +405,7 @@ export function planNativeNodeMove(state,id,target){
   replacements.push({...e,points});
  }
  const byId=new Map(links.map(e=>[e.id,e]));for(const e of replacements)byId.set(e.id,e);
- const changed=new Set(replacements.map(e=>e.id)),radiusForEdge=e=>byId.has(e.id)?nativeRoadReserve(byId.get(e.id)):e.width/2+.08;
+ const changed=new Set(replacements.map(e=>e.id)),radiusForEdge=e=>byId.has(e.id)?nativeEffectiveRoadReserve(byId.get(e.id),nativeHighwayAuxiliary([...byId.values()])):e.width/2+.08;
  for(const e of replacements){
   const footprint=roadLandFootprint(e.points,nativeRoadReserve(e));
   if(links.some(r=>(r.piers||[]).some(p=>roadIntersectsPolygon(footprint.shape,pierVolume(r.points,p).polygon))))return fail('Moved road intersects a bridge pier',replacements);
@@ -448,7 +455,7 @@ export function planNativeRoundabout(state,center,radius,section='street'){
   links.push({id:'re:'+nextId++,from:a.id,to:b.id,kind:'citystreet',direction:'forward',...(section==='avenue'?{section}:{}),points});
  }
  for(const n of freeNodes)if(data.nodes.some(v=>Math.hypot(v.x-n.x,v.y-n.y,v.z-n.z)<.025))return fail('Ring overlaps an existing node; place on clear land',links);
- const all=new Map([...old,...links].map(e=>[e.id,e])),ringIds=new Set(links.map(e=>e.id)),reserve=e=>all.has(e.id)?nativeRoadReserve(all.get(e.id)):e.width/2+.08;
+ const all=new Map([...old,...links].map(e=>[e.id,e])),ringIds=new Set(links.map(e=>e.id)),reserve=e=>all.has(e.id)?nativeEffectiveRoadReserve(all.get(e.id),nativeHighwayAuxiliary([...all.values()])):e.width/2+.08;
  for(const e of links){
   const footprint=roadLandFootprint(e.points,nativeRoadReserve(e));
   if(old.some(r=>(r.piers||[]).some(p=>roadIntersectsPolygon(footprint.shape,pierVolume(r.points,p).polygon))))return fail('Ring intersects a bridge pier',links);
