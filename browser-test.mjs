@@ -566,6 +566,20 @@ try{
  assert.notDeepEqual(reshaped.points,last.points);assert.deepEqual(reshaped.points[0],last.points[0]);assert.deepEqual(reshaped.points[3],last.points[3]);assert.equal(reshaped.from,last.from);assert.equal(reshaped.to,last.to);
  await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,chained.roadTopology.nativeLinks);
 
+ const junction=chained.roadTopology.freeNodes.find(n=>Math.abs(n.x-64)<.01&&Math.abs(n.y-64)<.01);
+ assert.ok(junction);const target={x:junction.x+.2,y:junction.y+.2};
+ await page.locator('#graph-move').click();await click(junction.x-64,junction.y-64);
+ assert.match(await page.locator('#notice').textContent(),/Move the node/);
+ await page.keyboard.down('Alt');await page.mouse.move(cx+(target.x-target.y)*24*z,cy+(target.x+target.y-128)*12*z);
+ assert.match(await page.locator('#notice').textContent(),/4 connected road/);
+ await click(target.x-64,target.y-64);await page.keyboard.up('Alt');
+ assert.match(await page.locator('#notice').textContent(),/Node moved · 4 roads updated/);
+ await page.locator('#sandbox-save').click();const moved=await read(),node=moved.roadTopology.freeNodes.find(n=>n.id===junction.id);
+ assert.ok(Math.hypot(node.x-target.x,node.y-target.y)<.05);
+ assert.equal(moved.roadTopology.nativeLinks.length,chained.roadTopology.nativeLinks.length);
+ for(const old of chained.roadTopology.nativeLinks){const now=moved.roadTopology.nativeLinks.find(v=>v.id===old.id);assert.equal(now.from,old.from);assert.equal(now.to,old.to);if(old.from===junction.id||old.to===junction.id)assert.notDeepEqual(now.points,old.points);else assert.deepEqual(now.points,old.points);}
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,chained.roadTopology.nativeLinks);
+
 
  assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),null);
  assert.deepEqual(errors,[]);await page.close();
