@@ -299,3 +299,102 @@ export function commitNativeRoadCurve(state,id,control){
  const topology=state.roadTopology;state.roadTopology={...topology,nativeLinks:topology.nativeLinks.map(e=>e.id===id?p.replacement:e)};
  state.money-=p.cost;syncCityRoadGraph(state,{enable:true,rebuild:true});return p;
 }
+
+// Move one free surface node and all incident alignments atomically.
+// Retain the quadratic control's normalized longitudinal/lateral offset
+// relative to each chord; straight roads stay straight.
+export function planNativeNodeMove(state,id,target){
+ const fail=(error,replacements=[])=>({error,cost:0,replacements});
+ const topology=state.roadTopology,old=topology?.freeNodes?.find(n=>n.id===id),links=topology?.nativeLinks||[];
+ const incident=links.filter(e=>e.from===id||e.to===id),N=state.size||Math.sqrt(state.tiles.length);
+ if(!old||!incident.length||incident.some(e=>e.profile))return fail('Choose a free surface node without vertical road attachments');
+ if(!target||![target.x,target.y,target.z].every(Number.isFinite)||target.z!==old.z||target.x<0||target.y<0||target.x>=N||target.y>=N)return fail('Move the node on the same level land');
+ if(Math.hypot(target.x-old.x,target.y-old.y)<1e-5)return fail('Node is unchanged');
+ const runtime=roadRuntime(state)||reconcileRoadTopology({...state}),data=runtime.graph.serialize();
+ if(data.nodes.some(n=>n.id!==id&&Math.hypot(n.x-target.x,n.y-target.y,n.z-target.z)<.025))return fail('Nodes cannot be merged by moving');
+ const moved={id,x:target.x,y:target.y,z:old.z},replacements=[];
+ for(const e of incident){
+  const [a,b,,d]=e.points,dx=d.x-a.x,dy=d.y-a.y,L2=dx*dx+dy*dy;
+  const cx=(3*b.x-a.x)/2-a.x,cy=(3*b.y-a.y)/2-a.y,u=(cx*dx+cy*dy)/L2,v=(cy*dx-cx*dy)/L2;
+  const start=e.from===id?moved:a,end=e.to===id?moved:d,x=end.x-start.x,y=end.y-start.y;
+  const control={x:start.x+u*x-v*y,y:start.y+u*y+v*x,z:old.z},points=nativeAlignment(start,end,control);
+  if(!points||Math.hypot(x,y)<.5)return fail('Every connected road needs a valid length and curvature',replacements);
+  replacements.push({...e,points});
+ }
+ const byId=new Map(links.map(e=>[e.id,e]));for(const e of replacements)byId.set(e.id,e);
+ const changed=new Set(replacements.map(e=>e.id)),radiusForEdge=e=>byId.has(e.id)?nativeRoadReserve(byId.get(e.id)):e.width/2+.08;
+ for(const e of replacements){
+  const footprint=roadLandFootprint(e.points,nativeRoadReserve(e));
+  if(links.some(r=>(r.piers||[]).some(p=>roadIntersectsPolygon(footprint.shape,pierVolume(r.points,p).polygon))))return fail('Moved road intersects a bridge pier',replacements);
+  if(nativeBuildingRoadObstacles(state,footprint.shape).length)return fail('Moved road intersects a native building',replacements);
+  if(nativeParcelRoadObstacles(state,footprint.shape).length)return fail('Moved road intersects a native parcel',replacements);
+  for(const {x,y} of footprint.cells)if(x<0||y<0||x>=N||y>=N||landCellConflict(state.tiles[y*N+x],{road:true,z:old.z})||!worldCellIsLevel(state,x,y,old.z))return fail('Moved roads need clear level land',replacements);
+ }
+ try{
+  // Build a complete hypothetical graph before checking any changed edge.
+  const graph=createRoadGraph({version:data.version,nodes:data.nodes.map(n=>n.id===id?moved:n),edges:data.edges.filter(e=>!changed.has(e.id))});
+  for(const e of replacements)graph.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:e.points.slice(1,3)});
+  const snapshot=graph.serialize();
+  for(const e of replacements){
+   for(const other of snapshot.edges){
+    if(e.id===other.id)continue;
+    for(const hit of cubicCrossings(e.points,graph.edgePoints(other.id))){
+     if(hit.type==='separated')continue;
+     const a=hit.t<1e-6?e.from:hit.t>1-1e-6?e.to:null,b=hit.u<1e-6?other.from:hit.u>1-1e-6?other.to:null;
+     if(hit.type!=='junction'||!a||a!==b)return fail('Moving the node would create a new intersection',replacements);
+    }
+   }
+   if(roadConflicts(graph,e.id,{junctionDistances:nearbyPathDistances(graph,{edges:snapshot.edges.filter(r=>r.id!==e.id)},[e.from,e.to]),radiusForEdge}).length)return fail('Moved roads overlap outside a junction',replacements);
+  }
+ }catch(err){return fail('Cannot validate node move: '+err.message,replacements);}
+ return {error:null,cost:0,id,node:moved,replacements};
+}
+export function commitNativeNodeMove(state,id,target){
+ const p=planNativeNodeMove(state,id,target);if(p.error)return p;
+ const topology=state.roadTopology,changed=new Map(p.replacements.map(e=>[e.id,e]));
+ state.roadTopology={...topology,freeNodes:topology.freeNodes.map(n=>n.id===id?p.node:n),nativeLinks:topology.nativeLinks.map(e=>changed.get(e.id)||e)};
+ syncCityRoadGraph(state,{enable:true,rebuild:true});return p;
+}
+
+// An eight-arc native ring. All arcs and nodes are validated together;
+// roads may subsequently attach at ring nodes or split a ring arc.
+export function planNativeRoundabout(state,center,radius,section='street'){
+ const fail=(error,links=[])=>({error,cost:0,links});
+ if(!center||![center.x,center.y,center.z,radius].every(Number.isFinite)||!['street','avenue'].includes(section)||radius<(section==='avenue'?3:2)||radius>12)return fail('Choose a radius of 2–12 units (avenue: 3–12)');
+ const shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),topology=(roadRuntime(state)?state:shadow).roadTopology,data=runtime.graph.serialize(),old=topology.nativeLinks||[],N=state.size||Math.sqrt(state.tiles.length);
+ let nextId=topology.nextId;
+ if(old.length+8>2048||(topology.freeNodes?.length||0)+8>4096)return fail('Native network capacity reached');
+ const freeNodes=Array.from({length:8},(_,i)=>{const t=-i*Math.PI/4;return {id:'rn:'+nextId++,x:center.x+radius*Math.cos(t),y:center.y+radius*Math.sin(t),z:center.z};});
+ const links=[];
+ for(let i=0;i<8;i++){
+  const t=-(i+.5)*Math.PI/4,r=radius/Math.cos(Math.PI/8),a=freeNodes[i],b=freeNodes[(i+1)%8],control={x:center.x+r*Math.cos(t),y:center.y+r*Math.sin(t),z:center.z},points=nativeAlignment(a,b,control);
+  if(!points)return fail('Invalid ring curvature',links);
+  links.push({id:'re:'+nextId++,from:a.id,to:b.id,kind:'citystreet',direction:'forward',...(section==='avenue'?{section}:{}),points});
+ }
+ for(const n of freeNodes)if(data.nodes.some(v=>Math.hypot(v.x-n.x,v.y-n.y,v.z-n.z)<.025))return fail('Ring overlaps an existing node; place on clear land',links);
+ const all=new Map([...old,...links].map(e=>[e.id,e])),ringIds=new Set(links.map(e=>e.id)),reserve=e=>all.has(e.id)?nativeRoadReserve(all.get(e.id)):e.width/2+.08;
+ for(const e of links){
+  const footprint=roadLandFootprint(e.points,nativeRoadReserve(e));
+  if(old.some(r=>(r.piers||[]).some(p=>roadIntersectsPolygon(footprint.shape,pierVolume(r.points,p).polygon))))return fail('Ring intersects a bridge pier',links);
+  if(nativeBuildingRoadObstacles(state,footprint.shape).length||nativeParcelRoadObstacles(state,footprint.shape).length)return fail('Ring intersects existing construction',links);
+  for(const {x,y} of footprint.cells)if(x<0||y<0||x>=N||y>=N||landCellConflict(state.tiles[y*N+x],{road:true,z:center.z})||!worldCellIsLevel(state,x,y,center.z))return fail('Roundabout needs clear level land',links);
+ }
+ try{
+  const graph=createRoadGraph(data);for(const n of freeNodes)graph.addNode(n,n.id);
+  for(const e of links)graph.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*nativeSection(e).halfWidth,backward:false,controls:e.points.slice(1,3)});
+  const snapshot=graph.serialize();
+  for(const e of links){
+   for(const other of data.edges)if(cubicCrossings(e.points,graph.edgePoints(other.id)).some(h=>h.type!=='separated'))return fail('Ring crosses an existing road; connect approaches after placement',links);
+   if(roadConflicts(graph,e.id,{junctionDistances:nearbyPathDistances(graph,{edges:snapshot.edges.filter(r=>r.id!==e.id)},[e.from,e.to]),radiusForEdge:reserve}).length)return fail('Roundabout footprint overlaps another road',links);
+  }
+ }catch(err){return fail('Cannot validate roundabout: '+err.message,links);}
+ const cost=Math.ceil(links.reduce((n,e)=>n+makeMotionCurve(e.points).length*roadTypes.citystreet.cost*nativeSection(e).costFactor,0));
+ if(state.money<cost)return fail('Not enough funds',links);
+ return {error:null,cost,links,freeNodes,nextId,radius,center,section};
+}
+export function commitNativeRoundabout(state,center,radius,section='street'){
+ const p=planNativeRoundabout(state,center,radius,section);if(p.error)return p;
+ syncCityRoadGraph(state,{enable:true});const t=state.roadTopology;
+ state.roadTopology={...t,nextId:p.nextId,freeNodes:[...(t.freeNodes||[]),...p.freeNodes],nativeLinks:[...(t.nativeLinks||[]),...p.links]};
+ state.money-=p.cost;syncCityRoadGraph(state,{enable:true,rebuild:true});return p;
+}

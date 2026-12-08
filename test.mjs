@@ -1,3 +1,6 @@
+import './road-native-taper-test.mjs';
+import './road-native-roundabout-test.mjs';
+import './road-native-node-move-test.mjs';
 import './road-native-reshape-test.mjs';
 import './road-native-upgrade-test.mjs';
 import './sandbox-history-test.mjs';

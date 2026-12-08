@@ -9,7 +9,10 @@ function arm(e,atStart){
  let len=Math.hypot(d.x,d.y);
  if(len<EPS){d.x=p[3].x-p[0].x;d.y=p[3].y-p[0].y;len=Math.hypot(d.x,d.y);}
  if(len<EPS)return null;
- return {id:e.id,atStart,point:p[0],x:d.x/len,y:d.y/len,width:nativeSection(e).halfWidth,section:nativeSection(e).id,oneWay:nativeOneWay(e)};
+ const dx=p[3].x-p[0].x,dy=p[3].y-p[0].y,length=Math.hypot(dx,dy),ux=dx/(length||1),uy=dy/(length||1);
+ const straight=length>EPS&&p.every(v=>Math.abs((v.x-p[0].x)*uy-(v.y-p[0].y)*ux)<EPS&&Math.abs(v.z-p[0].z)<EPS)&&p.slice(1).every((v,i)=>(v.x-p[i].x)*ux+(v.y-p[i].y)*uy>=-EPS);
+ const section=nativeSection(e);
+ return {id:e.id,atStart,point:p[0],x:d.x/len,y:d.y/len,width:section.halfWidth,median:section.median,section:section.id,oneWay:nativeOneWay(e),straight,length};
 }
 // Arc-length lookup keeps a marking setback consistent on curved links.
 function arcTable(e){
@@ -24,7 +27,7 @@ function parameter(table,d){
 }
 export function nativeJunctionGeometry(links){
  if(cache.has(links))return cache.get(links);
- const nodes=new Map(),setbacks=new Map(),hubs=[];
+ const nodes=new Map(),setbacks=new Map(),hubs=[],tapers=new Map(),byId=new Map(links.map(e=>[e.id,e]));
  for(const e of links){
   if(e.profile)continue;
   for(const atStart of [true,false]){
@@ -40,7 +43,25 @@ export function nativeJunctionGeometry(links){
   if(arms.length===2&&dot(a,b)<-.999&&a.section===b.section&&a.oneWay===b.oneWay&&(!a.oneWay||a.atStart!==b.atStart))continue;
   const radius=Math.max(...arms.map(a=>a.width));
   const kind=arms.length>2?'intersection':dot(a,b)<-.98?'transition':'corner';
-  hubs.push({id,center:a.point,radius,kind,arms});
+  const hub={id,center:a.point,radius,kind,arms};hubs.push(hub);
+  // Only exactly straight, compatible, opposite arms qualify for a taper.
+  // Narrow the wide road inside its existing reserved corridor; never
+  // widen the narrow road or silently claim additional land.
+  if(kind==='transition'&&dot(a,b)<-1+EPS&&a.straight&&b.straight&&Math.abs(a.width-b.width)>EPS&&a.oneWay===b.oneWay&&(!a.oneWay||a.atStart!==b.atStart)){
+   const wide=a.width>b.width?a:b,narrow=wide===a?b:a,e=byId.get(wide.id);
+   const distance=Math.min(wide.length*.42,Math.max(.6,4*(wide.width-narrow.width)));
+   const sample=graphRoadSampler(e.points,0,0,0,0);
+   const along=t=>{const p=sample(t);return Math.hypot(p.x-wide.point.x,p.y-wide.point.y);};
+   let lo=0,hi=1;
+   for(let n=0;n<40;n++){const mid=(lo+hi)/2;if((along(mid)<distance)===wide.atStart)lo=mid;else hi=mid;}
+   const t=(lo+hi)/2;
+   // Keep the taper clear of the opposite endpoint even on nonuniform cubics.
+   if(distance>=.25&&(wide.atStart?t<=.45:t>=.55)){
+    const taper={edge:wide.id,node:id,atStart:wide.atStart,t,distance:along(t),point:wide.point,halfWidth:wide.width,targetWidth:narrow.width,median:wide.median,targetMedian:narrow.median};
+    if(!tapers.has(wide.id))tapers.set(wide.id,[]);tapers.get(wide.id).push(taper);
+    hub.taper=taper;continue;
+   }
+  }
   for(const a of arms){
    let d=radius+.12;
    for(const b of arms){
@@ -58,9 +79,18 @@ export function nativeJunctionGeometry(links){
   const table=arcTable(e),total=table[48],start=parameter(table,d[0]),end=parameter(table,total-d[1]);
   trims.set(e.id,{start,end,length:total});
  }
- const result={hubs,trims};cache.set(links,result);return result;
+ for(const [id,list] of tapers){const e=byId.get(id),old=trims.get(id)??{start:0,end:1,length:arcTable(e)[48]};for(const taper of list){if(taper.atStart)old.start=Math.max(old.start,taper.t);else old.end=Math.min(old.end,taper.t);}trims.set(id,old);}
+ const result={hubs,trims,tapers};cache.set(links,result);return result;
 }
 export function nativeJunctionDisk(hub,extra=0){
  const r=hub.radius+extra,p=hub.center;
  return Array.from({length:32},(_,i)=>{const t=i*Math.PI/16;return {x:p.x+Math.cos(t)*r,y:p.y+Math.sin(t)*r,z:p.z};});
+}
+
+// Same smoothstep envelope as the cubic merge connectors. The conservative
+// collision/occupancy reservation stays at the original maximum section.
+export function nativeTaperSection(section,tapers,point){
+ let halfWidth=section.halfWidth,median=section.median;
+ for(const taper of tapers||[]){const d=Math.hypot(point.x-taper.point.x,point.y-taper.point.y),u=Math.min(1,d/taper.distance),v=u*u*(3-2*u);halfWidth=Math.min(halfWidth,taper.targetWidth+(taper.halfWidth-taper.targetWidth)*v);median=Math.min(median,taper.targetMedian+(taper.median-taper.targetMedian)*v);}
+ return {halfWidth,median};
 }
