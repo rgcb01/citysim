@@ -1,3 +1,4 @@
+import {nativeHighwayAuxiliary,nativeEffectiveRoadReserve} from './road-highway-auxiliary.mjs';
 import {nativeRoadReserve} from './road-cross-section.mjs';
 // Common world-space occupancy for construction. Parcel coordinates are
 // a compatibility projection and an acceleration index, not road geometry.
@@ -25,9 +26,9 @@ export function roadLandFootprint(points,r=NATIVE_ROAD_RESERVE){
 function spatialIndex(state){
  const links=state.roadTopology?.nativeLinks||EMPTY;
  if(cache.has(links))return cache.get(links);
- const world=createWorldIndex(),roads=new Map(),masks=new Map();
+ const world=createWorldIndex(),roads=new Map(),masks=new Map(),aux=nativeHighwayAuxiliary(links);
  for(const e of links){
-  const {shape,cells}=roadLandFootprint(e.points,nativeRoadReserve(e));roads.set(e.id,shape);world.set(e.id,shape.box);
+  const {shape,cells}=roadLandFootprint(e.points,nativeEffectiveRoadReserve(e,aux));roads.set(e.id,shape);world.set(e.id,shape.box);
   for(const {x,y,mask} of cells){const key=cellKey(x,y);masks.set(key,(masks.get(key)||0)|mask);}
  }
  const index={world,roads,masks};cache.set(links,index);return index;
