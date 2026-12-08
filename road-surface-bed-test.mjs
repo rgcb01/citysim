@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createEngine} from './simulation.mjs';
 import {initializeWorldTerrain,createWorldSurface} from './world-space.mjs';
 import {planNativeConnection} from './road-native.mjs';
-import {roadSurfaceBeds} from './road-surface-bed.mjs';
+import {roadSurfaceBeds,nativeGradedJunctions} from './road-surface-bed.mjs';
 const e=createEngine(24),p=(x,y,z)=>({x,y,z});
 function world(){
  const s=e.fresh('surface-slope');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=1000000;
@@ -51,3 +51,21 @@ console.log('Graded surface roads: world-height endpoints, reversible cut/fill, 
  assert.ok(Math.abs(createWorldSurface(loaded).sample(8,11).z-base.sample(8,11).z)<1e-7);
 }
 console.log('Graded curved avenue: segmented roadbed, continuous height, persistence and demolition passed');
+
+{
+ const s=world(),ground=createWorldSurface(s),pt=(x,y)=>p(x,y,ground.sample(x,y).z);
+ const a=e.buildNativeConnection(s,pt(4,10),pt(12,10));assert.equal(a.error,null,a.error);
+ const before=JSON.stringify(s),plan=planNativeConnection(s,pt(8,6),pt(8,14));
+ assert.equal(plan.error,null,plan.error);assert.equal(plan.junctions.length,1);assert.equal(JSON.stringify(s),before);
+ const b=e.buildNativeConnection(s,pt(8,6),pt(8,14));assert.equal(b.error,null,b.error);
+ assert.equal(s.roadTopology.nativeLinks.length,4);
+ const id=b.junctions[0].id,arms=s.roadTopology.nativeLinks.filter(r=>r.from===id||r.to===id);
+ assert.equal(arms.length,4);assert.ok(arms.every(r=>r.earthwork));
+ const bed=nativeGradedJunctions(s.roadTopology.nativeLinks).get(id);
+ assert.ok(bed&&!bed.error);assert.ok(Math.abs(bed.gradeX-.08)<1e-7);assert.ok(Math.abs(bed.gradeY-.02)<1e-7);
+ assert.ok(Math.abs(createWorldSurface(s).sample(8.1,10.1).z-(ground.sample(8,10).z+.01))<1e-7);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(loaded.roadTopology.nativeLinks,s.roadTopology.nativeLinks);
+ const c=e.buildNativeConnection(loaded,pt(6,6),pt(6,10));assert.equal(c.error,null,c.error);
+ assert.equal(c.junctions.length,1);assert.equal(loaded.roadTopology.nativeLinks.length,6);
+}
+console.log('Graded junctions: persistent four-arm crossing, shared grade plane and T junction passed');
