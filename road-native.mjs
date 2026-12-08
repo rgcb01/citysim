@@ -1,3 +1,4 @@
+import {nativeSurfaceRoadbed,SURFACE_MAX_GRADE,SURFACE_MAX_EARTHWORK} from './road-surface-bed.mjs';
 import {nativeSection,nativeRoadReserve,validNativeSection,validNativeDirection,nativeOneWay} from './road-cross-section.mjs';
 import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
 import {planNativeTunnelApproach} from './road-tunnel-approach.mjs';
@@ -9,7 +10,7 @@ import {pierVolume} from './bridge-support-geometry.mjs';
 import {roadIntersectsPolygon} from './road-clearance.mjs';
 import {inspectWorldCorridor} from './world-corridors.mjs';
 import {makeNativeVerticalProfile} from './road-vertical.mjs';
-import {worldCellIsLevel} from './world-space.mjs';
+import {worldCellIsLevel,createWorldSurface} from './world-space.mjs';
 import {cubicMotionPoint} from './road-motion.mjs';
 import {makeMotionCurve} from './road-motion.mjs';
 // Initial graph-native construction: a straight ordinary street between
@@ -81,11 +82,13 @@ export function planNativeConnection(state,from,to,options=null){
  const fail=error=>({error,cost:0});
  const N=state.size||Math.sqrt(state.tiles.length),shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
  let nextId=(roadRuntime(state)?state:shadow).roadTopology.nextId;const freeNodes=[],elevated=options?.profile==='elevated',ramp=options?.profile==='ramp',tunnel=options?.profile==='tunnel',vertical=elevated||ramp||tunnel;
+ const surface=state.worldTerrain?createWorldSurface(state):null;
  function resolve(value){
   if(typeof value==='string')return nodes.get(value);
   if(!value||![value.x,value.y,value.z].every(Number.isFinite)||value.x<0||value.y<0||value.x>=N||value.y>=N)return null;
   const t=state.tiles[Math.floor(value.y)*N+Math.floor(value.x)];
-  if(!t||Math.abs(value.z)>32||!vertical&&(t.terrain==='water'||(t.elevation||0)/3!==value.z))return null;
+  const ground=surface?.sample(value.x,value.y);
+  if(!t||Math.abs(value.z)>32||!vertical&&(t.terrain==='water'||(ground?ground.submerged||Math.abs(ground.z-value.z)>1e-6:(t.elevation||0)/3!==value.z)))return null;
   // Coincident nodes should be selected explicitly instead of duplicating them.
   if([...nodes.values()].some(n=>Math.hypot(n.x-value.x,n.y-value.y,n.z-value.z)<.025))return null;
   const p={id:'rn:'+nextId++,x:value.x,y:value.y,z:value.z};nodes.set(p.id,p);freeNodes.push(p);return p;
@@ -93,8 +96,8 @@ export function planNativeConnection(state,from,to,options=null){
  const a=resolve(from),b=resolve(to);
  if(!a||!b||a.id===b.id)return fail('Choose distinct nodes or free points on level land');
  from=a.id;to=b.id;
- // Production remains flat until grade-aware junction persistence is ready.
- if(!vertical&&(Math.abs(a.z-b.z)>1e-9||options?.control&&Math.abs(options.control.z-a.z)>1e-9))return fail('Choose a level road');
+ // Surface profiles follow actual world heights. Sloped curved alignment is deferred until variable roadbed geometry is available.
+ if(!vertical&&!surface&&Math.abs(a.z-b.z)>1e-9)return fail('Initialize world terrain for graded roads');
  const existing=(roadRuntime(state)?state:shadow).roadTopology.nativeLinks||[],startHighway=highwayContact(g,existing,a),endHighway=highwayContact(g,existing,b);
  let access=null;
  if(!vertical&&options?.section!=='highway'&&(startHighway||endHighway)){
@@ -110,9 +113,9 @@ export function planNativeConnection(state,from,to,options=null){
   const control=options?.control??{x:origin.x+sign*vx*length*.5,y:origin.y+sign*vy*length*.5,z:a.z};
   options={...options,direction:'forward',control};access=startHighway?'exit':'entrance';
  }
- const profile=makeNativeVerticalProfile(a,b,{control:options?.control??null});
+ const profile=makeNativeVerticalProfile(a,b,{control:options?.control??null,maxGrade:!vertical&&options?.section!=='highway'?SURFACE_MAX_GRADE:.12});
  const points=profile.error?null:profile.points;
- if(!points)return fail('Use a level road of 0.25–12 parcels with a gentle forward curve');
+ if(!points)return fail(profile.error||'Use a road of 0.25–12 parcels with a gentle forward curve');
  const length=makeMotionCurve(points).length;
  if(data.edges.some(e=>e.from===from&&e.to===to||e.from===to&&e.to===from))return fail('Nodes are already connected');
  // One atomic topology proposal. Preserve the old ID on the first
@@ -173,6 +176,14 @@ export function planNativeConnection(state,from,to,options=null){
   if(state.money<cost)return fail('Not enough funds');
   return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...oldLinks,{id,from,to,kind:'citystreet',points,profile:ramp?'ramp':'elevated',...(ramp?{}:{piers:supports.piers})}],junctions:[],newIds:[id],corridor};
  }
+ const footprint=roadLandFootprint(points,nativeRoadReserve(options)),needsBed=!!surface&&(Math.abs(a.z-b.z)>1e-8||footprint.cells.some(({x,y})=>!worldCellIsLevel(state,x,y,a.z)));
+ let earthwork=null;
+ if(needsBed){
+  const bed=nativeSurfaceRoadbed({id:'preview',points,section:options?.section});
+  if(!bed)return fail('Uneven terrain currently requires a straight road with a gentle grade');
+  earthwork=inspectTerrainEarthwork(state,bed);
+  if(earthwork.error||earthwork.wetArea>1e-8||earthwork.minDelta< -SURFACE_MAX_EARTHWORK||earthwork.maxDelta>SURFACE_MAX_EARTHWORK||Math.min(a.z,b.z)<earthwork.waterLevel-1e-8)return fail('Terrain exceeds road cut/fill limits; smooth it or use a bridge');
+ }
  const cuts=new Map(),incoming=[];
  const interior=t=>t>1e-6&&t<1-1e-6;
  const endpoint=(t,a,b)=>interior(t)?null:t<.5?a:b;
@@ -197,6 +208,7 @@ export function planNativeConnection(state,from,to,options=null){
    if(h.type==='separated')continue;
    const first=endpoint(h.t,from,to),second=endpoint(h.u,edge.from,edge.to);
    if(first&&first===second)continue;
+   if(needsBed||oldLinks.some(v=>v.id===edge.id&&v.earthwork))return fail('Graded road junctions currently require shared endpoints');
    const motorway=oldLinks.find(v=>v.id===edge.id&&v.section==='highway');
    if(motorway&&(!first||options?.section==='highway'))return fail('Highway crossings require grade separation; attach access at an endpoint');
    if(options?.section==='highway'&&!second)return fail('Highway crossings require grade separation');
@@ -220,7 +232,7 @@ export function planNativeConnection(state,from,to,options=null){
    if(cuts.get(e.id)?.length){candidate.removeEdge(e.id);splitLink(e,cuts.get(e.id),false);}
    else nextLinks.push(e);
   }
-  const incomingLink={id,from,to,kind:'citystreet',points,...(nativeOneWay(options)?{direction:'forward'}:{}),...(options?.section&&options.section!=='street'?{section:options.section}:{})};
+  const incomingLink={id,from,to,kind:'citystreet',points,...(needsBed?{earthwork:true}:{}),...(nativeOneWay(options)?{direction:'forward'}:{}),...(options?.section&&options.section!=='street'?{section:options.section}:{})};
   if(incoming.length)splitLink(incomingLink,incoming,true);
   else {nextLinks.push(incomingLink);newIds.push(id);}
   const changed=new Set([...cuts].filter(([,list])=>list.length).map(([key])=>key).concat(newIds)),existing=new Set(data.edges.map(e=>e.id));
@@ -233,20 +245,20 @@ export function planNativeConnection(state,from,to,options=null){
    if(roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?nativeRoadReserve(nextLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Road footprints overlap outside a junction');
   }
  }catch(err){return fail('Cannot validate connection: '+err.message);}
- const cells=[],footprint=roadLandFootprint(points,nativeRoadReserve(options));
+ const cells=[];
  if(oldLinks.some(e=>(e.piers||[]).some(p=>roadIntersectsPolygon(footprint.shape,pierVolume(e.points,p).polygon))))return fail('Connection intersects a bridge pier');
  if(nativeBuildingRoadObstacles(state,footprint.shape).length)return fail('Connection intersects a native building');
  if(nativeParcelRoadObstacles(state,footprint.shape).length)return fail('Connection intersects a native parcel');
  for(const {x,y,mask} of footprint.cells){
   if(x<0||y<0||x>=N||y>=N)return fail('Connection leaves the map');
   const k=y*N+x,t=state.tiles[k];
-  if(landCellConflict(t,{road:true,z:a.z})||!worldCellIsLevel(state,x,y,a.z))return fail('Connection needs clear level land');
+  if(landCellConflict(t,{road:true,z:needsBed?null:a.z})||!needsBed&&!worldCellIsLevel(state,x,y,a.z))return fail('Connection needs clear land');
   cells.push({k,mask});
  }
  if(nextLinks.length>2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
- const cost=Math.ceil(length*roadTypes.citystreet.cost*nativeSection(options).costFactor);
+ const cost=Math.ceil(length*roadTypes.citystreet.cost*nativeSection(options).costFactor+(earthwork?(earthwork.cut+earthwork.fill)*30:0));
  if(state.money<cost)return fail('Not enough funds');
- return {error:null,id,from,to,points,cost,cells,freeNodes,nextId,nextLinks,junctions,newIds,...(access?{access}:{})};
+ return {error:null,id,from,to,points,cost,cells,freeNodes,nextId,nextLinks,junctions,newIds,...(access?{access}:{}),...(needsBed?{terrainChanged:true,earthwork}: {})};
 }
 export function commitNativeConnection(state,from,to,options=null){
  const p=planNativeConnection(state,from,to,options);if(p.error)return p;
@@ -261,7 +273,7 @@ export function removeNativeConnection(state,id){
  if(!state.roadTopology?.nativeLinks?.some(e=>e.id===id))return false;
  const removed=state.roadTopology.nativeLinks.filter(e=>e.id===id||e.tunnelId===id);
  state.roadTopology={...state.roadTopology,nativeLinks:state.roadTopology.nativeLinks.filter(e=>e.id!==id&&e.tunnelId!==id)};
- if(removed.some(e=>e.profile==='tunnel-access')&&state.worldTerrain)state.worldTerrain={...state.worldTerrain,revision:state.worldTerrain.revision+1};
+ if(removed.some(e=>e.profile==='tunnel-access'||e.earthwork)&&state.worldTerrain)state.worldTerrain={...state.worldTerrain,revision:state.worldTerrain.revision+1};
  syncCityRoadGraph(state,{enable:true,rebuild:true});return true;
 }
 
@@ -271,7 +283,7 @@ export function planNativeRoadSection(state,id,section){
  const fail=error=>({error,cost:0});
  if(typeof section!=='string'||!validNativeSection(section))return fail('Choose a valid road cross section');
  const links=state.roadTopology?.nativeLinks||[],old=links.find(e=>e.id===id);
- if(!old||old.profile)return fail('Choose an existing surface road');
+ if(!old||old.profile||old.earthwork)return fail('Choose an existing level surface road');
  if(section==='highway'||old.section==='highway')return fail('Highway carriageways cannot yet be converted in place');
  if(nativeSection(old).id===section)return fail('Road already has this section');
  const replacement={...old};if(section==='street')delete replacement.section;else replacement.section=section;
@@ -303,7 +315,7 @@ export function commitNativeRoadSection(state,id,section){
 export function planNativeRoadCurve(state,id,control){
  const fail=(error,points=null)=>({error,cost:0,points});
  const links=state.roadTopology?.nativeLinks||[],old=links.find(e=>e.id===id);
- if(!old||old.profile)return fail('Choose a surface road to reshape');
+ if(!old||old.profile||old.earthwork)return fail('Choose a level surface road to reshape');
  const a=old.points[0],b=old.points[3],points=nativeAlignment(a,b,control);
  if(!points)return fail('Curve needs a gentle forward control');
  if(points.every((p,i)=>Math.hypot(p.x-old.points[i].x,p.y-old.points[i].y)<1e-7))return fail('Curve is unchanged',points);
@@ -342,7 +354,7 @@ export function planNativeNodeMove(state,id,target){
  const fail=(error,replacements=[])=>({error,cost:0,replacements});
  const topology=state.roadTopology,old=topology?.freeNodes?.find(n=>n.id===id),links=topology?.nativeLinks||[];
  const incident=links.filter(e=>e.from===id||e.to===id),N=state.size||Math.sqrt(state.tiles.length);
- if(!old||!incident.length||incident.some(e=>e.profile))return fail('Choose a free surface node without vertical road attachments');
+ if(!old||!incident.length||incident.some(e=>e.profile||e.earthwork))return fail('Choose a free surface node without vertical road attachments');
  if(!target||![target.x,target.y,target.z].every(Number.isFinite)||target.z!==old.z||target.x<0||target.y<0||target.x>=N||target.y>=N)return fail('Move the node on the same level land');
  if(Math.hypot(target.x-old.x,target.y-old.y)<1e-5)return fail('Node is unchanged');
  const runtime=roadRuntime(state)||reconcileRoadTopology({...state}),data=runtime.graph.serialize();
