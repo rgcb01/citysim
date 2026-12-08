@@ -1,3 +1,4 @@
+import {commitNativeRoundabout,commitNativeHighwayPair} from './road-native.mjs';
 import {applyWorldOpenCut} from './world-open-cuts.mjs';
 import {initializeWorldTerrain} from './world-space.mjs';
 // Immutable, hand-authored regression fixture. Layout ID and camera framing
@@ -225,6 +226,18 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
    const a=buildNative(s,p(0,-32,-6,dy),p(0,-32,0,dy),{section:first});if(a.error)throw Error('Taper fixture: '+a.error);
    const b=buildNative(s,a.to,p(0,-32,6,dy),{section:second});if(b.error)throw Error('Taper fixture: '+b.error);
   }
+  // Permanent additions to the same cumulative flat test world.
+  const ring=commitNativeRoundabout(s,p(-16,-32,0,0),3);
+  if(ring.error)throw Error('Roundabout fixture: '+ring.error);
+  const exit=buildNative(s,ring.freeNodes[0].id,p(-16,-32,6,0));if(exit.error)throw Error('Ring approach: '+exit.error);
+  const pair=commitNativeHighwayPair(s,p(16,-32,-6,0),p(16,-32,0,0));
+  if(pair.error)throw Error('Highway fixture: '+pair.error);
+  const continuation=commitNativeHighwayPair(s,p(16,-32,0,0),p(16,-32,6,0));
+  if(continuation.error)throw Error('Highway continuation fixture: '+continuation.error);
+  const on=buildNative(s,p(16,-32,-4,-3.2),pair.links[0].to);
+  if(on.error)throw Error('Highway entrance fixture: '+on.error);
+  const off=buildNative(s,pair.links[0].to,p(16,-32,4,4.8));
+  if(off.error)throw Error('Highway exit fixture: '+off.error);
   road(-32,0,[-5,0],[5,0]);
   const elevated=buildNative(s,{x:c-32,y:c-5,z:1},{x:c-32,y:c+5,z:1.5},{profile:'elevated'});
   if(elevated.error)throw Error('Elevated fixture: '+elevated.error);
@@ -251,6 +264,12 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
   const x=c+32,y=c+16,polygon=[{x:x-4.2,y:y-.6},{x:x+4.2,y:y-.6},{x:x+4.2,y:y+.6},{x:x-4.2,y:y+.6}];
   const cut=applyWorldOpenCut(s,{polygon,level:1.2+.1*x,gradeX:-.1});
   if(cut.error)throw Error('Open cut fixture: '+cut.error);
+  // Only the isolated elevation exhibit is raised, leaving the main
+  // road catalogue flat and the same camera available for each release.
+  for(let y=c+12;y<=c+20;y++)for(let x=c-39;x<=c-25;x++)surface.heights[y*step+x]=.08*(x-(c-39));
+  const slope=buildNative(s,{x:c-37,y:c+16,z:.16},{x:c-27,y:c+16,z:.96});
+  if(slope.error)throw Error('Surface grade fixture: '+slope.error);
+
  }
  s.money=1000000;return s;
 }
