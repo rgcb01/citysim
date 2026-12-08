@@ -19,9 +19,33 @@ export function nativeSurfaceRoadbed(link){
  const a=p[0],b=p[3],dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);
  if(L<.25||L>12)return null;
  const ux=dx/L,uy=dy/L,g=(b.z-a.z)/L,limit=link.section==='highway'?.12:SURFACE_MAX_GRADE;
- if(Math.abs(g)>limit+EPS||p.some(v=>Math.abs(v.z-a.z-g*((v.x-a.x)*ux+(v.y-a.y)*uy))>1e-7))return null;
- const r=nativeRoadReserve(link),gradeX=g*ux,gradeY=g*uy,plane={gradeX,gradeY,level:a.z-gradeX*a.x-gradeY*a.y,roadbed:true};
+ const variable=p.some(v=>Math.abs(v.z-a.z-g*((v.x-a.x)*ux+(v.y-a.y)*uy))>1e-7);
  const straight=p.every(v=>Math.abs((v.x-a.x)*uy-(v.y-a.y)*ux)<1e-7);
+ if(Math.abs(g)>limit+EPS||variable&&!straight)return null;
+ const r=nativeRoadReserve(link),gradeX=g*ux,gradeY=g*uy,plane={gradeX,gradeY,level:a.z-gradeX*a.x-gradeY*a.y,roadbed:true};
+ if(variable){
+  // Bound the actual vertical derivative by subdividing its quadratic
+  // control hull. Positive forward derivatives make the ratio bounded.
+  const v=p.slice(1).map((q,i)=>({u:(q.x-p[i].x)*ux+(q.y-p[i].y)*uy,z:q.z-p[i].z}));
+  const avg=(a,b)=>({u:(a.u+b.u)/2,z:(a.z+b.z)/2});
+  function valid(q,depth=0){
+   if(q.every(d=>d.u>EPS&&Math.abs(d.z)<=limit*d.u+EPS))return true;
+   if([q[0],q[2]].some(d=>d.u<=EPS||Math.abs(d.z)>limit*d.u+EPS)||depth>=12)return false;
+   const x=avg(q[0],q[1]),y=avg(q[1],q[2]),m=avg(x,y);
+   return valid([q[0],x,m],depth+1)&&valid([m,y,q[2]],depth+1);
+  }
+  if(!valid(v))return null;
+  const count=Math.max(24,Math.ceil(L*8)),sections=[];
+  const sample=t=>{const q=1-t,w=[q*q*q,3*q*q*t,3*q*t*t,t*t*t];return {x:p.reduce((n,v,i)=>n+v.x*w[i],0),y:p.reduce((n,v,i)=>n+v.y*w[i],0),z:p.reduce((n,v,i)=>n+v.z*w[i],0)};};
+  for(let i=0;i<count;i++){
+   const a=sample(i/count),b=sample((i+1)/count),d=Math.hypot(b.x-a.x,b.y-a.y),grade=(b.z-a.z)/d;
+   const polygon=[{x:a.x+uy*r,y:a.y-ux*r},{x:b.x+uy*r,y:b.y-ux*r},{x:b.x-uy*r,y:b.y+ux*r},{x:a.x-uy*r,y:a.y+ux*r}];
+   const gradeX=grade*ux,gradeY=grade*uy,skipWalls=[];
+   if(i>0)skipWalls.push(3);if(i<count-1)skipWalls.push(1);
+   sections.push({id:link.id+':bed:'+i,polygon,gradeX,gradeY,level:a.z-gradeX*a.x-gradeY*a.y,roadbed:true,skipWalls});
+  }
+  return {variable:true,sections};
+ }
  if(straight){
   const polygon=[[0,-r],[L,-r],[L,r],[0,r]].map(([u,v])=>({x:a.x+u*ux-v*uy,y:a.y+u*uy+v*ux}));
   return {...plane,polygon,sections:[{...plane,id:link.id+':bed',polygon}]};
