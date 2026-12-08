@@ -47,6 +47,31 @@ export function nativeSurfaceRoadbed(link){
  }
  return {...plane,sections};
 }
+// A junction plane matches the longitudinal slopes of its incident arms.
+// Solve a two-dimensional least-squares fit; reject incompatible grades
+// rather than silently moving an existing road or its endpoint.
+export function nativeGradedJunctions(links){
+ const groups=new Map(),result=new Map();
+ for(const e of links||[])if(!e.profile)for(const atStart of [true,false]){
+  const id=atStart?e.from:e.to,p=atStart?e.points:e.points.slice().reverse(),dx=p[1].x-p[0].x,dy=p[1].y-p[0].y,l=Math.hypot(dx,dy);
+  if(l<EPS)continue;
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push({e,p:p[0],x:dx/l,y:dy/l,g:(p[1].z-p[0].z)/l});
+ }
+ for(const [id,arms] of groups){
+  if(arms.length<2||!arms.some(a=>a.e.earthwork))continue;
+  let xx=0,xy=0,yy=0,xg=0,yg=0;
+  for(const a of arms){xx+=a.x*a.x;xy+=a.x*a.y;yy+=a.y*a.y;xg+=a.x*a.g;yg+=a.y*a.g;}
+  const det=xx*yy-xy*xy;if(det<1e-7)continue;
+  const gradeX=(yy*xg-xy*yg)/det,gradeY=(xx*yg-xy*xg)/det;
+  if(Math.hypot(gradeX,gradeY)>.22||arms.some(a=>Math.abs(a.x*gradeX+a.y*gradeY-a.g)>.015)){result.set(id,{error:'Connected grades cannot share a junction plane'});continue;}
+  const center=arms[0].p,radius=Math.max(...arms.map(a=>nativeRoadReserve(a.e)));
+  const polygon=Array.from({length:32},(_,i)=>{const t=i*Math.PI/16;return {x:center.x+radius*Math.cos(t),y:center.y+radius*Math.sin(t)};});
+  result.set(id,{id:id+':junction-bed',center,radius,polygon,gradeX,gradeY,level:center.z-gradeX*center.x-gradeY*center.y,roadbed:true,junction:true});
+ }
+ return result;
+}
 export function roadSurfaceBeds(state){
- return (state.roadTopology?.nativeLinks||[]).filter(e=>e.earthwork===true).flatMap(e=>nativeSurfaceRoadbed(e)?.sections||[]);
+ const links=state.roadTopology?.nativeLinks||[],beds=links.filter(e=>e.earthwork===true).flatMap(e=>nativeSurfaceRoadbed(e)?.sections||[]);
+ return [...beds,...[...nativeGradedJunctions(links).values()].filter(b=>!b.error)];
 }
