@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createEngine} from './simulation.mjs';
 import {initializeWorldTerrain,createWorldSurface} from './world-space.mjs';
 import {planNativeConnection} from './road-native.mjs';
-import {roadSurfaceBeds,nativeGradedJunctions} from './road-surface-bed.mjs';
+import {roadSurfaceBeds,nativeGradedJunctions,nativeSurfaceRoadbed} from './road-surface-bed.mjs';
 const e=createEngine(24),p=(x,y,z)=>({x,y,z});
 function world(){
  const s=e.fresh('surface-slope');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=1000000;
@@ -69,3 +69,21 @@ console.log('Graded curved avenue: segmented roadbed, continuous height, persist
  assert.equal(c.junctions.length,1);assert.equal(loaded.roadTopology.nativeLinks.length,6);
 }
 console.log('Graded junctions: persistent four-arm crossing, shared grade plane and T junction passed');
+
+{
+ const s=world(),step=s.size+1;
+ for(let y=0;y<=s.size;y++)for(let x=0;x<=s.size;x++)s.worldTerrain.heights[y*step+x]=Math.max(0,x-8)*.08;
+ const flat=e.buildNativeConnection(s,p(4,10,0),p(8,10,0));assert.equal(flat.error,null,flat.error);
+ const before=JSON.stringify(s),plan=planNativeConnection(s,flat.to,p(16,10,.64));
+ assert.equal(plan.error,null,plan.error);assert.equal(JSON.stringify(s),before);
+ assert.ok(Math.abs(plan.points[1].z-plan.points[0].z)<1e-8);
+ const up=e.buildNativeConnection(s,flat.to,p(16,10,.64));assert.equal(up.error,null,up.error);
+ const link=s.roadTopology.nativeLinks.find(v=>v.id===up.id),bed=nativeSurfaceRoadbed(link);assert.ok(bed?.variable);
+ assert.ok(bed.sections.length>=24);
+ assert.ok(Math.abs(createWorldSurface(s).sample(12,10).z-.24)<1e-7);
+ assert.ok(Math.abs(createWorldSurface(s,{includeRoadbeds:false}).sample(12,10).z-.32)<1e-7);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(loaded.roadTopology.nativeLinks,s.roadTopology.nativeLinks);
+ const onward=e.buildNativeConnection(loaded,up.to,p(20,10,.96));assert.equal(onward.error,null,onward.error);
+ assert.ok(Math.abs((onward.points[1].z-onward.points[0].z)/(onward.points[1].x-onward.points[0].x)-.08)<1e-7);
+}
+console.log('Smooth grade transition: matched endpoint tangent, cubic elevation, derived cut/fill and persistence passed');
