@@ -585,6 +585,23 @@ try{
  assert.deepEqual(errors,[]);await page.close();
  console.log('Production sandbox: blank entry, build crossing, save, reload and demolition passed');
  }
+ {
+ const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/');await page.locator('#road-lab').waitFor({state:'visible'});
+ const box=await page.locator('#map').boundingBox(),cx=box.x+box.width/2,cy=box.y+box.height/2,z=2.8*Math.min(box.width/1600,box.height/1000),click=(x,y)=>page.mouse.click(cx+(x-y)*24*z,cy+(x+y)*12*z);
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-native-sandbox-v1')));
+ await page.locator('#graph-roundabout').click();await page.locator('#native-cross-section').selectOption('street');
+ await click(0,0);await page.mouse.move(cx+2*24*z,cy+2*12*z);
+ assert.match(await page.locator('#notice').textContent(),/Radius 2\.00 u/);
+ await click(2,0);assert.match(await page.locator('#notice').textContent(),/Roundabout built/);
+ await page.locator('#sandbox-save').click();const ring=await read();assert.equal(ring.roadTopology.nativeLinks.length,8);assert.ok(ring.roadTopology.nativeLinks.every(e=>e.direction==='forward'));
+ await page.locator('#graph-connect').click();await click(2,0);await click(3.5,0);assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,9);
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,ring.roadTopology.nativeLinks);
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology?.nativeLinks?.length||0,0);
+ await page.keyboard.press('Control+y');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,ring.roadTopology.nativeLinks);
+ assert.deepEqual(errors,[]);await page.close();console.log('Production sandbox roundabout placement, approach and atomic undo passed');
+ }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
  await focusPage.goto('http://127.0.0.1:8765/?lab=native');await focusPage.locator('#road-lab').waitFor({state:'visible'});
