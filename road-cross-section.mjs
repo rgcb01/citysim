@@ -5,7 +5,8 @@ export const NATIVE_ROAD_SECTIONS=Object.freeze({
  street:Object.freeze({id:'street',lanes:2,median:0,laneWidth:.27,halfWidth:.27,costFactor:1}),
  avenue:Object.freeze({id:'avenue',lanes:4,median:0,laneWidth:.24,halfWidth:.48,costFactor:1.8}),
  boulevard:Object.freeze({id:'boulevard',lanes:4,median:.18,laneWidth:.24,halfWidth:.57,costFactor:2.2}),
- arterial:Object.freeze({id:'arterial',lanes:6,median:.18,laneWidth:.24,halfWidth:.81,costFactor:3})
+ arterial:Object.freeze({id:'arterial',lanes:6,median:.18,laneWidth:.24,halfWidth:.81,costFactor:3}),
+ highway:Object.freeze({id:'highway',lanes:3,median:0,laneWidth:.28,halfWidth:.42,costFactor:3.2})
 });
 export const validNativeSection=id=>id===undefined||typeof id==='string'&&Object.hasOwn(NATIVE_ROAD_SECTIONS,id);
 export const nativeSection=link=>NATIVE_ROAD_SECTIONS[validNativeSection(link?.section)?link?.section??'street':'street'];
