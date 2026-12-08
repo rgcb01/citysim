@@ -138,7 +138,7 @@ export function createWorldSurface(state,{includeRoadbeds=true}={}){
   if(u===0&&i>0)cuts.push(...(cutCells.get(j*n+i-1)||[]));
   if(v===0&&j>0)cuts.push(...(cutCells.get((j-1)*n+i)||[]));
   if(u===0&&v===0&&i>0&&j>0)cuts.push(...(cutCells.get((j-1)*n+i-1)||[]));
-  const cut=cuts.find(c=>cutContains(c,x,y));
+  const cut=cuts.slice().reverse().find(c=>cutContains(c,x,y));
   if(cut){height=cutHeight(cut,x,y);dx=cut.gradeX;dy=cut.gradeY;}
   const length=Math.hypot(dx,dy,1);
   const material=snapshot.materials[j*n+i],waterDepth=Math.max(0,snapshot.waterLevel-height);

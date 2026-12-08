@@ -271,6 +271,11 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
   if(slope.error)throw Error('Surface grade fixture: '+slope.error);
   const curvedSlope=buildNative(s,{x:c-37,y:c+19,z:.16},{x:c-27,y:c+19,z:.96},{section:'avenue',control:{x:c-32,y:c+21,z:.56}});
   if(curvedSlope.error)throw Error('Curved surface grade fixture: '+curvedSlope.error);
+  const gradeX=buildNative(s,{x:c-32,y:c+13,z:.56},{x:c-32,y:c+18,z:.56});
+  if(gradeX.error)throw Error('Graded X fixture: '+gradeX.error);
+  const gradeT=buildNative(s,{x:c-35,y:c+13,z:.32},{x:c-35,y:c+16,z:.32});
+  if(gradeT.error)throw Error('Graded T fixture: '+gradeT.error);
+
 
  }
  s.money=1000000;return s;
