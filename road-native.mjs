@@ -433,3 +433,29 @@ export function commitNativeRoundabout(state,center,radius,section='street'){
  state.roadTopology={...t,nextId:p.nextId,freeNodes:[...(t.freeNodes||[]),...p.freeNodes],nativeLinks:[...(t.nativeLinks||[]),...p.links]};
  state.money-=p.cost;syncCityRoadGraph(state,{enable:true,rebuild:true});return p;
 }
+
+// Atomic paired surface carriageways. Plan against a hypothetical graph
+// containing the first road, then install both only when both are valid.
+export function planNativeHighwayPair(state,start,end,spacing=1.6){
+ const fail=(error,links=[])=>({error,cost:0,links});
+ if(!start||!end||![start.x,start.y,start.z,end.x,end.y,end.z,spacing].every(Number.isFinite)||start.z!==end.z||spacing<1.3||spacing>4)return fail('Choose level endpoints and carriageway spacing of 1.3–4 units');
+ const dx=end.x-start.x,dy=end.y-start.y,L=Math.hypot(dx,dy);
+ if(L<1.5||L>12)return fail('Highway pair length must be 1.5–12 units');
+ const nx=-dy/L,ny=dx/L,offset=(p,sign)=>({x:p.x+sign*nx*spacing/2,y:p.y+sign*ny*spacing/2,z:p.z});
+ const preview=[{section:'highway',direction:'forward',points:nativeAlignment(offset(start,1),offset(end,1))},{section:'highway',direction:'forward',points:nativeAlignment(offset(end,-1),offset(start,-1))}];
+ const shadow={...state};reconcileRoadTopology(shadow);
+ const first=planNativeConnection(shadow,offset(start,1),offset(end,1),{section:'highway'});
+ if(first.error||first.junctions.length)return fail(first.error||'Pair placement requires clear endpoints',preview);
+ const initial=shadow.roadTopology;
+ shadow.roadTopology={...initial,nextId:first.nextId,freeNodes:[...(initial.freeNodes||[]),...first.freeNodes],nativeLinks:first.nextLinks};shadow.money-=first.cost;
+ const second=planNativeConnection(shadow,offset(end,-1),offset(start,-1),{section:'highway'});
+ if(second.error||second.junctions.length)return fail(second.error||'Pair placement requires clear endpoints',preview);
+ const total=first.cost+second.cost;
+ return {error:null,cost:total,spacing,links:second.nextLinks.filter(e=>e.id===first.id||e.id===second.id),nextId:second.nextId,freeNodes:[...first.freeNodes,...second.freeNodes],nextLinks:second.nextLinks};
+}
+export function commitNativeHighwayPair(state,start,end,spacing=1.6){
+ const p=planNativeHighwayPair(state,start,end,spacing);if(p.error)return p;
+ syncCityRoadGraph(state,{enable:true});const t=state.roadTopology;
+ state.roadTopology={...t,nextId:p.nextId,freeNodes:[...(t.freeNodes||[]),...p.freeNodes],nativeLinks:p.nextLinks};
+ state.money-=p.cost;syncCityRoadGraph(state,{enable:true,rebuild:true});return p;
+}

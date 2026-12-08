@@ -602,6 +602,19 @@ try{
  await page.keyboard.press('Control+y');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,ring.roadTopology.nativeLinks);
  assert.deepEqual(errors,[]);await page.close();console.log('Production sandbox roundabout placement, approach and atomic undo passed');
  }
+ {
+ const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/');await page.locator('#road-lab').waitFor({state:'visible'});
+ const box=await page.locator('#map').boundingBox(),cx=box.x+box.width/2,cy=box.y+box.height/2,z=2.8*Math.min(box.width/1600,box.height/1000),click=(x,y)=>page.mouse.click(cx+(x-y)*24*z,cy+(x+y)*12*z);
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-native-sandbox-v1')));
+ await page.locator('#graph-highway-pair').click();await click(-3,0);await page.mouse.move(cx+3*24*z,cy+3*12*z);
+ assert.match(await page.locator('#notice').textContent(),/Highway · 3 \+ 3 lanes/);
+ await click(3,0);assert.match(await page.locator('#notice').textContent(),/Highway pair built/);
+ await page.locator('#sandbox-save').click();const pair=await read();assert.equal(pair.roadTopology.nativeLinks.length,2);assert.ok(pair.roadTopology.nativeLinks.every(e=>e.section==='highway'&&e.direction==='forward'));
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology?.nativeLinks?.length||0,0);
+ await page.keyboard.press('Control+y');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,pair.roadTopology.nativeLinks);
+ assert.deepEqual(errors,[]);await page.close();console.log('Production sandbox divided highway placement and atomic undo passed');
+ }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
  await focusPage.goto('http://127.0.0.1:8765/?lab=native');await focusPage.locator('#road-lab').waitFor({state:'visible'});
