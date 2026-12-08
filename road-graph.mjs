@@ -1,3 +1,5 @@
+import {createWorldSurface} from './world-space.mjs';
+import {nativeSurfaceRoadbed,SURFACE_MAX_GRADE,SURFACE_MAX_EARTHWORK} from './road-surface-bed.mjs';
 import {nativeLaneNetwork} from './road-native-lanes.mjs';
 import {nativeSection,validNativeSection,validNativeDirection,nativeOneWay,nativeDirectionAllowed} from './road-cross-section.mjs';
 import {tunnelVolume,tunnelAccessCut} from './road-tunnel-geometry.mjs';
@@ -267,11 +269,14 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
  // Native connectors are independent edges between surviving graph nodes.
  // Their endpoints must remain at the saved positions after reconciliation.
  const nativeLinks=[],nodes=new Map(graph.serialize().nodes.map(n=>[n.id,n])),freeNodes=[];
+ const bedNodes=new Set((Array.isArray(prior?.nativeLinks)?prior.nativeLinks:[]).filter(e=>e?.earthwork===true&&nativeSurfaceRoadbed(e)).flatMap(e=>[e.from,e.to]));
+ const surface=state.worldTerrain?createWorldSurface(state,{includeRoadbeds:false}):null;
  const elevatedNodes=new Set((Array.isArray(prior?.nativeLinks)?prior.nativeLinks:[]).filter(e=>['elevated','ramp','tunnel','tunnel-access'].includes(e?.profile)).flatMap(e=>[e.from,e.to]));
  for(const n of Array.isArray(prior?.freeNodes)?prior.freeNodes.slice(0,4096):[]){
   if(!finitePoint(n)||!valid(n.id,'rn')||used.has(n.id)||n.x<0||n.y<0||n.x>=size||n.y>=size)continue;
   const t=state.tiles[Math.floor(n.y)*size+Math.floor(n.x)];
-  if(!t||(!elevatedNodes.has(n.id)&&(t.terrain==='water'||(t.elevation||0)/3!==n.z))||Math.abs(n.z)>32)continue;
+  const ground=surface?.sample(n.x,n.y),groundValid=ground&&!ground.submerged&&Math.abs(n.z-ground.z)<=(bedNodes.has(n.id)?SURFACE_MAX_EARTHWORK+1e-7:1e-7);
+  if(!t||(!elevatedNodes.has(n.id)&&(t.terrain==='water'||!groundValid&&(t.elevation||0)/3!==n.z))||Math.abs(n.z)>32)continue;
   graph.addNode(n,n.id);used.add(n.id);const p={id:n.id,...copy(n)};freeNodes.push(p);nodes.set(n.id,p);
  }
  for(const e of Array.isArray(prior?.nativeLinks)?prior.nativeLinks.slice(0,2048):[]){
@@ -283,10 +288,11 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   if(e.profile==='tunnel'&&!tunnelVolume(e.points))continue;
   if(e.profile==='tunnel-access'&&!tunnelAccessCut(e,nativeLinks.find(v=>v.id===e.tunnelId)))continue;
   let validated=nativeAlignment(a,b,c);
-  if(elevated){
+  if(e.earthwork===true&&!nativeSurfaceRoadbed(e))continue;
+  if(elevated||e.earthwork===true){
    const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy),grade=(b.z-a.z)/L;
    const horizontal=nativeAlignment({...a,z:0},{...b,z:0},{...c,z:0});
-   if(Math.abs(grade)>.12+EPS||!horizontal)continue;
+   if(Math.abs(grade)>(e.earthwork&&e.section!=='highway'?SURFACE_MAX_GRADE:.12)+EPS||!horizontal)continue;
    validated=horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
   }
   if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
@@ -294,7 +300,7 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   const points=e.points.map(copy);
   if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:points.slice(1,3)});
-  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(nativeOneWay(e)?{direction:'forward'}:{}),...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(nativeOneWay(e)?{direction:'forward'}:{}),...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.earthwork===true?{earthwork:true}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
  }
  const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
  for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);
