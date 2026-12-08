@@ -519,23 +519,42 @@ export function planNativeHighwayPair(state,start,end,spacing=1.6){
  spacing=a?.spacing??b?.spacing??spacing;
  const dx=end.x-start.x,dy=end.y-start.y,L=Math.hypot(dx,dy);
  if(L<1.5||L>12)return fail('Highway pair length must be 1.5–12 units');
- const ux=dx/L,uy=dy/L,nx=-uy,ny=ux,offset=(p,sign)=>({x:p.x+sign*nx*spacing/2,y:p.y+sign*ny*spacing/2,z:p.z});
- // Straight continuation must share the original cross-section orientation.
- // A later curved-pair tool will turn both centerlines together.
- if(a&&(a.dx*ux+a.dy*uy<.999999||Math.abs(dx*a.dy-dy*a.dx)>.025)||b&&(b.dx*ux+b.dy*uy>-.999999||Math.abs(dx*b.dy-dy*b.dx)>.025))return fail('Extend the paired highway along its current heading');
+ const ux=dx/L,uy=dy/L;
+ // A turn is inferred from the existing pair's terminal tangent. The
+ // opposing carriageways share cross sections at both ends, and each
+ // quadratic is tangent to the same start/end directions.
+ const reflect=v=>({x:2*(v.x*ux+v.y*uy)*ux-v.x,y:2*(v.x*ux+v.y*uy)*uy-v.y});
+ const h0=a?{x:a.dx,y:a.dy}:b?reflect({x:-b.dx,y:-b.dy}):{x:ux,y:uy};
+ const h1=b?{x:-b.dx,y:-b.dy}:reflect(h0);
+ const expected=reflect(h0),dot=h0.x*ux+h0.y*uy;
+ if(dot<Math.cos(Math.PI/6)-1e-8||h1.x*ux+h1.y*uy<Math.cos(Math.PI/6)-1e-8||Math.hypot(h1.x-expected.x,h1.y-expected.y)>.002)return fail('Choose a gentler highway turn (up to 60° per segment)');
+ const turn=h0.x*h1.y-h0.y*h1.x,curved=Math.abs(turn)>1e-6;
+ if(!curved&&((a&&Math.abs(dx*a.dy-dy*a.dx)>.025)||(b&&Math.abs(dx*b.dy-dy*b.dx)>.025)))return fail('Extend the paired highway along its current heading');
+ const offset=(p,h,sign)=>({x:p.x-sign*h.y*spacing/2,y:p.y+sign*h.x*spacing/2,z:p.z});
  const shadow={...state};reconcileRoadTopology(shadow);
  const data=shadow.roadTopology.graph,nodes=new Map(data.nodes.map(n=>[n.id,n]));
- const f0=a?.forward??offset(start,1),f1=b?.reverse??offset(end,1),r0=b?.forward??offset(end,-1),r1=a?.reverse??offset(start,-1);
+ const f0=a?.forward??offset(start,h0,1),f1=b?.reverse??offset(end,h1,1),r0=b?.forward??offset(end,h1,-1),r1=a?.reverse??offset(start,h0,-1);
  const point=v=>typeof v==='string'?nodes.get(v):v;
- const preview=[{section:'highway',direction:'forward',points:nativeAlignment(point(f0),point(f1))},{section:'highway',direction:'forward',points:nativeAlignment(point(r0),point(r1))}];
- const first=planNativeConnection(shadow,f0,f1,{section:'highway'});
+ const control=(a,b)=>{const p=point(a),q=point(b);if(!curved)return null;const t=((q.x-p.x)*h1.y-(q.y-p.y)*h1.x)/turn;return {x:p.x+h0.x*t,y:p.y+h0.y*t,z:p.z};};
+ const fc=control(f0,f1),rc=control(r1,r0);
+ const preview=[{section:'highway',direction:'forward',points:nativeAlignment(point(f0),point(f1),fc)},{section:'highway',direction:'forward',points:nativeAlignment(point(r0),point(r1),rc)}];
+ if(preview.some(e=>!e.points))return fail('Highway turn is too tight for both carriageways',preview);
+ if(curved){
+  // Quadratic offsets approximate a circular pair: validate corresponding
+  // cross sections and keep the reserved corridors separated throughout.
+  for(let i=0;i<=32;i++){
+   const a=cubicMotionPoint(preview[0].points,i/32),b=cubicMotionPoint(preview[1].points,1-i/32),d=Math.hypot(a.x-b.x,a.y-b.y);
+   if(Math.abs(d-spacing)>spacing*.08)return fail('Highway turn cannot preserve the median clearance',preview);
+  }
+ }
+ const first=planNativeConnection(shadow,f0,f1,{section:'highway',control:fc});
  if(first.error||first.junctions.length)return fail(first.error||'Pair placement requires clear endpoints',preview);
  const initial=shadow.roadTopology;
  shadow.roadTopology={...initial,nextId:first.nextId,freeNodes:[...(initial.freeNodes||[]),...first.freeNodes],nativeLinks:first.nextLinks};shadow.money-=first.cost;
- const second=planNativeConnection(shadow,r0,r1,{section:'highway'});
+ const second=planNativeConnection(shadow,r0,r1,{section:'highway',control:rc});
  if(second.error||second.junctions.length)return fail(second.error||'Pair placement requires clear endpoints',preview);
  const total=first.cost+second.cost;
- return {error:null,cost:total,spacing,links:second.nextLinks.filter(e=>e.id===first.id||e.id===second.id),nextId:second.nextId,freeNodes:[...first.freeNodes,...second.freeNodes],nextLinks:second.nextLinks,start:{x:start.x,y:start.y,z:start.z},end:{x:end.x,y:end.y,z:end.z},joinedStart:!!a,joinedEnd:!!b};
+ return {error:null,cost:total,spacing,links:second.nextLinks.filter(e=>e.id===first.id||e.id===second.id),nextId:second.nextId,freeNodes:[...first.freeNodes,...second.freeNodes],nextLinks:second.nextLinks,start:{x:start.x,y:start.y,z:start.z},end:{x:end.x,y:end.y,z:end.z},joinedStart:!!a,joinedEnd:!!b,curved};
 }
 export function commitNativeHighwayPair(state,start,end,spacing=1.6){
  const p=planNativeHighwayPair(state,start,end,spacing);if(p.error)return p;

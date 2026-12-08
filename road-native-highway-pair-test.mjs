@@ -1,3 +1,4 @@
+import {cubicMotionPoint} from './road-motion.mjs';
 import assert from 'node:assert/strict';
 import {createEngine} from './simulation.mjs';
 import {initializeWorldTerrain} from './world-space.mjs';
@@ -44,3 +45,18 @@ console.log('Native highway pair: opposite carriageways, spacing, atomic rejecti
  assert.equal(b.links[0].from,a.links[1].to);assert.equal(b.links[1].to,a.links[0].from);
 }
 console.log('Highway continuity: reuse paired endpoints, join two existing pairs, preserve spacing and recover anchors after reload passed');
+
+{
+ const s=world(),a=commitNativeHighwayPair(s,p(3,10),p(7,10));assert.equal(a.error,null,a.error);
+ const before=JSON.stringify(s),plan=planNativeHighwayPair(s,p(7,10),p(13,12));assert.equal(plan.error,null,plan.error);assert.equal(plan.curved,true);assert.equal(JSON.stringify(s),before);
+ const b=commitNativeHighwayPair(s,p(7,10),p(13,12));assert.equal(b.error,null,b.error);
+ assert.equal(b.links[0].from,a.links[0].to);assert.equal(b.links[1].to,a.links[1].from);
+ const [forward,reverse]=b.links;
+ for(let i=0;i<=32;i++){const u=cubicMotionPoint(forward.points,i/32),v=cubicMotionPoint(reverse.points,1-i/32);assert.ok(Math.abs(Math.hypot(u.x-v.x,u.y-v.y)-1.6)<=.1280001);}
+ assert.equal(s.roadTopology.freeNodes.length,6);assert.equal(s.roadTopology.nativeLinks.length,4);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(loaded.roadTopology.nativeLinks,s.roadTopology.nativeLinks);
+ const end=nearestNativeHighwayPairEnd(loaded,p(13,12));assert.ok(end);assert.ok(end.dy>.5);
+ const c=commitNativeHighwayPair(loaded,end,p(end.x+4*end.dx,end.y+4*end.dy));assert.equal(c.error,null,c.error);assert.equal(c.curved,false);
+ assert.equal(c.links[0].from,forward.to);assert.equal(c.links[1].to,reverse.from);
+}
+console.log('Curved divided highways: tangent joins, median spacing, persistence and straight continuation passed');
