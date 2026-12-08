@@ -1,3 +1,4 @@
+import {roadSurfaceBeds} from './road-surface-bed.mjs';
 import {roadAccessCuts} from './road-tunnel-geometry.mjs';
 import {cutHeight,cutContains,cutTerrainTriangles,cutWallFaces} from './world-cut-geometry.mjs';
 // Shared world-coordinate primitives. Chunk boundaries never constrain
@@ -114,12 +115,12 @@ export function clipWorldWater(triangle,level,explicitWater=false){
  const area=Math.abs(clean.reduce((s,p,i)=>{const q=clean[(i+1)%clean.length];return s+p.x*q.y-p.y*q.x;},0))/2;
  return area>1e-9?clean:[];
 }
-export function createWorldSurface(state){
+export function createWorldSurface(state,{includeRoadbeds=true}={}){
  const n=state?.size,snapshot=state?.worldTerrain??deriveWorldTerrain(state);
  if(!validWorldTerrain(snapshot,n))throw Error('Invalid world terrain snapshot');
  const step=n+1,heights=snapshot.heights;
  const cutCells=new Map();
- for(const cut of [...(state.worldCuts||[]),...roadAccessCuts(state)]){
+ for(const cut of [...(state.worldCuts||[]),...roadAccessCuts(state),...(includeRoadbeds?roadSurfaceBeds(state):[])]){
   const b=worldPolygonBounds(cut.polygon);
   for(let y=Math.max(0,Math.floor(b.yMin));y<Math.min(n,Math.ceil(b.yMax));y++)for(let x=Math.max(0,Math.floor(b.xMin));x<Math.min(n,Math.ceil(b.xMax));x++){
    const k=y*n+x,list=cutCells.get(k)||[];list.push(cut);cutCells.set(k,list);
