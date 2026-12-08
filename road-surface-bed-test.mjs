@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {createEngine} from './simulation.mjs';
+import {initializeWorldTerrain,createWorldSurface} from './world-space.mjs';
+import {planNativeConnection} from './road-native.mjs';
+import {roadSurfaceBeds} from './road-surface-bed.mjs';
+const e=createEngine(24),p=(x,y,z)=>({x,y,z});
+function world(){
+ const s=e.fresh('surface-slope');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=1000000;
+ const terrain=initializeWorldTerrain(s),step=s.size+1;
+ for(let y=0;y<=s.size;y++)for(let x=0;x<=s.size;x++)terrain.heights[y*step+x]=.08*x+.02*y;
+ return s;
+}
+{
+ const s=world(),surface=createWorldSurface(s),a=surface.sample(4,10),b=surface.sample(12,10);
+ const before=JSON.stringify(s),plan=planNativeConnection(s,p(a.x,a.y,a.z),p(b.x,b.y,b.z));
+ assert.equal(plan.error,null,plan.error);assert.ok(plan.earthwork);assert.equal(JSON.stringify(s),before);
+ const built=e.buildNativeConnection(s,p(a.x,a.y,a.z),p(b.x,b.y,b.z));assert.equal(built.error,null,built.error);
+ assert.equal(s.roadTopology.nativeLinks[0].earthwork,true);assert.equal(roadSurfaceBeds(s).length,1);
+ const ground=createWorldSurface(s);assert.ok(Math.abs(ground.sample(8,10.2).z-((a.z+b.z)/2))<1e-7);
+ const base=createWorldSurface(s,{includeRoadbeds:false});assert.ok(Math.abs(base.sample(8,10.2).z-ground.sample(8,10.2).z)>.001);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);assert.deepEqual(loaded.roadTopology.nativeLinks,s.roadTopology.nativeLinks);
+ assert.ok(e.removeNativeConnection(loaded,built.id));assert.equal(roadSurfaceBeds(loaded).length,0);
+ assert.ok(Math.abs(createWorldSurface(loaded).sample(8,10.2).z-base.sample(8,10.2).z)<1e-7);
+}
+{
+ const s=world(),surface=createWorldSurface(s),a=surface.sample(4,10),b=surface.sample(12,10);
+ const first=e.buildNativeConnection(s,p(a.x,a.y,a.z),p(b.x,b.y,b.z));assert.equal(first.error,null,first.error);
+ const c=createWorldSurface(s).sample(18,10),second=e.buildNativeConnection(s,first.to,p(c.x,c.y,c.z));assert.equal(second.error,null,second.error);
+ assert.equal(s.roadTopology.nativeLinks.length,2);assert.equal(s.roadTopology.nativeLinks[0].to,s.roadTopology.nativeLinks[1].from);
+}
+{
+ const s=world(),step=s.size+1;
+ for(let y=0;y<=s.size;y++)for(let x=0;x<=s.size;x++)s.worldTerrain.heights[y*step+x]=.3*x;
+ const surface=createWorldSurface(s),a=surface.sample(4,10),b=surface.sample(12,10),before=JSON.stringify(s);
+ assert.ok(planNativeConnection(s,p(a.x,a.y,a.z),p(b.x,b.y,b.z)).error);assert.equal(JSON.stringify(s),before);
+}
+console.log('Graded surface roads: world-height endpoints, reversible cut/fill, persistence, continuity and excessive grade rejection passed');
