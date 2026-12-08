@@ -1,3 +1,4 @@
+import {nativeHighwayAuxiliary,nativeEffectiveRoadReserve} from './road-highway-auxiliary.mjs';
 import {nativeRoadReserve} from './road-cross-section.mjs';
 import {cutHeight} from './world-cut-geometry.mjs';
 import {roadTunnelVolumes,roadAccessCuts} from './road-tunnel-geometry.mjs';
@@ -68,7 +69,8 @@ export function nativeWorldVolumes(state){
  for(const c of [...(state.worldCuts||[]),...roadAccessCuts(state)])volumes.setPrism(c.id,{polygon:c.polygon,zMin:Math.min(...c.polygon.map(p=>cutHeight(c,p.x,p.y)))-.05,zMax:c.top+.01,kind:'open-cut'});
  for(const v of roadTunnelVolumes(state))volumes.setPrism(v.id,v);
  for(const c of state.worldCavities||[])volumes.setPrism(c.id,{polygon:c.polygon,zMin:c.zMin,zMax:c.zMax,kind:'cavity'});
- for(const r of state.roadTopology?.nativeLinks||[]){volumes.setRoad(r.id,{points:r.points,radius:nativeRoadReserve(r)});for(const [i,p] of (r.piers||[]).entries())volumes.setPrism(r.id+':pier:'+i,pierVolume(r.points,p));}
+ const links=state.roadTopology?.nativeLinks||[],aux=nativeHighwayAuxiliary(links);
+ for(const r of links){volumes.setRoad(r.id,{points:r.points,radius:nativeEffectiveRoadReserve(r,aux)});for(const [i,p] of (r.piers||[]).entries())volumes.setPrism(r.id+':pier:'+i,pierVolume(r.points,p));}
  for(const b of state.nativeBuildings||[]){
   const z=b.elevation/3;
   volumes.setPrism(b.id,{polygon:rectangleFootprint(b),zMin:z-.05,zMax:z+1/27+nativeBuildingHeight(b.kind),kind:'building'});
