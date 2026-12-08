@@ -542,7 +542,7 @@ try{
  await click(-3,0);await page.mouse.move(cx-3*24*z-2*24*z,cy-3*12*z+2*12*z);
  assert.match(await page.locator('#notice').textContent(),/\d+\.\d+ u · \d+°/);
  await click(-3,2);assert.match(await page.locator('#notice').textContent(),/Road built/);
- await click(-5,2);assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await click(-1.5,2);assert.match(await page.locator('#notice').textContent(),/Road built/);
  await page.keyboard.press('Escape');await page.locator('#sandbox-save').click();const chained=await read();assert.equal(chained.roadTopology.nativeLinks.length,6);
  assert.equal(chained.roadTopology.nativeLinks.at(-2).to,chained.roadTopology.nativeLinks.at(-1).from);
  const last=chained.roadTopology.nativeLinks.at(-1),mid=last.points.reduce((p,v,i)=>({x:p.x+v.x*[.125,.375,.375,.125][i],y:p.y+v.y*[.125,.375,.375,.125][i]}),{x:0,y:0});
