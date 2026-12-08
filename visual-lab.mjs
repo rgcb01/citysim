@@ -238,6 +238,10 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
   if(on.error)throw Error('Highway entrance fixture: '+on.error);
   const off=buildNative(s,pair.links[0].to,p(16,-32,4,4.8));
   if(off.error)throw Error('Highway exit fixture: '+off.error);
+  // Extend the existing highway, not a new lab or independent fixture.
+  const highwayCurve=commitNativeHighwayPair(s,p(16,-32,6,0),p(16,-32,13,2));
+  if(highwayCurve.error)throw Error('Curved highway fixture: '+highwayCurve.error);
+
   road(-32,0,[-5,0],[5,0]);
   const elevated=buildNative(s,{x:c-32,y:c-5,z:1},{x:c-32,y:c+5,z:1.5},{profile:'elevated'});
   if(elevated.error)throw Error('Elevated fixture: '+elevated.error);
