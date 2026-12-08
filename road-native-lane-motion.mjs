@@ -62,6 +62,9 @@ function plan(network,transitions,seed){
  for(let i=0;i<groups.length;i++){
   const g=groups[i],lane=chosen[i],start=i?lane.start:g.t0,end=i<groups.length-1?lane.end:g.t1;
   const sign=lane.reverse?-1:1;
+  // A trip beginning or ending inside a merge envelope cannot safely
+  // select an unmerged lane. Keep the previous centerline-access motion.
+  if(lane.tapers?.some(t=>t.atStart?Math.min(start,end)<t.t-EPS:Math.max(start,end)>t.t+EPS))return null;
   if((end-start)*sign<-EPS||(start-g.t0)*sign<-EPS||(g.t1-end)*sign<-EPS)return null;
   const pieces=[];
   if(i&&turns[i-1].length>EPS)pieces.push(slice(turns[i-1],.5,1));
