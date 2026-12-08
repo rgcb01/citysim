@@ -35,3 +35,19 @@ function world(){
  assert.ok(planNativeConnection(s,p(a.x,a.y,a.z),p(b.x,b.y,b.z)).error);assert.equal(JSON.stringify(s),before);
 }
 console.log('Graded surface roads: world-height endpoints, reversible cut/fill, persistence, continuity and excessive grade rejection passed');
+
+{
+ const s=world(),surface=createWorldSurface(s),a=surface.sample(4,10),b=surface.sample(12,10),control=p(8,12,.08*8+.02*12);
+ const before=JSON.stringify(s),plan=planNativeConnection(s,p(a.x,a.y,a.z),p(b.x,b.y,b.z),{control,section:'avenue'});
+ assert.equal(plan.error,null,plan.error);assert.ok(plan.earthwork);assert.equal(JSON.stringify(s),before);
+ const built=e.buildNativeConnection(s,p(a.x,a.y,a.z),p(b.x,b.y,b.z),{control,section:'avenue'});
+ assert.equal(built.error,null,built.error);
+ const beds=roadSurfaceBeds(s);assert.ok(beds.length>=16);assert.ok(beds.every(b=>b.gradeX===beds[0].gradeX&&b.gradeY===beds[0].gradeY&&b.level===beds[0].level));
+ const ground=createWorldSurface(s),base=createWorldSurface(s,{includeRoadbeds:false});
+ assert.ok(Math.abs(ground.sample(8,11).z-(a.z+b.z)/2)<1e-7);
+ assert.ok(Math.abs(base.sample(8,11).z-ground.sample(8,11).z)>.01);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(loaded);assert.deepEqual(loaded.roadTopology.nativeLinks,s.roadTopology.nativeLinks);
+ assert.ok(e.removeNativeConnection(loaded,built.id));assert.equal(roadSurfaceBeds(loaded).length,0);
+ assert.ok(Math.abs(createWorldSurface(loaded).sample(8,11).z-base.sample(8,11).z)<1e-7);
+}
+console.log('Graded curved avenue: segmented roadbed, continuous height, persistence and demolition passed');
