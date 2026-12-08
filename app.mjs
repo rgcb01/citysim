@@ -247,8 +247,8 @@ function nativeRemovalPick(e){
  const screen=(p,profile)=>profile==='tunnel'?project(p.x,p.y,(activeWorldSurface()?.sample(p.x,p.y)?.z??0)*27+5):project(p.x,p.y,p.z*27+1);
  for(const n of state.roadTopology?.nativeLinks||[]){
   if((n.profile==='tunnel')!==underground)continue;
-  const half=nativeSection(n).halfWidth+.13,sample=graphRoadSampler(n.points,half,half,0,0);
-  const edge=t=>{const p=sample(t),z=cubicRoadPoint(n.points,t).z*27+1;return [project(p.left[0],p.left[1],z),project(p.right[0],p.right[1],z)];};
+  const section=nativeSection(n),half=section.halfWidth+.13,sample=graphRoadSampler(n.points,half,half,0,0),tapers=nativeJunctionGeometry(state.roadTopology.nativeLinks).tapers.get(n.id);
+  const edge=t=>{const p=sample(t),z=cubicRoadPoint(n.points,t).z*27+1,w=nativeTaperSection(section,tapers,p).halfWidth+.13;return [project(p.x+p.nx*w,p.y+p.ny*w,z),project(p.x-p.nx*w,p.y-p.ny*w,z)];};
   let a=screen(n.points[0],n.profile),sides=edge(0);
   for(let i=1;i<=48;i++){
    const b=screen(cubicRoadPoint(n.points,i/48),n.profile),next=edge(i/48),dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);
