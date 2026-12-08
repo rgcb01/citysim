@@ -332,7 +332,7 @@ export function planNativeNodeMove(state,id,target){
  }
  try{
   // Build a complete hypothetical graph before checking any changed edge.
-  const graph=createRoadGraph({nodes:data.nodes.map(n=>n.id===id?moved:n),edges:data.edges.filter(e=>!changed.has(e.id))});
+  const graph=createRoadGraph({version:data.version,nodes:data.nodes.map(n=>n.id===id?moved:n),edges:data.edges.filter(e=>!changed.has(e.id))});
   for(const e of replacements)graph.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:e.points.slice(1,3)});
   const snapshot=graph.serialize();
   for(const e of replacements){
