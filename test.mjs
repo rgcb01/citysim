@@ -1,3 +1,4 @@
+import './road-surface-bed-test.mjs';
 import './road-native-highway-pair-test.mjs';
 import './road-native-highway-test.mjs';
 import './road-native-taper-test.mjs';
