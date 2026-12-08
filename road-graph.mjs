@@ -290,7 +290,7 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
    validated=horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
   }
   if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
-  if(!validNativeDirection(e.direction)||nativeOneWay(e)&&(e.profile||nativeSection(e).median>0)||!validNativeSection(e.section)||e.profile&&e.section!==undefined&&e.section!=='street')continue;
+  if(e.section==='highway'&&!nativeOneWay(e)||!validNativeDirection(e.direction)||nativeOneWay(e)&&(e.profile||nativeSection(e).median>0)||!validNativeSection(e.section)||e.profile&&e.section!==undefined&&e.section!=='street')continue;
   const points=e.points.map(copy);
   if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:points.slice(1,3)});
