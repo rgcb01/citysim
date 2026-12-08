@@ -607,17 +607,34 @@ try{
  page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/');await page.locator('#road-lab').waitFor({state:'visible'});
  const box=await page.locator('#map').boundingBox(),cx=box.x+box.width/2,cy=box.y+box.height/2,z=2.8*Math.min(box.width/1600,box.height/1000),click=(x,y)=>page.mouse.click(cx+(x-y)*24*z,cy+(x+y)*12*z);
  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('citysim-native-sandbox-v1')));
- await page.locator('#graph-highway-pair').click();await click(-3,0);await page.mouse.move(cx+3*24*z,cy+3*12*z);
+ await page.locator('#graph-highway-pair').click();await click(-3,0);await page.mouse.move(cx,cy);
  assert.match(await page.locator('#notice').textContent(),/Highway · 3 \+ 3 lanes/);
- await click(3,0);assert.match(await page.locator('#notice').textContent(),/Highway pair built/);
+ await click(0,0);assert.match(await page.locator('#notice').textContent(),/Highway pair built/);
  await page.locator('#sandbox-save').click();const pair=await read();assert.equal(pair.roadTopology.nativeLinks.length,2);assert.ok(pair.roadTopology.nativeLinks.every(e=>e.section==='highway'&&e.direction==='forward'));
- await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology?.nativeLinks?.length||0,0);
- await page.keyboard.press('Control+y');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,pair.roadTopology.nativeLinks);
+ await click(3,.06);assert.match(await page.locator('#notice').textContent(),/Highway pair built/);
+ await page.locator('#sandbox-save').click();const chain=await read();assert.equal(chain.roadTopology.nativeLinks.length,4);assert.equal(chain.roadTopology.freeNodes.length,6);
+ assert.equal(chain.roadTopology.nativeLinks[2].from,pair.roadTopology.nativeLinks[0].to);
+ assert.equal(chain.roadTopology.nativeLinks[3].to,pair.roadTopology.nativeLinks[1].from);
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,pair.roadTopology.nativeLinks);
+ await page.keyboard.press('Control+y');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,chain.roadTopology.nativeLinks);
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();
+ await page.reload();await page.locator('#graph-highway-pair').click();await click(.06,.04);await click(3,0);
+ assert.match(await page.locator('#notice').textContent(),/Highway pair built/);
+ await page.locator('#sandbox-save').click();const rejoined=await read();assert.equal(rejoined.roadTopology.freeNodes.length,6);
+ assert.equal(rejoined.roadTopology.nativeLinks[2].from,pair.roadTopology.nativeLinks[0].to);
+ assert.equal(rejoined.roadTopology.nativeLinks[3].to,pair.roadTopology.nativeLinks[1].from);
  assert.deepEqual(errors,[]);await page.close();console.log('Production sandbox divided highway placement and atomic undo passed');
+ }
+ {
+ const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/?lab=native');await page.locator('#road-lab').waitFor({state:'visible'});
+ assert.equal(await page.locator('#lab-case option').count(),1);assert.equal(await page.locator('#lab-case').isVisible(),false);assert.equal(await page.locator('#lab-next').isVisible(),false);assert.match(await page.locator('#lab-fixture-label').textContent(),/STRESS LAB/);
+ await page.locator('#lab-compare').click();await page.locator('#lab-current').evaluate(img=>img.decode());assert.equal(await page.locator('#lab-current').evaluate(img=>img.naturalWidth),1600);
+ assert.deepEqual(errors,[]);await page.close();
  }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
- await focusPage.goto('http://127.0.0.1:8765/?lab=native');await focusPage.locator('#road-lab').waitFor({state:'visible'});
+ await focusPage.goto('http://127.0.0.1:8765/?lab=native&testViews=1');await focusPage.locator('#road-lab').waitFor({state:'visible'});
  assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),15);
  assert.equal(await focusPage.locator('#construction-dock').isVisible(),false);assert.equal(await focusPage.locator('#pause').isDisabled(),true);
  assert.equal(await focusPage.locator('#graph-connect').isVisible(),true);assert.equal(await focusPage.locator('#graph-curve').isVisible(),true);
