@@ -262,3 +262,40 @@ export function commitNativeRoadSection(state,id,section){
  const topology=state.roadTopology;state.roadTopology={...topology,nativeLinks:topology.nativeLinks.map(e=>e.id===id?p.replacement:e)};
  state.money-=p.cost;syncCityRoadGraph(state,{enable:true,rebuild:true});return p;
 }
+
+// Reshape a surface edge with fixed endpoints. Reject new intersections,
+// including crossings inside a junction's normal footprint allowance.
+export function planNativeRoadCurve(state,id,control){
+ const fail=(error,points=null)=>({error,cost:0,points});
+ const links=state.roadTopology?.nativeLinks||[],old=links.find(e=>e.id===id);
+ if(!old||old.profile)return fail('Choose a surface road to reshape');
+ const a=old.points[0],b=old.points[3],points=nativeAlignment(a,b,control);
+ if(!points)return fail('Curve needs a gentle forward control');
+ if(points.every((p,i)=>Math.hypot(p.x-old.points[i].x,p.y-old.points[i].y)<1e-7))return fail('Curve is unchanged',points);
+ const N=state.size||Math.sqrt(state.tiles.length),radius=nativeRoadReserve(old),footprint=roadLandFootprint(points,radius);
+ if(links.some(e=>(e.piers||[]).some(p=>roadIntersectsPolygon(footprint.shape,pierVolume(e.points,p).polygon))))return fail('Curve intersects a bridge pier',points);
+ if(nativeBuildingRoadObstacles(state,footprint.shape).length)return fail('Curve intersects a native building',points);
+ if(nativeParcelRoadObstacles(state,footprint.shape).length)return fail('Curve intersects a native parcel',points);
+ for(const {x,y} of footprint.cells){if(x<0||y<0||x>=N||y>=N)return fail('Curve leaves the map',points);if(landCellConflict(state.tiles[y*N+x],{road:true,z:a.z})||!worldCellIsLevel(state,x,y,a.z))return fail('Curve needs clear level land',points);}
+ try{
+  const runtime=roadRuntime(state)||reconcileRoadTopology({...state}),data=runtime.graph.serialize(),graph=createRoadGraph(data),byId=new Map(links.map(e=>[e.id,e]));
+  for(const other of data.edges){
+   if(other.id===id)continue;
+   for(const hit of cubicCrossings(points,graph.edgePoints(other.id))){
+    if(hit.type==='separated')continue;
+    const left=hit.t<1e-6?old.from:hit.t>1-1e-6?old.to:null,right=hit.u<1e-6?other.from:hit.u>1-1e-6?other.to:null;
+    if(hit.type!=='junction'||!left||left!==right)return fail('Curve would create a new intersection',points);
+   }
+  }
+  graph.removeEdge(id);graph.addEdge(old.from,old.to,{id,kind:old.kind,width:2*nativeSection(old).halfWidth,backward:!nativeOneWay(old),controls:points.slice(1,3)});
+  if(roadConflicts(graph,id,{junctionDistances:nearbyPathDistances(graph,{edges:data.edges.filter(e=>e.id!==id)},[old.from,old.to]),radiusForEdge:e=>byId.has(e.id)?nativeRoadReserve(byId.get(e.id)):e.width/2+.08}).length)return fail('Curve overlaps another road outside a junction',points);
+ }catch(err){return fail('Cannot validate curve: '+err.message,points);}
+ const cost=Math.ceil(Math.max(0,makeMotionCurve(points).length-makeMotionCurve(old.points).length)*roadTypes.citystreet.cost*nativeSection(old).costFactor);
+ if(state.money<cost)return fail('Not enough funds',points);
+ return {error:null,id,points,replacement:{...old,points},cost};
+}
+export function commitNativeRoadCurve(state,id,control){
+ const p=planNativeRoadCurve(state,id,control);if(p.error)return p;
+ const topology=state.roadTopology;state.roadTopology={...topology,nativeLinks:topology.nativeLinks.map(e=>e.id===id?p.replacement:e)};
+ state.money-=p.cost;syncCityRoadGraph(state,{enable:true,rebuild:true});return p;
+}
