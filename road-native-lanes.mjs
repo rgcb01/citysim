@@ -36,7 +36,8 @@ export function nativeLaneNetwork(links){
   if(e.profile)continue;
   const section=nativeSection(e),oneWay=nativeOneWay(e),count=oneWay?section.lanes:section.lanes/2;
   const trim=geometry.trims.get(e.id),lo=Math.min(.45,trim?.start??0),hi=Math.max(.55,trim?.end??1);
-  const planar=graphRoadSampler(e.points,0,0,e.points[0].z,e.points[3].z);
+  const horizontal=graphRoadSampler(e.points,0,0,e.points[0].z,e.points[3].z);
+  const planar=t=>{const p=horizontal(t),q=1-t,z=q*q*q*e.points[0].z+3*q*q*t*e.points[1].z+3*q*t*t*e.points[2].z+t*t*t*e.points[3].z;return {...p,z};};
   for(const reverse of oneWay?[false]:[false,true]){
    const from=reverse?e.to:e.from,to=reverse?e.from:e.to,group=e.id+(reverse?':r':':f'),list=[];
    for(let rank=0;rank<count;rank++){
