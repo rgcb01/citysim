@@ -96,7 +96,7 @@ export function planNativeConnection(state,from,to,options=null){
  const a=resolve(from),b=resolve(to);
  if(!a||!b||a.id===b.id)return fail('Choose distinct nodes or free points on level land');
  from=a.id;to=b.id;
- // Surface profiles follow actual world heights. Sloped curved alignment is deferred until variable roadbed geometry is available.
+ // Surface profiles follow actual world heights, with derived roadbed sections.
  if(!vertical&&!surface&&Math.abs(a.z-b.z)>1e-9)return fail('Initialize world terrain for graded roads');
  const existing=(roadRuntime(state)?state:shadow).roadTopology.nativeLinks||[],startHighway=highwayContact(g,existing,a),endHighway=highwayContact(g,existing,b);
  let access=null;
@@ -180,9 +180,13 @@ export function planNativeConnection(state,from,to,options=null){
  let earthwork=null;
  if(needsBed){
   const bed=nativeSurfaceRoadbed({id:'preview',points,section:options?.section});
-  if(!bed)return fail('Uneven terrain currently requires a straight road with a gentle grade');
-  earthwork=inspectTerrainEarthwork(state,bed);
-  if(earthwork.error||earthwork.wetArea>1e-8||earthwork.minDelta< -SURFACE_MAX_EARTHWORK||earthwork.maxDelta>SURFACE_MAX_EARTHWORK||Math.min(a.z,b.z)<earthwork.waterLevel-1e-8)return fail('Terrain exceeds road cut/fill limits; smooth it or use a bridge');
+  if(!bed)return fail('Curve too tight for a graded roadbed; use a gentler curve');
+  earthwork={cut:0,fill:0};
+  for(const section of bed.sections){
+   const work=inspectTerrainEarthwork(state,section);
+   if(work.error||work.wetArea>1e-8||work.minDelta< -SURFACE_MAX_EARTHWORK||work.maxDelta>SURFACE_MAX_EARTHWORK||section.polygon.some(p=>section.level+section.gradeX*p.x+section.gradeY*p.y<work.waterLevel-1e-8))return fail('Terrain exceeds road cut/fill limits; smooth it or use a bridge');
+   earthwork.cut+=work.cut;earthwork.fill+=work.fill;
+  }
  }
  const cuts=new Map(),incoming=[];
  const interior=t=>t>1e-6&&t<1-1e-6;
