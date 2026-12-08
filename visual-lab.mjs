@@ -226,6 +226,11 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
    const a=buildNative(s,p(0,-32,-6,dy),p(0,-32,0,dy),{section:first});if(a.error)throw Error('Taper fixture: '+a.error);
    const b=buildNative(s,a.to,p(0,-32,6,dy),{section:second});if(b.error)throw Error('Taper fixture: '+b.error);
   }
+  // Wide four-arm crossing added to the existing cumulative world.
+  const turnArterial=buildNative(s,p(0,32,-6,0),p(0,32,6,0),{section:'arterial'});
+  if(turnArterial.error)throw Error('Turn lane arterial fixture: '+turnArterial.error);
+  const turnCross=buildNative(s,p(0,32,0,-6),p(0,32,0,6),{section:'avenue'});
+  if(turnCross.error)throw Error('Turn lane crossing fixture: '+turnCross.error);
   // Permanent additions to the same cumulative flat test world.
   const ring=commitNativeRoundabout(s,p(-16,-32,0,0),3);
   if(ring.error)throw Error('Roundabout fixture: '+ring.error);
