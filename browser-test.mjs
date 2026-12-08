@@ -536,6 +536,37 @@ try{
  const px=newBox.x+newBox.width/2+(m.x-m.y)*24*newZoom,py=newBox.y+newBox.height/2+((m.x+m.y-128)*12-m.z*27-1)*newZoom;
  await page.locator('#graph-remove').click();await page.mouse.move(px,py);await page.mouse.click(px,py);assert.match(await page.locator('#notice').textContent(),/Connection removed/);
  await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,3);
+ await page.locator('#sandbox-undo').click();await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,restored.roadTopology.nativeLinks);
+ await page.keyboard.press('Control+y');await page.locator('#sandbox-save').click();assert.equal((await read()).roadTopology.nativeLinks.length,3);
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,restored.roadTopology.nativeLinks);
+ await click(-3,0);await page.mouse.move(cx-3*24*z-2*24*z,cy-3*12*z+2*12*z);
+ assert.match(await page.locator('#notice').textContent(),/\d+\.\d+ u · \d+°/);
+ await click(-3,2);assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await click(-1.5,2);assert.match(await page.locator('#notice').textContent(),/Road built/);
+ await page.keyboard.press('Escape');await page.locator('#sandbox-save').click();const chained=await read();assert.equal(chained.roadTopology.nativeLinks.length,6);
+ assert.equal(chained.roadTopology.nativeLinks.at(-2).to,chained.roadTopology.nativeLinks.at(-1).from);
+ const last=chained.roadTopology.nativeLinks.at(-1),mid=last.points.reduce((p,v,i)=>({x:p.x+v.x*[.125,.375,.375,.125][i],y:p.y+v.y*[.125,.375,.375,.125][i]}),{x:0,y:0});
+ await page.locator('#graph-upgrade').click();await page.locator('#native-cross-section').selectOption('avenue');
+ await page.mouse.move(cx+(mid.x-mid.y)*24*z,cy+((mid.x+mid.y-128)*12-1)*z);
+ assert.match(await page.locator('#notice').textContent(),/Convert to avenue/);
+ await page.mouse.click(cx+(mid.x-mid.y)*24*z,cy+((mid.x+mid.y-128)*12-1)*z);
+ assert.match(await page.locator('#notice').textContent(),/Road converted/);
+ await page.locator('#sandbox-save').click();const converted=(await read()).roadTopology.nativeLinks.find(v=>v.id===last.id);
+ assert.deepEqual(converted.points,last.points);assert.equal(converted.section,'avenue');
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,chained.roadTopology.nativeLinks);
+ await page.locator('#graph-reshape').click();await page.mouse.click(cx+(mid.x-mid.y)*24*z,cy+((mid.x+mid.y-128)*12-1)*z);
+ assert.match(await page.locator('#notice').textContent(),/Move the cursor to reshape/);
+ const control={x:mid.x,y:mid.y+.23};
+ await page.keyboard.down('Alt');
+ await page.mouse.move(cx+(control.x-control.y)*24*z,cy+(control.x+control.y-128)*12*z);
+ assert.match(await page.locator('#notice').textContent(),/click to reshape/);
+ await page.mouse.click(cx+(control.x-control.y)*24*z,cy+(control.x+control.y-128)*12*z);
+ await page.keyboard.up('Alt');assert.match(await page.locator('#notice').textContent(),/Road reshaped/);
+ await page.locator('#sandbox-save').click();const reshaped=(await read()).roadTopology.nativeLinks.find(v=>v.id===last.id);
+ assert.notDeepEqual(reshaped.points,last.points);assert.deepEqual(reshaped.points[0],last.points[0]);assert.deepEqual(reshaped.points[3],last.points[3]);assert.equal(reshaped.from,last.from);assert.equal(reshaped.to,last.to);
+ await page.keyboard.press('Control+z');await page.locator('#sandbox-save').click();assert.deepEqual((await read()).roadTopology.nativeLinks,chained.roadTopology.nativeLinks);
+
+
  assert.equal(await page.evaluate(()=>localStorage.getItem('citysim-v1')),null);
  assert.deepEqual(errors,[]);await page.close();
  console.log('Production sandbox: blank entry, build crossing, save, reload and demolition passed');
