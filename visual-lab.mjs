@@ -266,9 +266,11 @@ export function makeNativeConstructionLab(fresh,buildNative,place){
   if(cut.error)throw Error('Open cut fixture: '+cut.error);
   // Only the isolated elevation exhibit is raised, leaving the main
   // road catalogue flat and the same camera available for each release.
-  for(let y=c+12;y<=c+20;y++)for(let x=c-39;x<=c-25;x++)surface.heights[y*step+x]=.08*(x-(c-39));
+  for(let y=c+12;y<=c+22;y++)for(let x=c-39;x<=c-25;x++)surface.heights[y*step+x]=.08*(x-(c-39));
   const slope=buildNative(s,{x:c-37,y:c+16,z:.16},{x:c-27,y:c+16,z:.96});
   if(slope.error)throw Error('Surface grade fixture: '+slope.error);
+  const curvedSlope=buildNative(s,{x:c-37,y:c+19,z:.16},{x:c-27,y:c+19,z:.96},{section:'avenue',control:{x:c-32,y:c+21,z:.56}});
+  if(curvedSlope.error)throw Error('Curved surface grade fixture: '+curvedSlope.error);
 
  }
  s.money=1000000;return s;
