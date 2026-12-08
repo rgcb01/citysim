@@ -625,9 +625,16 @@ try{
  assert.equal(rejoined.roadTopology.nativeLinks[3].to,pair.roadTopology.nativeLinks[1].from);
  assert.deepEqual(errors,[]);await page.close();console.log('Production sandbox divided highway placement and atomic undo passed');
  }
+ {
+ const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/?lab=native');await page.locator('#road-lab').waitFor({state:'visible'});
+ assert.equal(await page.locator('#lab-case option').count(),1);assert.equal(await page.locator('#lab-case').isVisible(),false);assert.equal(await page.locator('#lab-next').isVisible(),false);assert.match(await page.locator('#lab-fixture-label').textContent(),/STRESS LAB/);
+ await page.locator('#lab-compare').click();await page.locator('#lab-current').evaluate(img=>img.decode());assert.equal(await page.locator('#lab-current').evaluate(img=>img.naturalWidth),1600);
+ assert.deepEqual(errors,[]);await page.close();
+ }
  const focusPage=await browser.newPage({viewport:{width:1600,height:1000}}),focusErrors=[];
  focusPage.on('pageerror',e=>focusErrors.push(e.message));await focusPage.addInitScript(()=>{if(!localStorage.getItem('citysim-v1'))localStorage.setItem('citysim-v1','protected-save');});
- await focusPage.goto('http://127.0.0.1:8765/?lab=native');await focusPage.locator('#road-lab').waitFor({state:'visible'});
+ await focusPage.goto('http://127.0.0.1:8765/?lab=native&testViews=1');await focusPage.locator('#road-lab').waitFor({state:'visible'});
  assert.equal(await focusPage.locator('#lab-case').inputValue(),'n1-overview');assert.equal(await focusPage.locator('#lab-case option').count(),15);
  assert.equal(await focusPage.locator('#construction-dock').isVisible(),false);assert.equal(await focusPage.locator('#pause').isDisabled(),true);
  assert.equal(await focusPage.locator('#graph-connect').isVisible(),true);assert.equal(await focusPage.locator('#graph-curve').isVisible(),true);
