@@ -25,7 +25,7 @@ export function nativeHighwayAuxiliary(links){
     if(length<3)continue;
     const v=cubicMotionPoint(e.points,atStart?0:1),dot=v.dx*branch.dx+v.dy*branch.dy,cross=v.dx*by-v.dy*bx;
     if(dot<=0||Math.abs(cross)<EPS)continue;
-    const side=Math.sign(cross),span=Math.min(3.2,length*.85),lane={node,access:access.e.id,type,atStart,side,span,width:nativeSection(e).laneWidth};
+    const side=Math.sign(cross),span=Math.min(3.2,length*.85),lane={node,access:access.e.id,type,atStart,side,span,length,width:nativeSection(e).laneWidth};
     if(!result.has(e.id))result.set(e.id,[]);
     const list=result.get(e.id);if(!list.some(a=>a.atStart===atStart&&a.side===side))list.push(lane);
    }
