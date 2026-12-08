@@ -434,24 +434,67 @@ export function commitNativeRoundabout(state,center,radius,section='street'){
  state.money-=p.cost;syncCityRoadGraph(state,{enable:true,rebuild:true});return p;
 }
 
-// Atomic paired surface carriageways. Plan against a hypothetical graph
-// containing the first road, then install both only when both are valid.
+// Derive a paired open end from opposite highway directions, not a second
+// saved road system. Each carriageway must have exactly one highway edge
+// at the endpoint, and the midpoint must be perpendicular to both.
+export function nativeHighwayPairEnds(state){
+ const links=(state.roadTopology?.nativeLinks||[]).filter(e=>e.section==='highway'&&!e.profile),nodes=new Map();
+ for(const e of links)for(const atStart of [true,false]){
+  const id=atStart?e.from:e.to,point=e.points[atStart?0:3],v=cubicMotionPoint(e.points,atStart?0:1),l=Math.hypot(v.dx,v.dy);
+  if(!l)continue;
+  if(!nodes.has(id))nodes.set(id,[]);
+  nodes.get(id).push({id,point,atStart,dx:v.dx/l,dy:v.dy/l});
+ }
+ const incoming=[],outgoing=[];
+ for(const list of nodes.values())if(list.length===1)(list[0].atStart?outgoing:incoming).push(list[0]);
+ const candidates=[];
+ for(const a of incoming)for(const b of outgoing){
+  const x=a.point.x-b.point.x,y=a.point.y-b.point.y,spacing=Math.hypot(x,y);
+  if(spacing<1.3-1e-6||spacing>4+1e-6||Math.abs(a.point.z-b.point.z)>1e-6)continue;
+  if(a.dx*b.dx+a.dy*b.dy>-.9999||Math.abs(x*a.dx+y*a.dy)>.025||(-a.dy*x+a.dx*y)/spacing<.9999)continue;
+  candidates.push({x:(a.point.x+b.point.x)/2,y:(a.point.y+b.point.y)/2,z:a.point.z,forward:a.id,reverse:b.id,dx:a.dx,dy:a.dy,spacing});
+ }
+ // Avoid assigning a carriageway to more than one neighboring pair.
+ candidates.sort((a,b)=>a.spacing-b.spacing||a.forward.localeCompare(b.forward)||a.reverse.localeCompare(b.reverse));
+ const used=new Set(),ends=[];
+ for(const c of candidates)if(!used.has(c.forward)&&!used.has(c.reverse)){used.add(c.forward);used.add(c.reverse);ends.push(c);}
+ return ends;
+}
+export function nearestNativeHighwayPairEnd(state,point,tolerance=.025){
+ if(!point||![point.x,point.y,point.z,tolerance].every(Number.isFinite)||tolerance<0)return null;
+ let best=null,dist=tolerance;
+ for(const p of nativeHighwayPairEnds(state)){const d=Math.hypot(point.x-p.x,point.y-p.y,point.z-p.z);if(d<=dist){best=p;dist=d;}}
+ return best;
+}
+// Atomic paired surface carriageways, optionally reusing both open-end
+// node IDs at either end. Clear-ground creation and extension share the
+// same existing native collision and persistence pipeline.
 export function planNativeHighwayPair(state,start,end,spacing=1.6){
  const fail=(error,links=[])=>({error,cost:0,links});
  if(!start||!end||![start.x,start.y,start.z,end.x,end.y,end.z,spacing].every(Number.isFinite)||start.z!==end.z||spacing<1.3||spacing>4)return fail('Choose level endpoints and carriageway spacing of 1.3–4 units');
+ const a=nearestNativeHighwayPairEnd(state,start),b=nearestNativeHighwayPairEnd(state,end);
+ if(a)start=a;if(b)end=b;
+ if(a&&b&&Math.abs(a.spacing-b.spacing)>.025)return fail('Paired endpoints must use the same carriageway spacing');
+ spacing=a?.spacing??b?.spacing??spacing;
  const dx=end.x-start.x,dy=end.y-start.y,L=Math.hypot(dx,dy);
  if(L<1.5||L>12)return fail('Highway pair length must be 1.5–12 units');
- const nx=-dy/L,ny=dx/L,offset=(p,sign)=>({x:p.x+sign*nx*spacing/2,y:p.y+sign*ny*spacing/2,z:p.z});
- const preview=[{section:'highway',direction:'forward',points:nativeAlignment(offset(start,1),offset(end,1))},{section:'highway',direction:'forward',points:nativeAlignment(offset(end,-1),offset(start,-1))}];
+ const ux=dx/L,uy=dy/L,nx=-uy,ny=ux,offset=(p,sign)=>({x:p.x+sign*nx*spacing/2,y:p.y+sign*ny*spacing/2,z:p.z});
+ // Straight continuation must share the original cross-section orientation.
+ // A later curved-pair tool will turn both centerlines together.
+ if(a&&(a.dx*ux+a.dy*uy<.999999||Math.abs(dx*a.dy-dy*a.dx)>.025)||b&&(b.dx*ux+b.dy*uy>-.999999||Math.abs(dx*b.dy-dy*b.dx)>.025))return fail('Extend the paired highway along its current heading');
  const shadow={...state};reconcileRoadTopology(shadow);
- const first=planNativeConnection(shadow,offset(start,1),offset(end,1),{section:'highway'});
+ const data=shadow.roadTopology.graph,nodes=new Map(data.nodes.map(n=>[n.id,n]));
+ const f0=a?.forward??offset(start,1),f1=b?.reverse??offset(end,1),r0=b?.forward??offset(end,-1),r1=a?.reverse??offset(start,-1);
+ const point=v=>typeof v==='string'?nodes.get(v):v;
+ const preview=[{section:'highway',direction:'forward',points:nativeAlignment(point(f0),point(f1))},{section:'highway',direction:'forward',points:nativeAlignment(point(r0),point(r1))}];
+ const first=planNativeConnection(shadow,f0,f1,{section:'highway'});
  if(first.error||first.junctions.length)return fail(first.error||'Pair placement requires clear endpoints',preview);
  const initial=shadow.roadTopology;
  shadow.roadTopology={...initial,nextId:first.nextId,freeNodes:[...(initial.freeNodes||[]),...first.freeNodes],nativeLinks:first.nextLinks};shadow.money-=first.cost;
- const second=planNativeConnection(shadow,offset(end,-1),offset(start,-1),{section:'highway'});
+ const second=planNativeConnection(shadow,r0,r1,{section:'highway'});
  if(second.error||second.junctions.length)return fail(second.error||'Pair placement requires clear endpoints',preview);
  const total=first.cost+second.cost;
- return {error:null,cost:total,spacing,links:second.nextLinks.filter(e=>e.id===first.id||e.id===second.id),nextId:second.nextId,freeNodes:[...first.freeNodes,...second.freeNodes],nextLinks:second.nextLinks};
+ return {error:null,cost:total,spacing,links:second.nextLinks.filter(e=>e.id===first.id||e.id===second.id),nextId:second.nextId,freeNodes:[...first.freeNodes,...second.freeNodes],nextLinks:second.nextLinks,start:{x:start.x,y:start.y,z:start.z},end:{x:end.x,y:end.y,z:end.z},joinedStart:!!a,joinedEnd:!!b};
 }
 export function commitNativeHighwayPair(state,start,end,spacing=1.6){
  const p=planNativeHighwayPair(state,start,end,spacing);if(p.error)return p;
