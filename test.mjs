@@ -1,3 +1,4 @@
+import './road-native-highway-test.mjs';
 import './road-native-taper-test.mjs';
 import './road-native-roundabout-test.mjs';
 import './road-native-node-move-test.mjs';
