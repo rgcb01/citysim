@@ -94,3 +94,70 @@ export function nativeTaperSection(section,tapers,point){
  for(const taper of tapers||[]){const d=Math.hypot(point.x-taper.point.x,point.y-taper.point.y),u=Math.min(1,d/taper.distance),v=u*u*(3-2*u);halfWidth=Math.min(halfWidth,taper.targetWidth+(taper.halfWidth-taper.targetWidth)*v);median=Math.min(median,taper.targetMedian+(taper.median-taper.targetMedian)*v);}
  return {halfWidth,median};
 }
+
+// Curb-return outline of a junction hub (visual only). Adjacent arms are
+// joined by a circular fillet tangent to both curb lines, so street
+// corners read as rounded kerbs instead of square overlaps. Reflex gaps
+// (the outside of a bend, or the straight side of a T) use a round join
+// around the node. The extra offset produces the concentric sidewalk
+// outline: fillet centers are shared, so the sidewalk band keeps a
+// constant width around every corner.
+const outlineCache=new WeakMap();
+export function nativeJunctionCurbRadius(a,b){return Math.max(.28,Math.min(.62,Math.min(a.width,b.width)*.9+.16));}
+function cornerPlan(hub){
+ if(outlineCache.has(hub))return outlineCache.get(hub);
+ const c=hub.center,arms=hub.arms.slice().sort((a,b)=>Math.atan2(a.y,a.x)-Math.atan2(b.y,b.x)),n=arms.length,corners=[];
+ if(n<2){outlineCache.set(hub,null);return null;}
+ for(let i=0;i<n;i++){
+  const A=arms[i],B=arms[(i+1)%n];
+  let phi=Math.atan2(B.y,B.x)-Math.atan2(A.y,A.x);
+  if(n===2&&i===1||phi<=EPS)phi+=Math.PI*2;
+  if(phi>=Math.PI-.05){corners.push({A,B,round:true,phi});continue;}
+  // Curb lines: A left (offset +normal), B right (offset -normal).
+  const nA={x:-A.y,y:A.x},nB={x:-B.y,y:B.x};
+  const pa={x:c.x+nA.x*A.width,y:c.y+nA.y*A.width},pb={x:c.x-nB.x*B.width,y:c.y-nB.y*B.width};
+  const den=A.x*B.y-A.y*B.x;if(Math.abs(den)<EPS){corners.push({A,B,round:true,phi});continue;}
+  const t=((pb.x-pa.x)*B.y-(pb.y-pa.y)*B.x)/den,X={x:pa.x+A.x*t,y:pa.y+A.y*t};
+  const half=phi/2,xa=(X.x-c.x)*A.x+(X.y-c.y)*A.y,xb=(X.x-c.x)*B.x+(X.y-c.y)*B.y;
+  let r=nativeJunctionCurbRadius(A,B);
+  if(!A.straight||!B.straight)r*=.6;
+  let tau=r/Math.tan(half);
+  const limit=Math.max(0,Math.min(1.4,.42*A.length-xa,.42*B.length-xb));
+  if(tau>limit){tau=limit;r=tau*Math.tan(half);}
+  const bx=A.x+B.x,by=A.y+B.y,bl=Math.hypot(bx,by)||1,k=r/Math.sin(half);
+  corners.push({A,B,round:false,phi,X,r,tau,center:{x:X.x+bx/bl*k,y:X.y+by/bl*k},alongA:xa+tau,alongB:xb+tau});
+ }
+ const mouth=new Map(arms.map(a=>[a,a.width]));
+ for(const k of corners)if(!k.round){mouth.set(k.A,Math.max(mouth.get(k.A),k.alongA));mouth.set(k.B,Math.max(mouth.get(k.B),k.alongB));}
+ const plan={arms,corners,mouth};outlineCache.set(hub,plan);return plan;
+}
+export function nativeJunctionOutline(hub,extra=0,steps=7){
+ const plan=cornerPlan(hub);if(!plan)return nativeJunctionDisk(hub,extra);
+ const c=hub.center,out=[],at=(a,along,side)=>{const w=(a.width+extra)*side;return {x:c.x+a.x*along-a.y*w,y:c.y+a.y*along+a.x*w,z:c.z};};
+ for(const k of plan.corners){
+  const {A,B}=k,mA=plan.mouth.get(A),mB=plan.mouth.get(B);
+  out.push(at(A,mA,-1),at(A,mA,1));
+  if(k.round){
+   const a0=Math.atan2(A.x,-A.y),sweep=k.phi-Math.PI;
+   for(let s=0;s<=steps;s++){const u=s/steps,ang=a0+sweep*u,rad=(A.width+(B.width-A.width)*u)+extra;out.push({x:c.x+Math.cos(ang)*rad,y:c.y+Math.sin(ang)*rad,z:c.z});}
+  }else{
+   const r=k.r-extra;
+   if(r<=.02){
+    const s=Math.sin(k.phi);out.push({x:k.X.x+(A.x+B.x)*extra/s,y:k.X.y+(A.y+B.y)*extra/s,z:c.z});
+   }else{
+    const tA={x:k.X.x+A.x*k.tau,y:k.X.y+A.y*k.tau},tB={x:k.X.x+B.x*k.tau,y:k.X.y+B.y*k.tau};
+    let a0=Math.atan2(tA.y-k.center.y,tA.x-k.center.x),a1=Math.atan2(tB.y-k.center.y,tB.x-k.center.x),d=a1-a0;
+    while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;
+    for(let s=0;s<=steps;s++){const ang=a0+d*s/steps;out.push({x:k.center.x+Math.cos(ang)*r,y:k.center.y+Math.sin(ang)*r,z:c.z});}
+   }
+  }
+  out.push(at(B,mB,-1));
+ }
+ return out;
+}
+// Rounded end of an isolated road endpoint, inside its reserved capsule.
+export function nativeRoadEndCap(link,atStart,extra=0,steps=12){
+ const a=arm(link,atStart);if(!a)return null;
+ const w=a.width+extra,c=a.point,base=Math.atan2(a.x,-a.y);
+ return Array.from({length:steps+1},(_,i)=>{const ang=base+Math.PI*i/steps;return {x:c.x+Math.cos(ang)*w,y:c.y+Math.sin(ang)*w,z:c.z};});
+}

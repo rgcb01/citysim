@@ -88,7 +88,11 @@ export function planNativeConnection(state,from,to,options=null){
   if(!value||![value.x,value.y,value.z].every(Number.isFinite)||value.x<0||value.y<0||value.x>=N||value.y>=N)return null;
   const t=state.tiles[Math.floor(value.y)*N+Math.floor(value.x)];
   const ground=surface?.sample(value.x,value.y);
-  if(!t||Math.abs(value.z)>32||!vertical&&(t.terrain==='water'||(ground?ground.submerged||Math.abs(ground.z-value.z)>1e-6:(t.elevation||0)/3!==value.z)))return null;
+  // A point snapped onto an existing graded road carries the roadbed
+  // height, not the natural ground height; accept it so T junctions can
+  // attach to the interior of sloped roads.
+  const onRoad=()=>{const hit=g.nearest(value,{maxDistance:.02,maxHeightDifference:.02});return !!hit&&((roadRuntime(state)?state:shadow).roadTopology.nativeLinks||[]).some(e=>e.id===hit.edge&&!e.profile);};
+  if(!t||Math.abs(value.z)>32||!vertical&&(t.terrain==='water'||(ground?ground.submerged||Math.abs(ground.z-value.z)>1e-6&&!onRoad():(t.elevation||0)/3!==value.z&&!onRoad())))return null;
   // Coincident nodes should be selected explicitly instead of duplicating them.
   if([...nodes.values()].some(n=>Math.hypot(n.x-value.x,n.y-value.y,n.z-value.z)<.025))return null;
   const p={id:'rn:'+nextId++,x:value.x,y:value.y,z:value.z};nodes.set(p.id,p);freeNodes.push(p);return p;
