@@ -6,6 +6,7 @@ import {detectNativeBlocks} from './native-blocks.mjs';
 import {nativeDraftGuides,nativeCurveGuides,nativeBlockClosure} from './road-native-guides.mjs';
 import {nativeTrafficControls,nativeSignalState} from './road-native-controls.mjs';
 import {nativeLanes} from './road-runtime.mjs';
+import {nativeBuildingFootprint,nativeBuildingAppearance,FLOOR_PX} from './native-building-shape.mjs';
 import {sampleNativeLane} from './road-native-lanes.mjs';
 import {nativeJunctionGeometry,nativeJunctionDisk,nativeJunctionOutline,nativeRoadEndCap,nativeTaperSection} from './road-native-junctions.mjs';
 import {nativeSection,laneSeparators,nativeOneWay,nativeRoadReserve} from './road-cross-section.mjs';
@@ -114,6 +115,12 @@ function setNativeParcelMode(mode){
  for(const key of ['zone-block','zone-tool','build','remove'])$('native-parcel-'+key).setAttribute('aria-pressed',String(mode===key));
 }
 function parcelStatus(text){$('native-parcel-status').textContent=text;say(text);}
+function lotDensity(lot){
+ const v=$('native-parcel-density').value;if(v!=='auto')return Number(v);
+ // Provisional mix until growth assigns density from demand and land value.
+ let h=2166136261;for(const ch of lot.id){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}const r=(h>>>0)/4294967296;
+ return lot.zone==='industrial'?(r<.6?1:2):lot.zone==='commercial'?(r<.4?1:r<.85?2:3):(r<.55?1:r<.88?2:3);
+}
 function nativeParcelOptions(){return {zone:$('native-parcel-zone').value,width:$('native-parcel-width').valueAsNumber,depth:$('native-parcel-depth').valueAsNumber,side:$('native-parcel-side').value};}
 function parcelAtPointer(e){
  const p=buildingGroundPoint(e);if(!p)return null;
@@ -140,7 +147,7 @@ function updateParcelPreview(){
   nativeParcelPreview=planNativeParcels(state,nativeParcelTarget,nativeParcelOptions());
   const p=nativeParcelPreview;parcelStatus(p.error||p.parcels.length+' clear lots · '+p.rejected.length+' blocked');
  }else if(nativeParcelMode==='build'){
-  nativeParcelPreview=planParcelBuilding(state,nativeParcelTarget);
+  const lot=(state.nativeParcels||[]).find(v=>v.id===nativeParcelTarget);nativeParcelPreview=planParcelBuilding(state,nativeParcelTarget,lot?{density:lotDensity(lot)}:{});
   parcelStatus(nativeParcelPreview.error||'Building fits · $'+nativeParcelPreview.cost);
  }else{nativeParcelPreview=null;parcelStatus('Clear lot · '+nativeParcelTarget);}
 }
@@ -158,14 +165,18 @@ function handleNativeParcel(e){
  }else if(nativeParcelMode==='zone-tool'){
   const p=buildNativeParcels(state,target,nativeParcelOptions());if(!p.error&&p.parcels.length)recordSandboxEdit(before);parcelStatus(p.error||p.parcels.length+' lots created · '+p.rejected.length+' blocked');
  }else if(nativeParcelMode==='build'){
-  const p=buildParcelBuilding(state,target);if(!p.error)recordSandboxEdit(before);parcelStatus(p.error||'Lot building placed · '+p.building.id);
+  const lot=(state.nativeParcels||[]).find(v=>v.id===target),p=buildParcelBuilding(state,target,lot?{density:lotDensity(lot)}:{});if(!p.error)recordSandboxEdit(before);parcelStatus(p.error||'Lot building placed · '+p.building.id);
  }else {const ok=removeNativeParcel(state,target);if(ok)recordSandboxEdit(before);parcelStatus(ok?'Lot cleared · '+target:'Remove the building before clearing this lot');}
  nativeParcelTarget=null;nativeParcelPreview=null;refresh();
 }
 function drawNativeParcels(){
  const fills={residential:'#80b76b88',commercial:'#6c9fca88',industrial:'#c3aa6388'},edges={residential:'#c5e1ab',commercial:'#b4d8fa',industrial:'#ead193'};
+ const built=new Map((state.nativeBuildings||[]).filter(b=>b.parcelId).map(b=>[b.parcelId,b]));
+ const grounds={residential:['#a8c98f','#b7c9a0','#c9ccc0'],commercial:['#d7d8d0','#d2d4cc','#cdd0c9'],industrial:['#cfcbbf','#c9c5b8','#c4c0b4']};
  for(const lot of state.nativeParcels||[]){
-  const z=lot.elevation*9+1.5,pts=lot.polygon.map(q=>project(q.x,q.y,z));
+  const z=lot.elevation*9+1.5,pts=lot.polygon.map(q=>project(q.x,q.y,z)),b=built.get(lot.id);
+  // Built lots read as gardens or paving; the zone tint stays on the kerb edge.
+  if(b){polygon(pts,grounds[lot.zone][(b.density||1)-1],null);line(pts[0],pts[1],edges[lot.zone],1.2*zoom);if(lot.corner)line(pts[1],pts[2],edges[lot.zone],1.2*zoom);continue;}
   polygon(pts,fills[lot.zone],edges[lot.zone]);
   line(pts[0],pts[1],edges[lot.zone],2*zoom);
   if(lot.id===nativeParcelTarget&&nativeParcelMode==='remove')polygon(pts,'#d34f4966','#f2867e');
@@ -212,20 +223,86 @@ function handleNativeBuilding(e){
  buildingStatus(result.error?(result.blockers?.[0]?.type||result.error):'Building placed · '+result.building.id+' · $'+result.cost);
  nativeBuildingPoint=null;refresh();
 }
+// Minimalist 2.5D buildings: extruded lot-fitted footprints, one light
+// direction, soft ground shadow, floor bands and simple roofs. World
+// geometry and appearance are cached per record; only projection runs per
+// frame, and buildings outside the viewport are skipped.
+const buildingGeometry=new WeakMap();
+function shadeColor(hex,k){const n=parseInt(hex.slice(1),16),c=v=>Math.max(0,Math.min(255,Math.round(v*k)));return '#'+[(n>>16)&255,(n>>8)&255,n&255].map(v=>c(v).toString(16).padStart(2,'0')).join('');}
+function nativeBuildingGeometry(b){
+ let g=buildingGeometry.get(b);if(g)return g;
+ let foot=nativeBuildingFootprint(b).map(p=>({x:p.x,y:p.y}));
+ if(foot.reduce((v,p,i)=>{const q=foot[(i+1)%foot.length];return v+p.x*q.y-q.x*p.y;},0)<0)foot=foot.reverse();
+ const c=foot.reduce((v,p)=>({x:v.x+p.x/foot.length,y:v.y+p.y/foot.length}),{x:0,y:0});
+ g={foot,c,look:nativeBuildingAppearance(b)};buildingGeometry.set(b,g);return g;
+}
+function convexHull2(points){
+ const p=points.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]),crossZ=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lower=[],upper=[];
+ for(const v of p){while(lower.length>=2&&crossZ(lower.at(-2),lower.at(-1),v)<=0)lower.pop();lower.push(v);}
+ for(const v of p.reverse()){while(upper.length>=2&&crossZ(upper.at(-2),upper.at(-1),v)<=0)upper.pop();upper.push(v);}
+ return lower.slice(0,-1).concat(upper.slice(0,-1));
+}
+// Extruded convex prism; returns the drawn faces for picking.
+function drawPrism(foot,z0,H,wall,top,id,edge='#00000022'){
+ const base=foot.map(p=>project(p.x,p.y,z0)),up=foot.map(p=>project(p.x,p.y,z0+H)),walls=[];
+ for(let i=0;i<foot.length;i++){
+  const j=(i+1)%foot.length,a=foot[i],b=foot[j],len=Math.hypot(b.x-a.x,b.y-a.y)||1,n={x:(b.y-a.y)/len,y:-(b.x-a.x)/len},m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+  const p0=project(m.x,m.y,z0),p1=project(m.x+n.x*.05,m.y+n.y*.05,z0),sy=p1[1]-p0[1],sx=p1[0]-p0[0];
+  if(sy>1e-6)walls.push({i,j,depth:(base[i][1]+base[j][1])/2,light:sx<0?.98:.84});
+ }
+ walls.sort((a,b)=>a.depth-b.depth);
+ for(const f of walls){const pts=[base[f.i],base[f.j],up[f.j],up[f.i]];polygon(pts,shadeColor(wall,f.light),edge);nativeBuildingFaces.push({id,points:pts});f.points=pts;}
+ if(top){polygon(up,top,edge);nativeBuildingFaces.push({id,points:up});}
+ return {base,up,walls};
+}
+function drawRoof(g,z0,look,id){
+ const [a,b,c,d]=g.foot,H=look.height,R=look.roofHeight,mid=(p,q)=>({x:(p.x+q.x)/2,y:(p.y+q.y)/2}),lerp=(p,q,t)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t});
+ const front=Math.hypot(b.x-a.x,b.y-a.y),side=Math.hypot(d.x-a.x,d.y-a.y),along=front>=side;
+ // Ridge joins the midpoints of the two short edges (pulled in for hips).
+ const [s0,s1]=along?[mid(d,a),mid(b,c)]:[mid(a,b),mid(c,d)],span=along?front:side,cross=along?side:front;
+ const k=look.roof==='hip'?Math.min(.45,cross/2/span):0,r0=lerp(s0,s1,k),r1=lerp(s1,s0,k);
+ const faces=along?[{pts:[a,b,r1,r0]},{pts:[b,c,r1],end:true},{pts:[c,d,r0,r1]},{pts:[d,a,r0],end:true}]:[{pts:[a,b,r0],end:true},{pts:[b,c,r1,r0]},{pts:[c,d,r1],end:true},{pts:[d,a,r0,r1]}];
+ const isRidge=p=>p===r0||p===r1,z=p=>z0+H+(isRidge(p)?R:0);
+ const drawn=faces.map(f=>{const scr=f.pts.map(p=>project(p.x,p.y,z(p))),cx=f.pts.reduce((v,p)=>v+p.x,0)/f.pts.length,cy=f.pts.reduce((v,p)=>v+p.y,0)/f.pts.length,dir={x:cx-g.c.x,y:cy-g.c.y},q0=project(g.c.x,g.c.y,0),q1=project(g.c.x+dir.x,g.c.y+dir.y,0);
+  return {...f,scr,depth:scr.reduce((v,p)=>v+p[1],0)/scr.length,light:q1[0]<q0[0]?1.04:.86};});
+ drawn.sort((x,y)=>x.depth-y.depth);
+ for(const f of drawn){
+  // Gable ends are vertical wall triangles; hips and slopes are roof.
+  const color=f.end&&look.roof==='gable'?shadeColor(look.wall,f.light*.97):shadeColor(look.roofColor,f.light);
+  polygon(f.scr,color,'#00000026');nativeBuildingFaces.push({id,points:f.scr});
+ }
+}
 function drawNativeBuildings(){
  nativeBuildingFaces=[];if(!labShow('buildings'))return;
- const sorted=(state.nativeBuildings||[]).map(b=>({b,poly:rectangleFootprint(b)})).sort((a,b)=>cameraDepth(a.b.x,a.b.y,N,rotation)-cameraDepth(b.b.x,b.b.y,N,rotation));
- const shades={home:['#d7c7ad','#a99c88','#b9ac95'],shop:['#a5c2c7','#65878e','#789fa5'],factory:['#b4b6ad','#777e79','#90968e'],park:['#92b37c','#76996a','#83a573']};
- for(const {b,poly} of sorted){
-  const z=b.elevation*9+1,height=b.kind==='park'?1:b.kind==='factory'?22:b.kind==='shop'?18:14;
-  const base=poly.map(p=>project(p.x,p.y,z)),top=poly.map(p=>project(p.x,p.y,z+height)),colors=shades[b.kind]||shades.home;
-  const sides=[];
-  for(let i=0;i<4;i++){const j=(i+1)%4;if(top[j][0]<top[i][0])sides.push({i,points:[base[i],base[j],top[j],top[i]],depth:(base[i][1]+base[j][1])/2});}
-  sides.sort((a,b)=>a.depth-b.depth);
-  for(const f of sides){polygon(f.points,colors[1+f.i%2],'#59625e');nativeBuildingFaces.push({id:b.id,points:f.points});}
-  polygon(top,colors[0],'#59625e');nativeBuildingFaces.push({id:b.id,points:top});
+ const margin=260*zoom;
+ const visible=[];
+ for(const b of state.nativeBuildings||[]){const g=nativeBuildingGeometry(b),q=project(g.c.x,g.c.y,b.elevation*9);if(q[0]<-margin||q[0]>w+margin||q[1]<-margin||q[1]>h+margin*2)continue;visible.push({b,g});}
+ visible.sort((a,b)=>cameraDepth(a.g.c.x,a.g.c.y,N,rotation)-cameraDepth(b.g.c.x,b.g.c.y,N,rotation));
+ // Shadows first, so no shadow covers a neighbouring building.
+ ctx.save();ctx.fillStyle='rgba(36,58,40,.16)';
+ for(const {b,g} of visible){const z0=b.elevation*9+1,H=g.look.height+g.look.roofHeight*.6,base=g.foot.map(p=>project(p.x,p.y,z0)),dx=H*.62*zoom,dy=H*.2*zoom,hull=convexHull2([...base,...base.map(p=>[p[0]+dx,p[1]+dy])]);ctx.beginPath();hull.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fill();}
+ ctx.restore();
+ for(const {b,g} of visible){
+  const look=g.look,z0=b.elevation*9+1,H=look.height;
+  if(b.kind==='park'||!look.zone){drawPrism(g.foot,z0,H,'#83a573','#92b37c',b.id);continue;}
+  const flatTop=look.roof==='flat'?shadeColor(look.roofColor,1.02):null,body=drawPrism(g.foot,z0,H,look.wall,flatTop,b.id);
+  // Floor bands and a glazed ground floor on visible walls.
+  if(!look.legacy&&zoom>.55)for(const f of body.walls){
+   const A=g.foot[f.i],B=g.foot[f.j],at=(p,zz)=>project(p.x,p.y,zz);
+   if(look.zone==='commercial'){const gz=z0+Math.min(FLOOR_PX,H)-1.2;polygon([at(A,z0+1),at(B,z0+1),at(B,gz),at(A,gz)],shadeColor(look.glass,f.light),null);}
+   if(look.zone==='industrial'&&look.accent){const t=z0+H-2.2;polygon([at(A,t),at(B,t),at(B,z0+H-.6),at(A,z0+H-.6)],shadeColor(look.accent,f.light),null);}
+   if(look.floors>1){ctx.save();ctx.strokeStyle=shadeColor(look.zone==='commercial'&&look.density===3?look.glass:look.trim,f.light);ctx.globalAlpha=look.density===3?.55:.35;ctx.lineWidth=Math.max(.6,.8*zoom);ctx.beginPath();for(let k=1;k<look.floors;k++){const zz=z0+k*FLOOR_PX;ctx.moveTo(...at(A,zz));ctx.lineTo(...at(B,zz));}ctx.stroke();ctx.restore();}
+  }
+  if(look.roof!=='flat')drawRoof(g,z0,look,b.id);
+  else if(!look.legacy){
+   // Parapet and a small rooftop unit read as "flat roof" at any zoom.
+   const inner=g.foot.map(p=>({x:g.c.x+(p.x-g.c.x)*.86,y:g.c.y+(p.y-g.c.y)*.86}));
+   polygon(inner.map(p=>project(p.x,p.y,z0+H)),shadeColor(look.roofColor,.93),null);
+   if(look.density>=2){const s=.16,u={x:g.foot[1].x-g.foot[0].x,y:g.foot[1].y-g.foot[0].y},ul=Math.hypot(u.x,u.y)||1,e={x:u.x/ul*s,y:u.y/ul*s},n={x:-e.y,y:e.x},c=g.c;drawPrism([{x:c.x-e.x-n.x,y:c.y-e.y-n.y},{x:c.x+e.x-n.x,y:c.y+e.y-n.y},{x:c.x+e.x+n.x,y:c.y+e.y+n.y},{x:c.x-e.x+n.x,y:c.y-e.y+n.y}],z0+H,3,'#c9cdc8','#dcdfda',b.id);}
+  }
+  if(look.chimney){const p=g.foot[2],q=g.c,c={x:p.x+(q.x-p.x)*.3,y:p.y+(q.y-p.y)*.3},r=.07;drawPrism([{x:c.x-r,y:c.y-r},{x:c.x+r,y:c.y-r},{x:c.x+r,y:c.y+r},{x:c.x-r,y:c.y+r}],z0+H,16,'#b5aea3','#8f877c',b.id);}
  }
- if(labSettings.occupancy)for(const {b,poly} of sorted)polygon(poly.map(p=>project(p.x,p.y,b.elevation*9+2)),'#c49b4255','#e7c578');
+ if(labSettings.occupancy)for(const {b,g} of visible)polygon(g.foot.map(p=>project(p.x,p.y,b.elevation*9+2)),'#c49b4255','#e7c578');
 }
 function drawNativeBuildingPreview(){
  if(!focusedLab()||nativeBuildingMode!=='place'||!nativeBuildingPoint)return;
@@ -2028,10 +2105,10 @@ for(const key of ['zone-block','zone-tool','build','remove'])$('native-parcel-'+
  const mode=nativeParcelMode===key?null:key;setGraphSplitMode(false);setNativeParcelMode(mode);
  parcelStatus(mode==='zone-block'?'Point inside a block · click to zone it':mode==='zone-tool'?'Point at a road · click to zone':mode==='build'?'Point at a lot · click to build':mode==='remove'?'Click a vacant lot to clear':'Zoning tool ended');render();
 };
-for(const key of ['zone','width','depth','side'])$('native-parcel-'+key).oninput=()=>{updateParcelPreview();render();};
+for(const key of ['zone','width','depth','side','density'])$('native-parcel-'+key).oninput=()=>{updateParcelPreview();render();};
 $('native-parcel-fill').onclick=()=>{
  const before=beforeSandboxEdit(),built=new Set((state.nativeBuildings||[]).map(b=>b.parcelId));let count=0;
- for(const lot of state.nativeParcels||[])if(!built.has(lot.id)&&!buildParcelBuilding(state,lot.id).error)count++;
+ for(const lot of state.nativeParcels||[])if(!built.has(lot.id)&&!buildParcelBuilding(state,lot.id,{density:lotDensity(lot)}).error)count++;
  if(count)recordSandboxEdit(before);parcelStatus(count?count+' buildings placed on vacant lots':'No vacant lot accepts a building');refresh();
 };
 for(const key of ['place','remove'])$('native-building-'+key).onclick=()=>{

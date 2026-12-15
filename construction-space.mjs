@@ -1,3 +1,4 @@
+import {nativeBuildingFootprint,validBuildingShape} from './native-building-shape.mjs';
 import {nativeRoadReserve} from './road-cross-section.mjs';
 // Common world-space occupancy for construction. Parcel coordinates are
 // a compatibility projection and an acceleration index, not road geometry.
@@ -65,7 +66,8 @@ export function convexFootprintsOverlap(a,b){
 // remain whole-cell blockers during migration, not the new footprint's shape.
 export function inspectBuildingFootprint(state,rectangle,{legacyRoadBlocked=()=>false,otherFootprints=[],ownerParcel=null}={}){
  const fail=error=>({error,polygon:[],cells:[],blockers:[],elevation:null});
- let polygon;try{polygon=rectangleFootprint(rectangle);}catch{return fail('Invalid building footprint');}
+ let polygon;try{polygon=rectangle?.shape!==undefined?(validBuildingShape(rectangle.shape)?rectangle.shape:null):rectangleFootprint(rectangle);}catch{return fail('Invalid building footprint');}
+ if(!polygon)return fail('Invalid building footprint');
  return inspectLandPolygon(state,polygon,{legacyRoadBlocked,otherFootprints,ownerParcel});
 }
 // Convex world-space lots use exactly the same land constraints as buildings.
@@ -112,7 +114,7 @@ export function inspectLandPolygon(state,polygon,{legacyRoadBlocked=()=>false,ot
 // candidates; exact polygons decide all native-to-native conflicts.
 const buildingCache=new WeakMap();
 const parcelCache=new WeakMap();
-function buildingIndex(state){return polygonIndex(state.nativeBuildings||EMPTY,buildingCache,rectangleFootprint);}
+function buildingIndex(state){return polygonIndex(state.nativeBuildings||EMPTY,buildingCache,nativeBuildingFootprint);}
 function parcelIndex(state){return polygonIndex(state.nativeParcels||EMPTY,parcelCache,b=>b.polygon);}
 function polygonIndex(records,cache,geometry){
  if(cache.has(records))return cache.get(records);
@@ -140,7 +142,7 @@ function polygonRoadObstacles(index,footprint){
  return ids.filter(id=>roadIntersectsPolygon(footprint,index.polygons.get(id))).sort();
 }
 export function validNativeBuildingGeometry(b){
- return !!b&&[b.x,b.y,b.width,b.depth,b.angle].every(Number.isFinite)&&b.width>=.1&&b.depth>=.1&&b.width<=32&&b.depth<=32;
+ return !!b&&[b.x,b.y,b.width,b.depth,b.angle].every(Number.isFinite)&&b.width>=.1&&b.depth>=.1&&b.width<=32&&b.depth<=32&&(b.shape===undefined||validBuildingShape(b.shape))&&(b.density===undefined||[1,2,3].includes(b.density));
 }
 
 // A convex lot contains a footprint iff each vertex satisfies every inward

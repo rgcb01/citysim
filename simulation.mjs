@@ -2,6 +2,7 @@ import {validWorldCuts,planWorldOpenCut as inspectWorldOpenCut,applyWorldOpenCut
 import {validWorldCavities,planWorldCavity as inspectWorldCavity,excavateWorldCavity} from './world-cavities.mjs';
 import {validWorldTerrain,expandWorldTerrain,syncLegacyTerrainChanges,worldCellIsLevel} from './world-space.mjs';
 import {planBlockLots} from './native-block-lots.mjs';
+import {lotBuildingShape,shapeSummary} from './native-building-shape.mjs';
 import {detectNativeBlocks as extractNativeBlocks,planNativeBlockInterior as inspectNativeBlockInterior} from './native-blocks.mjs';
 import {cubicMotionPoint,makeMotionCurve,sampleMotionCurve} from './road-motion.mjs';
 import {nativeRoadObstacles,parcelPolygon,inspectBuildingFootprint,nativeBuildingCellOccupied,validNativeBuildingGeometry,NATIVE_ROAD_RESERVE,inspectLandPolygon,nativeParcelCellOccupied} from './construction-space.mjs';
@@ -192,7 +193,7 @@ function expandLegacyMap(s){
  if(old.worldCuts!==undefined){if(!Array.isArray(old.worldCuts)||old.worldCuts.some(c=>!Array.isArray(c?.polygon)||c.polygon.some(p=>!p||![p.x,p.y].every(Number.isFinite))))return null;next.worldCuts=old.worldCuts.map(c=>({...c,level:c.level-offset*(c.gradeX+c.gradeY),polygon:c.polygon.map(p=>({x:p.x+offset,y:p.y+offset}))}));}
  if(old.worldCavities!==undefined){if(!Array.isArray(old.worldCavities)||old.worldCavities.some(c=>!Array.isArray(c?.polygon)||c.polygon.some(p=>!p||![p.x,p.y].every(Number.isFinite))))return null;next.worldCavities=old.worldCavities.map(c=>({...c,polygon:c.polygon.map(p=>({x:p.x+offset,y:p.y+offset}))}));}
  if(old.worldTerrain!==undefined){if(!validWorldTerrain(old.worldTerrain,24))return null;next.worldTerrain=expandWorldTerrain({...old,size:24},next,offset);}
- if(Array.isArray(old.nativeBuildings))next.nativeBuildings=old.nativeBuildings.map(b=>({...b,x:b.x+offset,y:b.y+offset}));
+ if(Array.isArray(old.nativeBuildings))next.nativeBuildings=old.nativeBuildings.map(b=>({...b,x:b.x+offset,y:b.y+offset,...(Array.isArray(b.shape)?{shape:b.shape.map(p=>({x:p.x+offset,y:p.y+offset}))}:{})}));
  if(Array.isArray(old.nativeParcels))next.nativeParcels=old.nativeParcels.map(b=>({...b,polygon:b.polygon.map(p=>({x:p.x+offset,y:p.y+offset}))}));
  if(old.lastIndustry?.consumption?.householdTrade?.stores){
   const flow=old.lastIndustry,trade=flow.consumption.householdTrade,stores={};
@@ -556,9 +557,10 @@ function planNativeBuilding(s,rectangle){
  if(p.error)return {...p,cost:0};
  if(b.parcelId!=null){const lot=s.nativeParcels.find(v=>v.id===b.parcelId);if(catalog[b.kind].urban!==lot.zone)return {...p,error:'Building does not match parcel zoning',cost:0};}
  if((s.nativeBuildings?.length||0)>=4096)return {...p,error:'Native building capacity reached',cost:0};
- const cost=Math.max(1,Math.ceil(b.width*b.depth*100));
+ const footArea=b.shape?Math.abs(b.shape.reduce((v,p,i)=>{const q=b.shape[(i+1)%b.shape.length];return v+p.x*q.y-q.x*p.y;},0))/2:b.width*b.depth;
+ const cost=Math.max(1,Math.ceil(footArea*100*(b.density?[1,1.8,3.2][b.density-1]:1)));
  if(!Number.isFinite(s.money)||s.money<cost)return {...p,cost,error:'Not enough funds'};
- return {...p,cost,building:{kind:b.kind,x:b.x,y:b.y,width:b.width,depth:b.depth,angle:b.angle,elevation:p.elevation,...(b.parcelId!=null?{parcelId:b.parcelId}:{})}};
+ return {...p,cost,building:{kind:b.kind,x:b.x,y:b.y,width:b.width,depth:b.depth,angle:b.angle,elevation:p.elevation,...(b.shape?{shape:b.shape.map(q=>({x:q.x,y:q.y}))}:{}),...(b.density?{density:b.density}:{}),...(b.parcelId!=null?{parcelId:b.parcelId}:{})}};
 }
 // Optional frontage alignment: width runs along the tangent and the local
 // -Y face points toward the road. Geometry, rather than cells, sets clearance.
@@ -681,10 +683,16 @@ function validNativeParcelSave(s){
 }
 // Automatic placement is a pure proposal: align the front edge toward
 // the street, try the requested dimensions, then optionally scale uniformly.
-function planParcelBuilding(s,parcelId,{kind=null,width=null,depth=null,shrink=true}={}){
+function planParcelBuilding(s,parcelId,{kind=null,width=null,depth=null,shrink=true,density=null}={}){
  const lot=s.nativeParcels?.find(p=>p.id===parcelId);
  if(!lot)return {error:'Choose a native parcel',cost:0};
  kind=kind??zones[lot.zone].building;
+ // Lot-fitted footprint: setbacks follow the lot's street edges.
+ if(density!==null&&width===null&&depth===null){
+  if(![1,2,3].includes(density))return {error:'Invalid density',cost:0};
+  const shape=lotBuildingShape(lot,density);
+  if(shape){const p=planNativeBuilding(s,{...shapeSummary(shape),kind,shape,density,parcelId});if(!p.error)return p;}
+ }
  const [a,b,c,d]=lot.polygon,front=Math.hypot(b.x-a.x,b.y-a.y),rear=Math.hypot(c.x-d.x,c.y-d.y);
  const left=Math.hypot(d.x-a.x,d.y-a.y),right=Math.hypot(c.x-b.x,c.y-b.y);
  const center=lot.polygon.reduce((v,q)=>({x:v.x+q.x/4,y:v.y+q.y/4}),{x:0,y:0});
