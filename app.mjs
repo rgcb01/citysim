@@ -17,7 +17,7 @@ import {rectangleFootprint} from './construction-space.mjs';
 import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.103';
 import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,makeNativeConstructionLab,makeNativeSandbox,NATIVE_SANDBOX_CASE,NATIVE_STRESS_ID,NATIVE_STRESS_GROUP,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.103';
 import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,urbanFacadeFrame,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.60';
-import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,capitalSpend,EARTHWORK_COST,roadMicroMask,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,planNativeBuilding,alignNativeBuilding,buildNativeBuilding,removeNativeBuilding,planNativeParcels,buildNativeParcels,removeNativeParcel,planParcelBuilding,buildParcelBuilding,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.103';
+import {N,catalog,id,fresh,migrate,reachable,active,place,stats,tick,zones,plan,buildArea,demand,zoneStatus,growthSummary,inspectTile,citizenSummary,advanceTime,moduleOwner,moduleOptions,modulePlan,facilityLayout,operationReport,utilityDemand,marketBalance,industryDiagnostics,initializeInventories,inventoryReport,urbanRoot,urbanLots,urbanBounds,urbanFront,urbanCondition,closedBuilding,urbanAppearance,citizenEconomySummary,householdSummary,laborMarket,migrationReport,demandByTier,taxRates,setTaxRate,businessTaxReport,budgetForecast,capitalSpend,EARTHWORK_COST,roadMicroMask,roadMicroCells,buildNativeConnection,planNativeConnection,removeNativeConnection,planNativeBuilding,alignNativeBuilding,buildNativeBuilding,removeNativeBuilding,planNativeParcels,buildNativeParcels,planNativeBlockLots,buildNativeBlockLots,removeNativeParcel,planParcelBuilding,buildParcelBuilding,walkingNeighbors,districtAt,districtCreate,districtUpdate,districtDelete,retainingEdge,syncCitizens} from './simulation.mjs?v=0.13.103';
 import {commuterPool,trafficFrame,pedestrianFrame,routineSummary,clockLabel,DAY_SECONDS,trafficStatus,roadCapacity,roadTypes,roadClass,isRoadTool,roadNeighbors,roadPoint,validRoadAnchor,roadDeck,raisedRoad,buriedRoad,separatedRoad,roadTransition,accessCurve,curvePoint,signalPhase,detectRoundabouts,roadProfile,roadProfilePresets,isOneWay} from './traffic.mjs?v=0.13.60';
 import {overlayRegistry,sampleOverlay,trafficCell} from './overlays.mjs?v=0.13.60';
 const $=x=>document.getElementById(x),canvas=$('map'),ctx=canvas.getContext('2d');
@@ -111,13 +111,20 @@ function buildingGroundPoint(e){
 let nativeParcelMode=null,nativeParcelTarget=null,nativeParcelPreview=null;
 function setNativeParcelMode(mode){
  nativeParcelMode=mode;nativeParcelTarget=null;nativeParcelPreview=null;
- for(const key of ['zone-tool','build','remove'])$('native-parcel-'+key).setAttribute('aria-pressed',String(mode===key));
+ for(const key of ['zone-block','zone-tool','build','remove'])$('native-parcel-'+key).setAttribute('aria-pressed',String(mode===key));
 }
 function parcelStatus(text){$('native-parcel-status').textContent=text;say(text);}
 function nativeParcelOptions(){return {zone:$('native-parcel-zone').value,width:$('native-parcel-width').valueAsNumber,depth:$('native-parcel-depth').valueAsNumber,side:$('native-parcel-side').value};}
 function parcelAtPointer(e){
  const p=buildingGroundPoint(e);if(!p)return null;
  return (state.nativeParcels||[]).find(lot=>containsRoadPoint(lot.polygon.map(q=>[q.x,q.y]),p.x,p.y))||null;
+}
+let blockCache=null;
+function nativeBlocksCached(){const links=state.roadTopology?.nativeLinks;if(blockCache?.links!==links)blockCache={links,blocks:detectNativeBlocks(state)};return blockCache.blocks;}
+function blockAtParcelPointer(e){
+ const p=buildingGroundPoint(e);if(!p)return null;
+ const inside=(poly)=>{let hit=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[j],b=poly[i];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)hit=!hit;}return hit;};
+ return nativeBlocksCached().filter(b=>inside(b.polygon)).sort((a,b)=>a.area-b.area)[0]?.id||null;
 }
 function roadAtParcelPointer(e){
  const p=buildingGroundPoint(e);if(!p||!diagnosticGraph)return null;
@@ -126,7 +133,10 @@ function roadAtParcelPointer(e){
 }
 function updateParcelPreview(){
  if(!nativeParcelTarget){nativeParcelPreview=null;return;}
- if(nativeParcelMode==='zone-tool'){
+ if(nativeParcelMode==='zone-block'){
+  const o=nativeParcelOptions();nativeParcelPreview=planNativeBlockLots(state,nativeParcelTarget,{zone:o.zone,width:o.width,depth:o.depth});
+  const p=nativeParcelPreview;parcelStatus(p.error||p.lots.length+' lots ('+p.lots.filter(l=>l.corner).length+' corner)'+(p.replaced.length?' · replaces '+p.replaced.length:'')+(p.rejected.length?' · '+p.rejected.length+' blocked':'')+' · click to zone');
+ }else if(nativeParcelMode==='zone-tool'){
   nativeParcelPreview=planNativeParcels(state,nativeParcelTarget,nativeParcelOptions());
   const p=nativeParcelPreview;parcelStatus(p.error||p.parcels.length+' clear lots · '+p.rejected.length+' blocked');
  }else if(nativeParcelMode==='build'){
@@ -135,15 +145,17 @@ function updateParcelPreview(){
  }else{nativeParcelPreview=null;parcelStatus('Clear lot · '+nativeParcelTarget);}
 }
 function previewNativeParcel(e){
- const target=nativeParcelMode==='zone-tool'?roadAtParcelPointer(e):parcelAtPointer(e)?.id||null;
+ const target=nativeParcelMode==='zone-block'?blockAtParcelPointer(e):nativeParcelMode==='zone-tool'?roadAtParcelPointer(e):parcelAtPointer(e)?.id||null;
  if(target===nativeParcelTarget)return;
  nativeParcelTarget=target;updateParcelPreview();
- if(!target)parcelStatus(nativeParcelMode==='zone-tool'?'Point at a native road':'Point at a native lot');
+ if(!target)parcelStatus(nativeParcelMode==='zone-block'?'Point inside a block enclosed by roads':nativeParcelMode==='zone-tool'?'Point at a native road':'Point at a native lot');
 }
 function handleNativeParcel(e){
  previewNativeParcel(e);if(!nativeParcelTarget)return;
  const target=nativeParcelTarget,before=beforeSandboxEdit();
- if(nativeParcelMode==='zone-tool'){
+ if(nativeParcelMode==='zone-block'){
+  const o=nativeParcelOptions(),p=buildNativeBlockLots(state,target,{zone:o.zone,width:o.width,depth:o.depth});if(!p.error)recordSandboxEdit(before);parcelStatus(p.error||p.parcels.length+' lots zoned · '+p.zone);
+ }else if(nativeParcelMode==='zone-tool'){
   const p=buildNativeParcels(state,target,nativeParcelOptions());if(!p.error&&p.parcels.length)recordSandboxEdit(before);parcelStatus(p.error||p.parcels.length+' lots created · '+p.rejected.length+' blocked');
  }else if(nativeParcelMode==='build'){
   const p=buildParcelBuilding(state,target);if(!p.error)recordSandboxEdit(before);parcelStatus(p.error||'Lot building placed · '+p.building.id);
@@ -161,7 +173,12 @@ function drawNativeParcels(){
 }
 function drawNativeParcelPreview(){
  const p=nativeParcelPreview;if(!focusedLab()||!p)return;
- if(nativeParcelMode==='zone-tool'){
+ if(nativeParcelMode==='zone-block'){
+  const z=(p.block?.elevation??0)*27+3;
+  if(p.inset?.length){ctx.save();ctx.setLineDash([6,4]);ctx.beginPath();p.inset.forEach((q,i)=>{const v=project(q.x,q.y,z);if(i)ctx.lineTo(...v);else ctx.moveTo(...v);});ctx.closePath();ctx.strokeStyle='#eaf7e3';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();}
+  for(const lot of p.lots||[]){const pts=lot.polygon.map(q=>project(q.x,q.y,z));polygon(pts,lot.corner?'#9bd48a88':'#61b99777','#e5f8da');line(pts[0],pts[1],'#ffffff',2*zoom);if(lot.corner)line(pts[1],pts[2],'#ffffff',2*zoom);}
+  for(const lot of p.rejected||[])polygon(lot.polygon.map(q=>project(q.x,q.y,z)),'#d34f4955','#f2867e');
+ }else if(nativeParcelMode==='zone-tool'){
   for(const lot of [...(p.parcels||[]),...(p.rejected||[])]){
    const pts=lot.polygon.map(q=>project(q.x,q.y,(lot.elevation??0)*9+3));
    polygon(pts,lot.error?'#d34f4966':'#61b99777',lot.error?'#f2867e':'#c0f4d2');
@@ -2007,11 +2024,16 @@ $('lab-case').replaceChildren(...labGroups.map(({id,label,cases})=>{const group=
 $('world-brush-active').onclick=()=>{const next=!worldBrushActive;setGraphSplitMode(false);setWorldBrush(next);worldBrushStatus(next?'Click ground to modify terrain':'Terrain brush ended');render();};
 $('world-brush-sample').onclick=()=>{setGraphSplitMode(false);setWorldBrush(true);worldBrushSampling=true;worldBrushStatus('Click a reference height');render();};
 for(const key of ['mode','radius','strength'])$('world-brush-'+key).oninput=()=>{if(worldBrushPoint)worldBrushPlan=planWorldBrush(state,brushOptions(worldBrushPoint));render();};
-for(const key of ['zone-tool','build','remove'])$('native-parcel-'+key).onclick=()=>{
+for(const key of ['zone-block','zone-tool','build','remove'])$('native-parcel-'+key).onclick=()=>{
  const mode=nativeParcelMode===key?null:key;setGraphSplitMode(false);setNativeParcelMode(mode);
- parcelStatus(mode==='zone-tool'?'Point at a road · click to zone':mode==='build'?'Point at a lot · click to build':mode==='remove'?'Click a vacant lot to clear':'Zoning tool ended');render();
+ parcelStatus(mode==='zone-block'?'Point inside a block · click to zone it':mode==='zone-tool'?'Point at a road · click to zone':mode==='build'?'Point at a lot · click to build':mode==='remove'?'Click a vacant lot to clear':'Zoning tool ended');render();
 };
 for(const key of ['zone','width','depth','side'])$('native-parcel-'+key).oninput=()=>{updateParcelPreview();render();};
+$('native-parcel-fill').onclick=()=>{
+ const before=beforeSandboxEdit(),built=new Set((state.nativeBuildings||[]).map(b=>b.parcelId));let count=0;
+ for(const lot of state.nativeParcels||[])if(!built.has(lot.id)&&!buildParcelBuilding(state,lot.id).error)count++;
+ if(count)recordSandboxEdit(before);parcelStatus(count?count+' buildings placed on vacant lots':'No vacant lot accepts a building');refresh();
+};
 for(const key of ['place','remove'])$('native-building-'+key).onclick=()=>{
  const mode=nativeBuildingMode===key?null:key;setGraphSplitMode(false);setNativeBuildingMode(mode);
  buildingStatus(mode==='place'?'Move over the ground · click to place':mode==='remove'?'Click a native building to demolish':'Building tool ended');render();
