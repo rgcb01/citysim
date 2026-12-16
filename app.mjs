@@ -2361,3 +2361,13 @@ function animate(now){
  requestAnimationFrame(animate);
 }
 syncNativeRoadButtons();resize();if(nativeFocus){enterLab();}else{refresh();if(legacyRoadEditing&&labQuery.get('lab')==='structures'){enterLab();selectLabCase('p1-overview');}}requestAnimationFrame(animate);
+
+// The stress-lab panel sits below the construction toolbar, whatever its
+// height (it wraps on narrow screens), so no toolbar button is covered.
+function placeLabPanel(){
+ const lab=$('road-lab'),bar=document.querySelector('.actions');if(!lab||!bar||lab.hidden)return;
+ const host=lab.offsetParent?.getBoundingClientRect().top??0,bottom=bar.getBoundingClientRect().bottom-host;
+ lab.style.top=Math.round(bottom+8)+'px';lab.style.maxHeight='calc(100dvh - '+Math.round(bottom+20)+'px)';
+}
+if(typeof ResizeObserver!=='undefined'){const watch=new ResizeObserver(placeLabPanel);for(const el of [document.querySelector('.actions'),$('road-lab')])if(el)watch.observe(el);}
+addEventListener('resize',placeLabPanel);
