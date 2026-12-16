@@ -1016,7 +1016,7 @@ function paintRibbon(sample,from,to,extra,fill,shift=0){
  }
 }
 function paintStripe(sample,from,to,offset,color,width=.8){
- ctx.beginPath();for(let i=0;i<=16;i++){const s=sample(from+(to-from)*i/16,0),p=project(s.x+s.nx*offset,s.y+s.ny*offset,s.z+.18);if(i)ctx.lineTo(...p);else ctx.moveTo(...p);}
+ ctx.beginPath();for(let i=0;i<=16;i++){const s=sample(i===16?to:from+(to-from)*i/16,0),p=project(s.x+s.nx*offset,s.y+s.ny*offset,s.z+.18);if(i)ctx.lineTo(...p);else ctx.moveTo(...p);}
  ctx.strokeStyle=color;ctx.lineWidth=Math.max(.55,width*zoom);ctx.stroke();
 }
 function ringSample(k,j){
@@ -1239,7 +1239,7 @@ function drawRoad(x,y,k,road,overlayColor,pass='all'){
   const rail=(sample,from,to)=>{
    const steps=8;
    for(const sign of [-1,1])for(let i=0;i<steps;i++){
-    const p=sample(from+(to-from)*i/steps),q=sample(from+(to-from)*(i+1)/steps);
+    const p=sample(from+(to-from)*i/steps),q=sample(i+1===steps?to:from+(to-from)*(i+1)/steps);
     const edge=(s,z)=>project(s.x+s.nx*(s.w+.035)*sign,s.y+s.ny*(s.w+.035)*sign,s.z+z);
     polygon([edge(p,.2),edge(q,.2),edge(q,2.2),edge(p,2.2)],'#919e99');
     line(edge(p,2.2),edge(q,2.2),'#d2d8cf',Math.max(.6,.8*zoom));

@@ -97,7 +97,7 @@ export function junctionSurface(a,arms,width,z,extra=0){
   return {x,y,z,nx,ny,w,left:[x+nx*w,y+ny*w,z],right:[x-nx*w,y-ny*w,z]};
  }
  export function sampledRibbon(sample,from=0,to=1,extra=0,steps=24){
-  const left=[],right=[];for(let i=0;i<=steps;i++){const s=sample(from+(to-from)*i/steps,extra);left.push(s.left);right.push(s.right);}
+  const left=[],right=[];for(let i=0;i<=steps;i++){const s=sample(i===steps?to:Math.min(Math.max(from,to),from+(to-from)*i/steps),extra);left.push(s.left);right.push(s.right);}
   return [...right,...left.reverse()];
  }
  const unit=(x,y)=>{const d=Math.hypot(x,y)||1;return {x:x/d,y:y/d};};
