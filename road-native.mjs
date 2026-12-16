@@ -52,12 +52,12 @@ function highwayContact(graph,links,p){
 }
 export function planNativeConnection(state,from,to,options=null){
  if(options?.section==='highway'){
-  if(options.profile)return {error:'Highway carriageways currently require surface land',cost:0};
+  if(options.profile==='tunnel')return {error:'Highway carriageways cannot use bored tunnels yet',cost:0};
   options={...options,direction:'forward'};
  }
- if(!validNativeDirection(options?.direction)||nativeOneWay(options)&&(options?.profile||nativeSection(options).median>0))return {error:'One-way roads require a surface street or avenue without median',cost:0};
+ if(!validNativeDirection(options?.direction)||nativeOneWay(options)&&(options?.profile==='tunnel'||nativeSection(options).median>0&&options?.section!=='highway'))return {error:'One-way roads require a street, avenue or highway without median',cost:0};
  if(!validNativeLanes(options?.section,options?.lanes))return {error:'Only highways choose 2 or 3 lanes',cost:0};
- if(!validNativeSection(options?.section)||options?.profile&&options?.section&&options.section!=='street')return {error:'Choose a valid surface road section; vertical roads currently use Street',cost:0};
+ if(!validNativeSection(options?.section)||options?.profile==='tunnel'&&options?.section&&options.section!=='street')return {error:'Choose a valid road section; bored tunnels currently use Street',cost:0};
  if(options?.profile==='tunnel-approach'){
   // Below the water table the access becomes a sealed, drained concrete
   // trough: buildable, at extra cost, and kept dry by the world surface.
@@ -174,11 +174,13 @@ export function planNativeConnection(state,from,to,options=null){
   const isGround=n=>worldCellIsLevel(state,Math.floor(n.x),Math.floor(n.y),n.z)&&state.tiles[Math.floor(n.y)*N+Math.floor(n.x)]?.terrain!=='water'&&(state.tiles[Math.floor(n.y)*N+Math.floor(n.x)]?.elevation||0)/3===n.z;
   const low=a.z<b.z?a:b,high=low===a?b:a;
   if(ramp&&(!isGround(low)||high.z-low.z<.73||!oldLinks.some(e=>e.profile==='elevated'&&(e.from===high.id||e.to===high.id))))return fail('Ramp needs a ground endpoint and an existing elevated deck node');
-  const corridor=inspectWorldCorridor(state,{points,radius:RESERVE,ignore:[],clearance:.1});
+  // Decks and ramps keep their chosen cross section (Street to Highway).
+  const deckReserve=nativeRoadReserve(options),deckSection=nativeSection(options);
+  const corridor=inspectWorldCorridor(state,{points,radius:deckReserve,ignore:[],clearance:.1});
   if(corridor.error)return fail(corridor.error);
   if(!ramp&&(corridor.minGroundClearance<.65||corridor.sections.some(s=>s.terrain.waterVolume>1e-8)))return fail('Elevated deck requires .65 clearance above terrain and dry deck');
   if(ramp&&corridor.sections.some(s=>s.terrain.maxHeight>low.z+1e-8||s.terrain.minHeight<low.z-1e-8||s.terrain.waterVolume>1e-8))return fail('Ramp requires a dry level approach strip');
-  const footprint=roadLandFootprint(points);
+  const footprint=roadLandFootprint(points,deckReserve);
   for(const {x,y} of footprint.cells){
    if(x<0||y<0||x>=N||y>=N)return fail('Connection leaves the map');
    const t=state.tiles[y*N+x];if(t.kind&&t.kind!=='road'||t.urbanOwner!==undefined||ramp&&(t.zone||t.terrain==='water'||!worldCellIsLevel(state,x,y,low.z)))return fail('Vertical road intersects protected land');
@@ -187,15 +189,15 @@ export function planNativeConnection(state,from,to,options=null){
   try{
    const candidate=createRoadGraph(data);
    for(const p of freeNodes)candidate.addNode(p,p.id);
-   candidate.addEdge(from,to,{id,kind:'citystreet',width:2*RESERVE-.16,controls:points.slice(1,3)});
-   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,data,[from,to]),radiusForEdge:v=>v.id===id?RESERVE:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
+   candidate.addEdge(from,to,{id,kind:'citystreet',width:2*deckReserve-.16,controls:points.slice(1,3)});
+   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,data,[from,to]),radiusForEdge:v=>v.id===id?deckReserve:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
   }catch(err){return fail('Cannot validate elevated connection: '+err.message);}
   if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
   const supports=ramp?{piers:[],cost:0}:planBridgePiers(state,points);
   if(supports.error)return fail(supports.error);
-  const cost=Math.ceil(length*roadTypes.citystreet.cost*(ramp?2:3))+supports.cost;
+  const cost=Math.ceil(length*roadTypes.citystreet.cost*(ramp?2:3)*deckSection.costFactor)+supports.cost;
   if(state.money<cost)return fail('Not enough funds');
-  return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...oldLinks,{id,from,to,kind:'citystreet',points,profile:ramp?'ramp':'elevated',...(ramp?{}:{piers:supports.piers})}],junctions:[],newIds:[id],corridor};
+  return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...oldLinks,{id,from,to,kind:'citystreet',points,profile:ramp?'ramp':'elevated',...(nativeOneWay(options)?{direction:'forward'}:{}),...(options?.section&&options.section!=='street'?{section:options.section}:{}),...(options?.section==='highway'&&options?.lanes===2?{lanes:2}:{}),...(ramp?{}:{piers:supports.piers})}],junctions:[],newIds:[id],corridor};
  }
  const footprint=roadLandFootprint(points,nativeRoadReserve(options)),needsBed=!!surface&&(points.some(p=>Math.abs(p.z-a.z)>1e-8)||footprint.cells.some(({x,y})=>!worldCellIsLevel(state,x,y,a.z)));
  let earthwork=null;

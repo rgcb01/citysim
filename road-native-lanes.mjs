@@ -33,7 +33,7 @@ export function nativeLaneNetwork(links){
  const geometry=nativeJunctionGeometry(links),taperNodes=new Set(geometry.hubs.filter(h=>h.taper).map(h=>h.id)),lanes=new Map(),nodes=new Map(),connections=[],outgoing=new Map();
  function endpoint(id){if(!nodes.has(id))nodes.set(id,{incoming:new Map(),outgoing:new Map()});return nodes.get(id);}
  for(const e of links){
-  if(e.profile)continue;
+  // Bridges, ramps and tunnels carry lanes too (no junction trims there).
   const section=nativeSection(e),oneWay=nativeOneWay(e),count=oneWay?section.lanes:section.lanes/2;
   const trim=geometry.trims.get(e.id),lo=Math.min(.45,trim?.start??0),hi=Math.max(.55,trim?.end??1);
   const horizontal=graphRoadSampler(e.points,0,0,e.points[0].z,e.points[3].z);

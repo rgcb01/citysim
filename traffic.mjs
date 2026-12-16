@@ -533,7 +533,7 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
  const native=trip.native?.[i],p=native?sampleMotionCurve(native,alpha):curvePoint({x:ax,y:ay},{x:bx,y:by},trip.curves?.[i],alpha);
  const laneOffset=e?e.startOffset+(e.endOffset-e.startOffset)*alpha:.15;
  const length=Math.hypot(p.dx,p.dy)||1,ux=p.dx/length,uy=p.dy/length;
- return {id:c.id,from:a,to:b,alpha,nativeConnector:trip.connectors?.[i]??null,x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,...(e?.nativeLaneIds?{nativeLaneIds:e.nativeLaneIds}:{}),highway:!!e?.highway,avenue:!!e?.avenue,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],...(native?{native}:{}),startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
+ return {id:c.id,from:a,to:b,alpha,nativeConnector:trip.connectors?.[i]??null,...(native&&Number.isFinite(p.z)?{z:p.z}:{}),x:p.x-uy*laneOffset,y:p.y+ux*laneOffset,dx:ux,dy:uy,lane:e?.lane??0,...(e?.nativeLaneIds?{nativeLaneIds:e.nativeLaneIds}:{}),highway:!!e?.highway,avenue:!!e?.avenue,transition:e?.transition??"through",queued,geometry:{a:{x:ax,y:ay},b:{x:bx,y:by},curve:trip.curves?.[i],...(native?{native}:{}),startOffset:e?.startOffset??.15,endOffset:e?.endOffset??.15},cell:alpha<.5?a:b,purpose:trip.purpose,outbound:trip.purpose!=='home',color:palette[c.id%palette.length]};
 }
 // Render a finite queue per directed segment and lane without stacking cars.
  // Overflow remains in trafficStatus and the forecast, but is not drawn.
@@ -570,7 +570,7 @@ export function spaceTraffic(cars){
     const length=(g.native?.length??Math.hypot(g.b.x-g.a.x,g.b.y-g.a.y))||1;
     const alpha=Math.min(car.alpha,front-.4/length);if(alpha<0)continue;
     const p=g.native?sampleMotionCurve(g.native,alpha):curvePoint(g.a,g.b,g.curve,alpha),d=Math.hypot(p.dx,p.dy)||1,ux=p.dx/d,uy=p.dy/d,offset=g.startOffset+(g.endOffset-g.startOffset)*alpha;
-    result.push({...car,alpha,x:p.x-uy*offset,y:p.y+ux*offset,dx:ux,dy:uy});front=alpha;
+    result.push({...car,alpha,...(car.z!==undefined&&Number.isFinite(p.z)?{z:p.z}:{}),x:p.x-uy*offset,y:p.y+ux*offset,dx:ux,dy:uy});front=alpha;
    }
   }
   return result;

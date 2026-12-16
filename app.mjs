@@ -323,7 +323,9 @@ function nativeTargetPoint(target){return typeof target==='string'?diagnosticGra
 const NATIVE_MAX_PIECE=11.5;
 // 'highway2' in the selector is a highway carriageway with 2 lanes.
 function sectionChoice(){const v=$('native-cross-section').value;return v==='highway2'?{section:'highway',lanes:2}:{section:v};}
-function nativeConnectOptions(control=null){const deck=$('native-deck-height').value;return {control,...(deck==='0'?sectionChoice():{section:undefined}),direction:$('native-direction').disabled?undefined:$('native-direction').value,profile:deck==='approach'?'tunnel-approach':deck==='ramp'?'ramp':Number(deck)<0?'tunnel':Number(deck)>0?'elevated':undefined};}
+// Ground, ramps and decks take any cross section; bored tunnels stay Street.
+const deckTakesSection=()=>{const d=$('native-deck-height').value;return d==='0'||d==='ramp'||Number(d)>0;};
+function nativeConnectOptions(control=null){const deck=$('native-deck-height').value;return {control,...(deckTakesSection()?sectionChoice():{section:undefined}),direction:$('native-direction').disabled?undefined:$('native-direction').value,profile:deck==='approach'?'tunnel-approach':deck==='ramp'?'ramp':Number(deck)<0?'tunnel':Number(deck)>0?'elevated':undefined};}
 // Long curves split into consecutive quadratic pieces of the same curve
 // (de Casteljau), so the built road follows the previewed arc exactly.
 function nativeCurveWaypoints(a,b,c,target,piece){
@@ -444,15 +446,15 @@ function planDeckLanding(start,target,options,floating=false){
  if(floating||options?.profile!=='elevated'||options.control)return null;
  const landA=typeof start!=='string',landB=typeof target!=='string';if(!landA&&!landB)return null;
  const h=Number($('native-deck-height').value),pa=nativeTargetPoint(start),pb=nativeTargetPoint(target);if(!pa||!pb||!(h>0))return null;
- const key=JSON.stringify([start,target,h]);
+ const base={section:options.section,direction:options.direction,lanes:options.lanes},key=JSON.stringify([start,target,h,base]);
  if(deckLandingMemo?.key===key&&deckLandingMemo.links===state.roadTopology?.nativeLinks&&deckLandingMemo.state===state)return deckLandingMemo.plan;
  const mix=u=>({x:pa.x+(pb.x-pa.x)*u,y:pa.y+(pb.y-pa.y)*u,z:pa.z+(pb.z-pa.z)*u}),points=[mix(0),mix(1/3),mix(2/3),mix(1)];
  const steps=deckLandingSteps(start,target,pa,pb,h,{landA,landB});
  let plan;
  if(steps.error)plan={error:steps.error,cost:0,points};
  else{
-  const clone=JSON.parse(JSON.stringify(state)),r=runDeckLandingSteps(clone,steps.steps,(s,f,t,o)=>{const p=commitNativeConnectionDirect(s,f,t,o);if(!p.error)s.money-=p.cost;return p;});
-  plan={...r,steps:steps.steps,points,landing:true};
+  const clone=JSON.parse(JSON.stringify(state)),r=runDeckLandingSteps(clone,steps.steps,(s,f,t,o)=>{const p=commitNativeConnectionDirect(s,f,t,o);if(!p.error)s.money-=p.cost;return p;},base);
+  plan={...r,steps:steps.steps,points,landing:true,base};
  }
  deckLandingMemo={key,links:state.roadTopology?.nativeLinks,state,plan};return plan;
 }
@@ -467,7 +469,7 @@ function connectGraphAtPointer(e){
  if(landing){
   if(landing.error){say(landing.error);render();return;}
   if(state.money<landing.cost){say('Not enough funds');render();return;}
-  const before=beforeSandboxEdit(),rollback=JSON.stringify(state),r=runDeckLandingSteps(state,landing.steps,buildNativeConnection);
+  const before=beforeSandboxEdit(),rollback=JSON.stringify(state),r=runDeckLandingSteps(state,landing.steps,buildNativeConnection,landing.base);
   if(r.error){state=JSON.parse(rollback);surfaceSnapshot=null;refresh();say(r.error);render();return;}
   recordSandboxEdit(before);graphStart=null;graphPreview=null;graphEnd=null;nativeGuidePreview=null;
   say('Bridge built with automatic ramps · $'+r.cost+(sandboxMode?' · choose a new start':''));refresh();return;
@@ -1336,7 +1338,8 @@ function drawCar(car){
  if(sample&&!car.nativeConnector){const s=sample(reverse?1-alpha:alpha),sign=reverse?-1:1;car={...car,x:s.x+s.nx*.07*sign,y:s.y+s.ny*.07*sign,dx:s.ny*sign,dy:-s.nx*sign};}
  if(buriedRoad(state.tiles[car.from])||buriedRoad(state.tiles[car.to]))return;
  const za=roadDeck(state.tiles[car.from])*9,zb=roadDeck(state.tiles[car.to])*9;
- const ground=za+(zb-za)*car.alpha;
+ // Native lanes carry their own height (decks, ramps, graded roads).
+ const ground=car.nativeConnector&&Number.isFinite(car.z)?car.z*27:za+(zb-za)*car.alpha;
  const halfL=.18,halfW=car.highway&&Math.min(roadProfile(state.tiles[car.from]).lanesForward,roadProfile(state.tiles[car.to]).lanesForward)===3?.05:car.avenue?.055:car.highway?.065:.075;
  const corner=(l,w,z)=>project(car.x+car.dx*l-car.dy*w,car.y+car.dy*l+car.dx*w,ground+z);
  const a=corner(-halfL,-halfW,4),b=corner(halfL,-halfW,4),c=corner(halfL,halfW,4),d=corner(-halfL,halfW,4);
@@ -2202,11 +2205,12 @@ function resetLab(restore=false){
  worldBrushLevel=null;setGraphSplitMode(false);
  const prepare=s=>{initializeInventories(s);syncCitizens(s);};state=focusedLab()?(sandboxMode?makeNativeSandbox(fresh):makeNativeConstructionLab(fresh,buildNativeConnection,place)):labFixture()===PLAYABLE_ROAD_LAB_ID?makePlayableRoadLab(fresh,buildArea,prepare):makeRoadLab(fresh,labFixture(),prepare);if(labFixture()===URBAN_LAB_ID)state.minute=allLabCases.find(v=>v.id===labCase).minute;if(sandboxMode&&labQuery.get('scenario')==='interchange'){state=interchangeScenarioState();}else if(sandboxMode&&restore)try{const saved=migrate(JSON.parse(localStorage.getItem(sandboxKey)));if(saved?.constructionLab&&saved.nativeRoadOnly)state=saved;}catch{}$('lab-fixture-label').textContent=sandboxMode?'SANDBOX · FREE CONSTRUCTION':singleStressView?'STRESS LAB · ALL CONSTRUCTION':'LAB · '+labFixture();paused=true;$('pause').textContent='Resume';roadLevel=$('lab-tunnels').checked?-1:0;$('road-level').value=String(roadLevel);state.nativeRoadOnly=!legacyRoadEditing;if(!legacyRoadEditing)initializeWorldTerrain(state);labClear();labCamera();refresh();setOverlay('none');updateSpatialInfo();if(sandboxMode){graphConnectMode=true;$('graph-connect').setAttribute('aria-pressed','true');say('Click start and end · automatic road guides · Alt: free placement · right drag: pan · Q/E: rotate.');render();}else say('Lab · '+labFixture()+' · fixed fixture');
 }
-function syncNativeDirection(){const highway=$('native-deck-height').value==='0'&&sectionChoice().section==='highway',disabled=highway||$('native-deck-height').value!=='0'||nativeSection({section:$('native-cross-section').value}).median>0;$('native-direction').disabled=disabled;if(disabled)$('native-direction').value=highway?'forward':'both';}
+function syncNativeDirection(){const highway=deckTakesSection()&&sectionChoice().section==='highway',disabled=highway||!deckTakesSection()||nativeSection(sectionChoice()).median>0;$('native-direction').disabled=disabled;if(disabled)$('native-direction').value=highway?'forward':'both';}
 function resetNativeSettings(){if(nativeRingMode&&$('native-deck-height').value==='0'){if(!['street','avenue'].includes($('native-cross-section').value))$('native-cross-section').value='street';syncNativeDirection();nativeRingPreview=null;render();return;}if(nativeUpgradeMode){nativeRemovalHover=null;nativeUpgradePreview=null;render();return;}const was=graphConnectMode,curve=graphCurveMode;setGraphSplitMode(false);if(sandboxMode&&was){graphConnectMode=true;graphCurveMode=curve&&!$('graph-curve').disabled;$(graphCurveMode?'graph-curve':'graph-connect').setAttribute('aria-pressed','true');}render();}
 $('native-direction').onchange=resetNativeSettings;
-$('native-cross-section').onchange=()=>{syncNativeDirection();resetNativeSettings();};
-$('native-deck-height').onchange=()=>{$('native-cross-section').disabled=$('native-deck-height').value!=='0';syncNativeDirection();$('graph-curve').disabled=$('native-deck-height').value==='approach';resetNativeSettings();};
+const syncPairLabel=()=>{$('graph-highway-pair').textContent='Highway '+(sectionChoice().lanes===2?'2+2':'3+3');};
+$('native-cross-section').onchange=()=>{syncNativeDirection();syncPairLabel();resetNativeSettings();};
+$('native-deck-height').onchange=()=>{$('native-cross-section').disabled=!deckTakesSection();syncNativeDirection();$('graph-curve').disabled=$('native-deck-height').value==='approach';resetNativeSettings();};
 function syncNativeRoadButtons(){$('native-direction-label').hidden=legacyRoadEditing&&!focusedLab();syncNativeDirection();$('native-section-label').hidden=legacyRoadEditing&&!focusedLab();$('native-deck-label').hidden=legacyRoadEditing&&!focusedLab();for(const key of ['graph-connect','graph-curve','graph-remove'])$(key).hidden=legacyRoadEditing&&!graphDiagnostic&&!focusedLab();$('graph-split').hidden=!graphDiagnostic&&!focusedLab();}
 function enterLab(){
  if(labSession)return;

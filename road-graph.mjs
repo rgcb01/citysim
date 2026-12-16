@@ -312,7 +312,7 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
    validated=e.earthwork===true&&nativeSurfaceRoadbed(e)?.variable?horizontal.map((p,i)=>({...p,z:e.points[i].z})):plane?horizontal.map(p=>({...p,z:a.z+plane.gradeX*(p.x-a.x)+plane.gradeY*(p.y-a.y)})):horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
   }
   if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
-  if(e.section==='highway'&&!nativeOneWay(e)||!validNativeDirection(e.direction)||nativeOneWay(e)&&(e.profile||nativeSection(e).median>0)||!validNativeSection(e.section)||e.profile&&e.section!==undefined&&e.section!=='street')continue;
+  if(e.section==='highway'&&!nativeOneWay(e)||!validNativeDirection(e.direction)||nativeOneWay(e)&&(e.profile==='tunnel'||e.profile==='tunnel-access'||nativeSection(e).median>0)||!validNativeSection(e.section)||(e.profile==='tunnel'||e.profile==='tunnel-access')&&e.section!==undefined&&e.section!=='street')continue;
   const points=e.points.map(copy);
   if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:points.slice(1,3)});
@@ -518,7 +518,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
      const key=a.k+':'+b.k,length=a.parts.reduce((n,p)=>n+p.length,0)+d+b.parts.reduce((n,p)=>n+p.length,0),minutes=length*10,old=nativeTransitions.get(key);
      if(old&&old.minutes<=minutes)continue;
      const motion=makeMotionChain([...a.parts,...middle.map(e=>e.motion),...b.parts]);
-     nativeTransitions.set(key,{motion,minutes,id:middle[0].id,edgeIds:middle.map(e=>e.id),...(!a.parts.length&&!b.parts.length&&middle.every(e=>!e.profile)?{lanePieces:middle.map(e=>({edge:e.id,reverse:e.reverse,t0:e.t0,t1:e.t1,length:e.motion.length}))}:{})});
+     nativeTransitions.set(key,{motion,minutes,id:middle[0].id,edgeIds:middle.map(e=>e.id),...(!a.parts.length&&!b.parts.length?{lanePieces:middle.map(e=>({edge:e.id,reverse:e.reverse,t0:e.t0,t1:e.t1,length:e.motion.length}))}:{})});
     }
    }
    if(node!==source&&arrivals.has(node)&&(tileBinding.has(node)||portBinding.has(node)))continue;

@@ -44,11 +44,12 @@ export function deckLandingSteps(a,b,pa,pb,h,{landA=true,landB=true}={}){
  return {steps,run:Math.max(runA,runB)};
 }
 // Executes steps with any build function (engine or validation clone).
-export function runDeckLandingSteps(target,steps,build){
+// base: the road's own options (section, direction, lanes) for every piece.
+export function runDeckLandingSteps(target,steps,build,base={}){
  const results=[];let cost=0;
  for(const s of steps){
   const ref=v=>v&&typeof v==='object'&&'step' in v?results[v.step][v.end]:v;
-  const r=build(target,ref(s.from),ref(s.to),{profile:s.profile});
+  const r=build(target,ref(s.from),ref(s.to),{...base,profile:s.profile});
   if(r.error)return {error:(s.role==='ramp'?'Ramp: ':s.role==='approach'?'Bridge approach: ':'Bridge deck: ')+r.error,cost:0};
   results.push(r);cost+=r.cost||0;
  }

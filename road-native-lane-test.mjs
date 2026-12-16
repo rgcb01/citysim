@@ -31,7 +31,8 @@ const c=p(10,10),west=edge('west','w','c',p(5,10),c,'arterial'),east=edge('east'
 }
 {
  const ramp=edge('ramp','c','r',c,p(10,15,1),'street',{profile:'ramp'});
- const network=nativeLaneNetwork([west,east,ramp]);assert.ok(!network.lanes.has('ramp:f:0'));
+ const network=nativeLaneNetwork([west,east,ramp]);assert.ok(network.lanes.has('ramp:f:0')&&network.lanes.has('ramp:r:0'),'ramps carry lanes');
+ assert.ok(network.lanes.get('ramp:f:0').sample(1).z===1,'lanes climb with the ramp');assert.ok(network.connections.some(c=>c.to==='ramp:f:0')&&network.connections.some(c=>c.from==='ramp:r:0'),'surface roads connect to the ramp');
  const smooth=edge('smooth','c','e',c,p(15,10),'arterial');
  const split=nativeLaneNetwork([west,smooth]);
  assert.equal(split.connections.length,6);

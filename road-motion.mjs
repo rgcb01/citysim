@@ -4,7 +4,9 @@ export function cubicMotionPoint(points,t){
  const [a,b,c,d]=points,q=1-t;
  let dx=3*(q*q*(b.x-a.x)+2*q*t*(c.x-b.x)+t*t*(d.x-c.x)),dy=3*(q*q*(b.y-a.y)+2*q*t*(c.y-b.y)+t*t*(d.y-c.y));
  if(Math.hypot(dx,dy)<1e-10){dx=d.x-a.x;dy=d.y-a.y;}
- return {x:q*q*q*a.x+3*q*q*t*b.x+3*q*t*t*c.x+t*t*t*d.x,y:q*q*q*a.y+3*q*q*t*b.y+3*q*t*t*c.y+t*t*t*d.y,dx,dy};
+ // Height rides along when the curve has one (bridges, ramps, graded roads).
+ const z=Number.isFinite(a.z)&&Number.isFinite(b.z)&&Number.isFinite(c.z)&&Number.isFinite(d.z)?{z:q*q*q*a.z+3*q*q*t*b.z+3*q*t*t*c.z+t*t*t*d.z}:null;
+ return {x:q*q*q*a.x+3*q*q*t*b.x+3*q*t*t*c.x+t*t*t*d.x,y:q*q*q*a.y+3*q*q*t*b.y+3*q*t*t*c.y+t*t*t*d.y,dx,dy,...z};
 }
 export function makeMotionCurve(points){
  const distances=[0];let prev=cubicMotionPoint(points,0);
