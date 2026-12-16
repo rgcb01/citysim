@@ -563,7 +563,8 @@ function previewNativeMove(e){
  const old=movableNativeNodes().find(n=>n.id===nativeMoveId),point=buildingGroundPoint(e);
  if(!old||!point){nativeMovePreview=null;return;}
  const raw={...point,z:old.z},links=state.roadTopology.nativeLinks.filter(v=>v.from!==old.id&&v.to!==old.id),guide=nativeDraftGuides(links,raw,null,{disabled:e.altKey,tolerance:Math.min(.45,Math.max(.07,9/(24*zoom)))});
- const target=guide.point,plan=planNativeNodeMove(state,old.id,target);nativeMovePreview={target,plan,guide};
+ // The node lands on the ground at its new spot; graded roads follow it.
+ const ground=activeWorldSurface()?.sample(guide.point.x,guide.point.y),target={...guide.point,z:ground&&!ground.submerged?ground.z:old.z},plan=planNativeNodeMove(state,old.id,target);nativeMovePreview={target,plan,guide};
  say(plan.error||plan.replacements.length+' connected road(s) · click to move');
 }
 function applyNativeMove(e){
