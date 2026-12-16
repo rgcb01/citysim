@@ -237,7 +237,7 @@ export function planNativeConnection(state,from,to,options=null){
    if(first&&first===second)continue;
    const old=oldLinks.find(v=>v.id===edge.id);
    const motorway=oldLinks.find(v=>v.id===edge.id&&v.section==='highway');
-   if(motorway&&(!first||options?.section==='highway'))return fail('Highway crossings require grade separation; attach access at an endpoint');
+   if(motorway&&(!first||options?.section==='highway'))return fail('Highways cannot be crossed at grade: use Deck › bridge or tunnel, or end the street on the highway for a ramp');
    if(options?.section==='highway'&&!second)return fail('Highway crossings require grade separation');
    if(oldLinks.some(v=>v.id===edge.id&&v.profile))return fail('Vertical road junction editing is not supported yet');
    if(h.type!=='junction')return fail('Crossing needs greater vertical clearance');
