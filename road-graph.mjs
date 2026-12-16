@@ -316,7 +316,7 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   const points=e.points.map(copy);
   if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:points.slice(1,3)});
-  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(nativeOneWay(e)?{direction:'forward'}:{}),...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.earthwork===true?{earthwork:true}:{}),...(e.earthwork===true&&validBedPlane(e.bedPlane)?{bedPlane:{gradeX:e.bedPlane.gradeX,gradeY:e.bedPlane.gradeY}}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId,...(e.sealed===true?{sealed:true}:{})}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(nativeOneWay(e)?{direction:'forward'}:{}),...(e.section&&e.section!=='street'?{section:e.section}:{}),...(e.section==='highway'&&e.lanes===2?{lanes:2}:{}),...(elevated?{profile:e.profile}:{}),...(e.earthwork===true?{earthwork:true}:{}),...(e.earthwork===true&&validBedPlane(e.bedPlane)?{bedPlane:{gradeX:e.bedPlane.gradeX,gradeY:e.bedPlane.gradeY}}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId,...(e.sealed===true?{sealed:true}:{})}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
  }
  const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
  for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);
@@ -381,11 +381,16 @@ export function deriveNativePorts(state,{graph,tileBinding,nativeLinks}){
 // Keep the original through edge as well as its access subdivisions.
 // The direct edge preserves existing route geometry and avoids unnecessary
 // stops; the subdivided chain makes every access point routable.
-function nativeAccessEdges(nativeLinks,cuts=new Map()){
+// With local=true a cut link is only traversed through its access points:
+// searches then stop at the first boundary in each direction and longer
+// trips chain those local hops (same shortest distances, linear size
+// instead of all boundary pairs).
+function nativeAccessEdges(nativeLinks,cuts=new Map(),local=false){
  const edges=[];
  for(const e of nativeLinks){
-  edges.push(e);
-  const list=cuts.get(e.id);if(!list?.length)continue;
+  const list=cuts.get(e.id);
+  if(!local||!list?.length)edges.push(e);
+  if(!list?.length)continue;
   const stops=[{node:e.from,t:0},...list,{node:e.to,t:1}];
   for(let i=1;i<stops.length;i++){
    const a=stops[i-1],b=stops[i];
@@ -402,7 +407,7 @@ export function projectNativePhysicalRoads({graph,parents,tileBinding,nativeLink
   if(!adj.has(b))adj.set(b,[]);
   adj.get(a).push({node:b,length});adj.get(b).push({node:a,length});
  }
- for(const e of nativeAccessEdges(nativeLinks,cuts))connect(e.from,e.to,makeMotionCurve(e.points).length);
+ for(const e of nativeAccessEdges(nativeLinks,cuts,true))connect(e.from,e.to,makeMotionCurve(e.points).length);
  // Only include partial parent chains that actually meet a native street.
  for(const p of parents.values())if(p.chain.slice(1,-1).some(n=>attached.has(n)))
   for(let i=0;i<p.chainEdges.length;i++)connect(p.chain[i],p.chain[i+1],makeMotionCurve(graph.edgePoints(p.chainEdges[i])).length);
@@ -413,7 +418,7 @@ export function projectNativePhysicalRoads({graph,parents,tileBinding,nativeLink
   const pending=new Set(queue);
   for(let i=0;i<queue.length;i++){
    const n=queue[i];pending.delete(n);const d=distances.get(n);
-   if(n!==start&&boundaryKeys.has(n)){result.set(boundaryKeys.get(n),d);if(tileBinding.has(n))continue;}
+   if(n!==start&&boundaryKeys.has(n)){result.set(boundaryKeys.get(n),d);continue;}
    for(const e of adj.get(n)||[]){
     const next=d+e.length;if(next>=(distances.get(e.node)??Infinity)-1e-9)continue;
     distances.set(e.node,next);if(!pending.has(e.node)){queue.push(e.node);pending.add(e.node);}
@@ -484,7 +489,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
  // Boundaries that are parcel anchors can be visited by the outer pathfinder
  // instead of expanding redundant shortcuts through those anchors.
  const adjacency=new Map();
- for(const link of nativeAccessEdges(nativeLinks,cuts))for(const reverse of [false,true]){
+ for(const link of nativeAccessEdges(nativeLinks,cuts,true))for(const reverse of [false,true]){
   const from=reverse?link.to:link.from,to=reverse?link.from:link.to;
   // Access subdivisions inherit the owning alignment's legal direction.
   if(!nativeDirectionAllowed(link,reverse))continue;
@@ -516,7 +521,7 @@ export function syncCityRoadGraph(state,{enable=false,rebuild=false}={}){
      nativeTransitions.set(key,{motion,minutes,id:middle[0].id,edgeIds:middle.map(e=>e.id),...(!a.parts.length&&!b.parts.length&&middle.every(e=>!e.profile)?{lanePieces:middle.map(e=>({edge:e.id,reverse:e.reverse,t0:e.t0,t1:e.t1,length:e.motion.length}))}:{})});
     }
    }
-   if(node!==source&&tileBinding.has(node)&&arrivals.has(node))continue;
+   if(node!==source&&arrivals.has(node)&&(tileBinding.has(node)||portBinding.has(node)))continue;
    for(const edge of adjacency.get(node)||[]){
     const next=d+edge.motion.length;if(next>=(best.get(edge.to)??Infinity)-1e-9)continue;
     best.set(edge.to,next);previous.set(edge.to,{from:node,edge});push({node:edge.to,d:next});

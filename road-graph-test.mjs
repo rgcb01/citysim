@@ -320,19 +320,24 @@ console.log('Native city connector: shared graph route, reservation, cost, atomi
 console.log('Native street connects two arbitrary persistent split nodes');
 
 import {nativeTrafficTransition} from './road-runtime.mjs';
-import {fastestRoadTree,fastestRoadPath} from './traffic.mjs';
+import {fastestRoadTree,fastestRoadPath,mergeNativeHops} from './traffic.mjs';
+// Native routing uses local hops (one access point per traversed parcel);
+// a trip merges hops through those points into one driven movement.
+const drivePath=(s,x,y)=>{const p=fastestRoadPath(fastestRoadTree(s,[x]),[y]);return p&&p[0]===x&&p.at(-1)===y?mergeNativeHops(s,p):null;};
+const driveHop=(s,x,y)=>{const m=drivePath(s,x,y);return m?.hops.length===1?m.hops[0]:null;};
+const uniqueRun=list=>list.filter((v,i)=>v!==list[i-1]);
 {
  const e=createEngine(24),s=e.fresh('native-traffic');for(const t of s.tiles){t.kind=null;t.zone=null;t.terrain='grass';t.elevation=0;}s.money=100000;
  for(const [a,b] of [[{x:4,y:5},{x:4,y:12}],[{x:4,y:12},{x:12,y:12}],[{x:12,y:5},{x:12,y:12}]])assert.equal(e.buildArea(s,a,b,'citystreet').error,null);
  syncCityRoadGraph(s,{enable:true});const a=e.id(4,6),b=e.id(4,7),c=e.id(12,6),d=e.id(12,7),runtime=roadRuntime(s);
  const from=splitCityRoad(s,runtime.links[a+':'+b],.5).node,to=splitCityRoad(s,runtime.links[c+':'+d],.5).node;
  const before=fastestRoadTree(s,[a]).distance[c];const result=e.buildNativeConnection(s,from,to);assert.equal(result.error,null);
- const shortcut=nativeTrafficTransition(s,a,c);assert.ok(shortcut);assert.equal(shortcut.motion.parts.length,3);assert.ok(Math.abs(shortcut.motion.length-9)<1e-6);
- assert.ok(drivingNeighbors(s,a,24).includes(c));const tree=fastestRoadTree(s,[a]);assert.ok(tree.distance[c]<before);assert.deepEqual(fastestRoadPath(tree,[c]),[a,c]);
+ const shortcut=driveHop(s,a,c);assert.ok(shortcut);assert.ok(shortcut.motion.parts.length>=3);assert.ok(Math.abs(shortcut.motion.length-9)<1e-3);
+ const tree=fastestRoadTree(s,[a]);assert.ok(tree.distance[c]<before);assert.deepEqual(drivePath(s,a,c).route,[a,c]);
  const citizen={id:3,home:1,job:2,route:[a,c]},trips=dailyRoutine(citizen,s),trip=trips[0],car=carPosition(citizen,(trip.start+trip.end)/2,24,trips);
  assert.equal(car.nativeConnector,result.id);assert.ok(Math.abs(car.x-8.5)<.01);assert.ok(Math.abs(car.y-7.12)<.01);assert.ok(car.dx>.99);
  const back=trips[1],returnCar=carPosition(citizen,(back.start+back.end)/2,24,trips);assert.ok(returnCar.dx<-.99);assert.ok(Math.abs(returnCar.y-6.88)<.01);
- const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(nativeTrafficTransition(loaded,a,c));assert.ok(e.removeNativeConnection(loaded,result.id));assert.equal(nativeTrafficTransition(loaded,a,c),null);assert.equal(fastestRoadTree(loaded,[a]).distance[c],before);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.ok(driveHop(loaded,a,c));assert.ok(e.removeNativeConnection(loaded,result.id));assert.equal(driveHop(loaded,a,c),null);assert.equal(fastestRoadTree(loaded,[a]).distance[c],before);
 }
 console.log('Native connector traffic: shortcut routing, split approaches, bidirectional motion, reload and removal passed');
 
@@ -356,15 +361,15 @@ console.log('Free native road endpoints: preview, arbitrary coordinates, extensi
  syncCityRoadGraph(s,{enable:true});const a=e.id(4,6),b=e.id(12,6),from=s.roadTopology.anchors[a],to=s.roadTopology.anchors[b],before=fastestRoadTree(s,[a]).distance[b];
  const first=e.buildNativeConnection(s,from,point(7.5,6.5));assert.equal(first.error,null);
  const second=e.buildNativeConnection(s,first.to,point(9.5,6.5));assert.equal(second.error,null);
- assert.equal(nativeTrafficTransition(s,a,b),null);
+ assert.equal(driveHop(s,a,b),null);
  const third=e.buildNativeConnection(s,second.to,to);assert.equal(third.error,null);
- const v=nativeTrafficTransition(s,a,b);assert.ok(v);assert.deepEqual(v.edgeIds,[first.id,second.id,third.id]);assert.equal(v.motion.parts.length,3);assert.ok(Math.abs(v.motion.length-8)<1e-8);
- assert.deepEqual(nativeTrafficTransition(s,b,a).edgeIds,[third.id,second.id,first.id]);
- const tree=fastestRoadTree(s,[a]);assert.ok(tree.distance[b]<before);assert.deepEqual(fastestRoadPath(tree,[b]),[a,b]);
- const c={id:3,home:1,job:2,route:[a,b]},trips=dailyRoutine(c,s),trip=trips[0],car=carPosition(c,(trip.start+trip.end)/2,24,trips);
+ const v=driveHop(s,a,b);assert.ok(v);assert.deepEqual(uniqueRun(v.edgeIds),[first.id,second.id,third.id]);assert.ok(Math.abs(v.motion.length-8)<1e-3);
+ assert.deepEqual(uniqueRun(driveHop(s,b,a).edgeIds),[third.id,second.id,first.id]);
+ const tree=fastestRoadTree(s,[a]);assert.ok(tree.distance[b]<before);assert.deepEqual(drivePath(s,a,b).route,[a,b]);
+ const c={id:3,home:1,job:2,route:fastestRoadPath(tree,[b])},trips=dailyRoutine(c,s),trip=trips[0],car=carPosition(c,(trip.start+trip.end)/2,24,trips);
  assert.ok(car.nativeConnector);assert.ok(Math.abs(car.x-8.5)<.01);assert.ok(Math.abs(car.y-6.635)<.01);
- const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(nativeTrafficTransition(loaded,a,b).edgeIds,v.edgeIds);
- assert.ok(e.removeNativeConnection(loaded,second.id));assert.equal(nativeTrafficTransition(loaded,a,b),null);assert.equal(fastestRoadTree(loaded,[a]).distance[b],before);
+ const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.deepEqual(driveHop(loaded,a,b).edgeIds,v.edgeIds);
+ assert.ok(e.removeNativeConnection(loaded,second.id));assert.equal(driveHop(loaded,a,b),null);assert.equal(fastestRoadTree(loaded,[a]).distance[b],before);
 }
 console.log('Native network traffic: multi-edge free-node routing, exact motion, reverse paths, persistence and rerouting passed');
 
@@ -383,9 +388,11 @@ import {nativePhysicalRoads} from './road-graph.mjs';
  const first=e.buildNativeConnection(s,from,point(16.5,12.5));assert.equal(first.error,null);assert.ok(!e.reachable(s).has(b));
  const second=e.buildNativeConnection(s,first.to,to);assert.equal(second.error,null);
  assert.ok(e.reachable(s).has(b));assert.ok(e.active(s,h,e.reachable(s)));assert.deepEqual(e.accessRoads(s,h),[b]);
- assert.ok(Math.abs(nativePhysicalRoads(s).get(a).get(b)-8)<1e-8);
- assert.ok(Math.abs(nativePhysicalRoads(s).get(b).get(a)-8)<1e-8);
- assert.deepEqual(e.roadRoute(s,p,h),[a,b]);
+ // Physical access chains local links between access points.
+ const physicalDistance=(x,y)=>{const g=nativePhysicalRoads(s),d=new Map([[x,0]]),q=[x];for(let i=0;i<q.length;i++)for(const [k,l] of g.get(q[i])||[])if(d.get(q[i])+l<(d.get(k)??Infinity)-1e-12){d.set(k,d.get(q[i])+l);q.push(k);}return d.get(y);};
+ assert.ok(Math.abs(physicalDistance(a,b)-8)<1e-3);
+ assert.ok(Math.abs(physicalDistance(b,a)-8)<1e-3);
+ {const r=e.roadRoute(s,p,h);assert.equal(r[0],a);assert.equal(r.at(-1),b);assert.ok(r.slice(1,-1).every(k=>nativePort(s,k)),'only access points in between');}
  const service=e.utilityNetwork(s).cells.get(h);assert.equal(service.connected,true);assert.ok(Math.abs(service.power.distance-8)<1e-8);assert.ok(service.power.supplied>0);assert.equal(service.water.distance,null);assert.equal(service.water.supplied,0);
  const snapshot=JSON.stringify(s),shadow={...s,tiles:s.tiles.slice()};shadow.tiles[b]={...shadow.tiles[b],kind:null};
  assert.ok(!e.reachable(shadow).has(e.id(20,13)));assert.equal(JSON.stringify(s),snapshot);
@@ -403,7 +410,7 @@ import {nativePort} from './road-runtime.mjs';
  syncCityRoadGraph(s,{enable:true});const r=e.buildNativeConnection(s,s.roadTopology.anchors[a],point(17.5,12.5));assert.equal(r.error,null);
  assert.equal(s.tiles[b].kind,null);assert.equal(nativePort(s,b).id,r.to);assert.ok(e.reachable(s).has(b));assert.deepEqual(e.accessRoads(s,home),[b]);
  assert.equal(e.buildArea(s,{x:17,y:13},{x:17,y:13},'residential','grid',0,{frontage:true,density:1}).error,null);assert.equal(s.tiles[zone].zone,'residential');
- assert.equal(e.place(s,17,11,'home'),null);assert.ok(e.active(s,home,e.reachable(s)));assert.deepEqual(e.roadRoute(s,power,home),[a,b]);
+ assert.equal(e.place(s,17,11,'home'),null);assert.ok(e.active(s,home,e.reachable(s)));{const route=e.roadRoute(s,power,home);assert.equal(route[0],a);assert.equal(route.at(-1),b);assert.ok(route.slice(1,-1).every(k=>nativePort(s,k)));}
  const service=e.utilityNetwork(s).cells.get(home);assert.equal(service.connected,true);assert.ok(Math.abs(service.power.distance-5)<1e-8);assert.ok(service.power.supplied>0);assert.ok(service.water.supplied>0);
  const loaded=e.migrate(JSON.parse(JSON.stringify(s)));assert.equal(nativePort(loaded,b).id,r.to);assert.deepEqual(e.accessRoads(loaded,home),[b]);assert.equal(loaded.tiles[b].kind,null);
  assert.ok(e.removeNativeConnection(loaded,r.id));assert.equal(nativePort(loaded,b),null);assert.ok(!e.active(loaded,home,e.reachable(loaded)));assert.equal(loaded.tiles[zone].zone,'residential');
@@ -463,7 +470,7 @@ import {nativeAlignment} from './road-graph.mjs';
  const r=e.buildNativeConnection(s,from,end,o);assert.equal(r.error,null);
  const middle=cubicRoadPoint(r.points,.5);assert.ok(middle.y>14.5);assert.ok(e.roadMicroMask(s,e.id(Math.floor(middle.x),Math.floor(middle.y))));
  const k=e.id(Math.floor(middle.x),Math.floor(middle.y)),port=nativePort(s,k);assert.ok(port);assert.ok(port.y>14);
- assert.ok(e.reachable(s).has(k));assert.ok(nativeTrafficTransition(s,a,k));
+ assert.ok(e.reachable(s).has(k));assert.ok(driveHop(s,a,k));
  assert.deepEqual(e.migrate(JSON.parse(JSON.stringify(s))).roadTopology.nativeLinks,s.roadTopology.nativeLinks);
  assert.equal(nativeAlignment(point(0,0),point(8,0),point(-1,5)),null);
  assert.ok(e.removeNativeConnection(s,r.id));assert.equal(nativePort(s,k),null);

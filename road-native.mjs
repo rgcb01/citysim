@@ -1,5 +1,5 @@
 import {nativeSurfaceRoadbed,nativeGradedJunctions,SURFACE_MAX_GRADE,SURFACE_MAX_EARTHWORK} from './road-surface-bed.mjs';
-import {nativeSection,nativeRoadReserve,validNativeSection,validNativeDirection,nativeOneWay} from './road-cross-section.mjs';
+import {nativeSection,nativeRoadReserve,validNativeSection,validNativeLanes,validNativeDirection,nativeOneWay} from './road-cross-section.mjs';
 import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
 import {planNativeTunnelApproach} from './road-tunnel-approach.mjs';
 import {tunnelVolume,tunnelAccessCut,roadAccessCuts} from './road-tunnel-geometry.mjs';
@@ -56,6 +56,7 @@ export function planNativeConnection(state,from,to,options=null){
   options={...options,direction:'forward'};
  }
  if(!validNativeDirection(options?.direction)||nativeOneWay(options)&&(options?.profile||nativeSection(options).median>0))return {error:'One-way roads require a surface street or avenue without median',cost:0};
+ if(!validNativeLanes(options?.section,options?.lanes))return {error:'Only highways choose 2 or 3 lanes',cost:0};
  if(!validNativeSection(options?.section)||options?.profile&&options?.section&&options.section!=='street')return {error:'Choose a valid surface road section; vertical roads currently use Street',cost:0};
  if(options?.profile==='tunnel-approach'){
   // Below the water table the access becomes a sealed, drained concrete
@@ -266,7 +267,7 @@ export function planNativeConnection(state,from,to,options=null){
    if(cuts.get(e.id)?.length){candidate.removeEdge(e.id);splitLink(e,cuts.get(e.id),false);}
    else nextLinks.push(e);
   }
-  const incomingLink={id,from,to,kind:'citystreet',points,...(needsBed?{earthwork:true}:{}),...(nativeOneWay(options)?{direction:'forward'}:{}),...(options?.section&&options.section!=='street'?{section:options.section}:{})};
+  const incomingLink={id,from,to,kind:'citystreet',points,...(needsBed?{earthwork:true}:{}),...(nativeOneWay(options)?{direction:'forward'}:{}),...(options?.section&&options.section!=='street'?{section:options.section}:{}),...(options?.section==='highway'&&options.lanes===2?{lanes:2}:{})};
   if(incoming.length)splitLink(incomingLink,incoming,true);
   else {nextLinks.push(incomingLink);newIds.push(id);}
   const changed=new Set([...cuts].filter(([,list])=>list.length).map(([key])=>key).concat(newIds)),existing=new Set(data.edges.map(e=>e.id));
@@ -578,13 +579,17 @@ export function nearestNativeHighwayPairEnd(state,point,tolerance=.025){
 // Atomic paired surface carriageways, optionally reusing both open-end
 // node IDs at either end. Clear-ground creation and extension share the
 // same existing native collision and persistence pipeline.
-export function planNativeHighwayPair(state,start,end,spacing=1.6){
+export function planNativeHighwayPair(state,start,end,spacing=1.6,lanes=3){
  const fail=(error,links=[])=>({error,cost:0,links});
  if(!start||!end||![start.x,start.y,start.z,end.x,end.y,end.z,spacing].every(Number.isFinite)||start.z!==end.z||spacing<1.3||spacing>4)return fail('Choose level endpoints and carriageway spacing of 1.3–4 units');
  const a=nearestNativeHighwayPairEnd(state,start),b=nearestNativeHighwayPairEnd(state,end);
  if(a)start=a;if(b)end=b;
  if(a&&b&&Math.abs(a.spacing-b.spacing)>.025)return fail('Paired endpoints must use the same carriageway spacing');
  spacing=a?.spacing??b?.spacing??spacing;
+ // Extensions keep the lane count of the pair they continue.
+ const joined=[a,b].filter(Boolean).flatMap(p=>[p.forward,p.reverse]).filter(id=>typeof id==='string'),near=(state.roadTopology?.nativeLinks||[]).find(e=>e.section==='highway'&&joined.some(id=>e.from===id||e.to===id));
+ if(near)lanes=near.lanes===2?2:3;
+ const hw=lanes===2?{section:'highway',lanes:2}:{section:'highway'};
  const dx=end.x-start.x,dy=end.y-start.y,L=Math.hypot(dx,dy);
  if(L<1.5||L>12)return fail('Highway pair length must be 1.5–12 units');
  const ux=dx/L,uy=dy/L;
@@ -615,17 +620,17 @@ export function planNativeHighwayPair(state,start,end,spacing=1.6){
    if(Math.abs(d-spacing)>spacing*.08)return fail('Highway turn cannot preserve the median clearance',preview);
   }
  }
- const first=planNativeConnection(shadow,f0,f1,{section:'highway',control:fc});
+ const first=planNativeConnection(shadow,f0,f1,{...hw,control:fc});
  if(first.error||first.junctions.length)return fail(first.error||'Pair placement requires clear endpoints',preview);
  const initial=shadow.roadTopology;
  shadow.roadTopology={...initial,nextId:first.nextId,freeNodes:[...(initial.freeNodes||[]),...first.freeNodes],nativeLinks:first.nextLinks};shadow.money-=first.cost;
- const second=planNativeConnection(shadow,r0,r1,{section:'highway',control:rc});
+ const second=planNativeConnection(shadow,r0,r1,{...hw,control:rc});
  if(second.error||second.junctions.length)return fail(second.error||'Pair placement requires clear endpoints',preview);
  const total=first.cost+second.cost;
  return {error:null,cost:total,spacing,links:second.nextLinks.filter(e=>e.id===first.id||e.id===second.id),nextId:second.nextId,freeNodes:[...first.freeNodes,...second.freeNodes],nextLinks:second.nextLinks,start:{x:start.x,y:start.y,z:start.z},end:{x:end.x,y:end.y,z:end.z},joinedStart:!!a,joinedEnd:!!b,curved};
 }
-export function commitNativeHighwayPair(state,start,end,spacing=1.6){
- const p=planNativeHighwayPair(state,start,end,spacing);if(p.error)return p;
+export function commitNativeHighwayPair(state,start,end,spacing=1.6,lanes=3){
+ const p=planNativeHighwayPair(state,start,end,spacing,lanes);if(p.error)return p;
  syncCityRoadGraph(state,{enable:true});const t=state.roadTopology;
  state.roadTopology={...t,nextId:p.nextId,freeNodes:[...(t.freeNodes||[]),...p.freeNodes],nativeLinks:p.nextLinks};
  state.money-=p.cost;syncCityRoadGraph(state,{enable:true,rebuild:true});return p;

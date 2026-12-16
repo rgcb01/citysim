@@ -41,8 +41,10 @@ console.log('Native road cross sections: widths, costs, occupancy, collision rej
  const check=(state)=>{
  const g=syncCityRoadGraph(state,{rebuild:true}),runtime=roadRuntime(state),a=8*24+4,b=8*24+14;
  assert.ok(graphNodeRoute(g,p.from,p.to));assert.equal(graphNodeRoute(g,p.to,p.from),null);
- assert.ok(runtime.nativeTransitions.has(a+':'+b));assert.ok(!runtime.nativeTransitions.has(b+':'+a));
- assert.ok(runtime.physicalRoads.get(a).has(b));assert.ok(runtime.physicalRoads.get(b).has(a));
+ // Local hops along the parcels: legal one way, physically both ways.
+ const forward=Array.from({length:11},(_,i)=>a+i),hop=(x,y)=>runtime.nativeTransitions.has(x+':'+y);
+ assert.ok(forward.slice(1).every((k,i)=>hop(forward[i],k)));assert.ok(forward.slice(1).every((k,i)=>!hop(k,forward[i])));
+ assert.ok(forward.slice(1).every((k,i)=>runtime.physicalRoads.get(forward[i]).has(k)&&runtime.physicalRoads.get(k).has(forward[i])));
  };
  check(s);check(e.migrate(JSON.parse(JSON.stringify(s))));
  assert.equal(laneSeparators({section:'avenue',direction:'forward'}).length,3);

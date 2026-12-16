@@ -9,7 +9,10 @@ export const NATIVE_ROAD_SECTIONS=Object.freeze({
  highway:Object.freeze({id:'highway',lanes:3,median:0,laneWidth:.28,halfWidth:.42,costFactor:3.2})
 });
 export const validNativeSection=id=>id===undefined||typeof id==='string'&&Object.hasOwn(NATIVE_ROAD_SECTIONS,id);
-export const nativeSection=link=>NATIVE_ROAD_SECTIONS[validNativeSection(link?.section)?link?.section??'street':'street'];
+// Highway carriageways have 3 lanes by default; lanes:2 gives a 2+2 road.
+const HIGHWAY_TWO=Object.freeze({id:'highway',lanes:2,median:0,laneWidth:.28,halfWidth:.28,costFactor:2.4});
+export const validNativeLanes=(section,lanes)=>lanes===undefined||section==='highway'&&(lanes===2||lanes===3);
+export const nativeSection=link=>link?.section==='highway'&&link?.lanes===2?HIGHWAY_TWO:NATIVE_ROAD_SECTIONS[validNativeSection(link?.section)?link?.section??'street':'street'];
 export const nativeRoadReserve=link=>nativeSection(link).halfWidth+.13;
 export function laneSeparators(link){
  const s=nativeSection(link),out=[];

@@ -287,8 +287,9 @@ export function dailyRoutine(c,state=null,roundabouts=detectRoundabouts(state),r
  const add=(purpose,path,departure,reverse=false,walking=null)=>{let route=reverse?[...(walking||path)].reverse():(walking||path);
   if(walking){const duration=walkMinutes(route,state);trips.push({purpose,mode:'walk',path:route,start:departure,end:departure+duration,points:route.map(k=>roadPoint(state,k))});return departure+duration;}
   route=legalRoute(route);if(!route)return departure;
-  const duration=travelMinutes(route,state),curves=route.slice(1).map((k,i)=>accessCurve(state,route[i],k)),native=route.slice(1).map((k,i)=>graphMotionCurve(state,route[i],k)),hasNative=native.some(Boolean);
-  const connectors=route.slice(1).map((k,i)=>nativeTrafficTransition(state,route[i],k));
+  const duration=travelMinutes(route,state),drive=mergeNativeHops(state,route);route=drive.route;
+  const curves=route.slice(1).map((k,i)=>drive.hops[i]?null:accessCurve(state,route[i],k)),native=route.slice(1).map((k,i)=>drive.hops[i]?.motion??graphMotionCurve(state,route[i],k)),hasNative=native.some(Boolean);
+  const connectors=drive.hops;
   const segments=highwaySegments(state,route,c.id)||(hasNative?route.slice(1).map((b,i)=>{const a=route[i],from=state.tiles[a],to=state.tiles[b];return {a,b,lane:0,startOffset:directionalLaneProfiles[roadClass(from)].offsets[0],endOffset:directionalLaneProfiles[roadClass(to)].offsets[0],minutes:roadEdgeMinutes(state,a,b)};}):null);
   if(segments)for(let i=0;i<segments.length;i++)if(connectors[i])Object.assign(segments[i],{lane:0,startOffset:.12,endOffset:.12,highway:false,avenue:false,transition:'through',minutes:connectors[i].minutes});
   const lanePlan=nativeLaneMotionPlan(nativeLanes(state),connectors,c.id);
@@ -536,7 +537,26 @@ export function carPosition(c,minute,N=24,trips=dailyRoutine(c)){
 }
 // Render a finite queue per directed segment and lane without stacking cars.
  // Overflow remains in trafficStatus and the forecast, but is not drawn.
- export function spaceTraffic(cars){
+ // Native roads expose an access point per traversed parcel and route in
+// local hops. For driving, hops that only pass through such a point are
+// merged back into one movement (same pieces, summed minutes), so cars
+// follow long segments and queue across what is one stretch of road.
+export function mergeNativeHops(state,route){
+ const out=[route[0]],hops=[];let run=[];
+ for(let i=1;i<route.length;i++){
+  const t=nativeTrafficTransition(state,route[i-1],route[i]);
+  if(!t){out.push(route[i]);hops.push(null);continue;}
+  run.push(t);
+  if(i<route.length-1&&nativePort(state,route[i])&&nativeTrafficTransition(state,route[i],route[i+1]))continue;
+  out.push(route[i]);hops.push(run.length===1?run[0]:mergeTransitions(run));run=[];
+ }
+ return {route:out,hops};
+}
+function mergeTransitions(list){
+ const parts=list.flatMap(t=>t.motion.parts||[t.motion]);
+ return {motion:{parts,length:parts.reduce((n,p)=>n+p.length,0)},minutes:list.reduce((n,t)=>n+t.minutes,0),id:list[0].id,edgeIds:list.flatMap(t=>t.edgeIds||[]),...(list.every(t=>t.lanePieces)?{lanePieces:list.flatMap(t=>t.lanePieces)}:{})};
+}
+export function spaceTraffic(cars){
   const groups=new Map(),result=[];
   for(const car of cars){
    const key=car.from+">"+car.to+":"+car.lane,list=groups.get(key)||[];
