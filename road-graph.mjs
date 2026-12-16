@@ -316,7 +316,7 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
   const points=e.points.map(copy);
   if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:points.slice(1,3)});
-  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(nativeOneWay(e)?{direction:'forward'}:{}),...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.earthwork===true?{earthwork:true}:{}),...(e.earthwork===true&&validBedPlane(e.bedPlane)?{bedPlane:{gradeX:e.bedPlane.gradeX,gradeY:e.bedPlane.gradeY}}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(nativeOneWay(e)?{direction:'forward'}:{}),...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.earthwork===true?{earthwork:true}:{}),...(e.earthwork===true&&validBedPlane(e.bedPlane)?{bedPlane:{gradeX:e.bedPlane.gradeX,gradeY:e.bedPlane.gradeY}}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId,...(e.sealed===true?{sealed:true}:{})}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
  }
  const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
  for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);

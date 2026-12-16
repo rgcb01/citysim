@@ -2,7 +2,7 @@ import {nativeSurfaceRoadbed,nativeGradedJunctions,SURFACE_MAX_GRADE,SURFACE_MAX
 import {nativeSection,nativeRoadReserve,validNativeSection,validNativeDirection,nativeOneWay} from './road-cross-section.mjs';
 import {inspectTerrainEarthwork} from './world-terrain-volume.mjs';
 import {planNativeTunnelApproach} from './road-tunnel-approach.mjs';
-import {tunnelVolume,tunnelAccessCut} from './road-tunnel-geometry.mjs';
+import {tunnelVolume,tunnelAccessCut,roadAccessCuts} from './road-tunnel-geometry.mjs';
 import {inspectTerrainVolume} from './world-terrain-volume.mjs';
 import {nativeWorldVolumes} from './world-volumes.mjs';
 import {planBridgePiers} from './bridge-supports.mjs';
@@ -18,7 +18,7 @@ import {makeMotionCurve} from './road-motion.mjs';
 import {createRoadGraph,syncCityRoadGraph,reconcileRoadTopology,nativeAlignment,splitCubic} from './road-graph.mjs';
 import {roadRuntime} from './road-runtime.mjs';
 import {roadConflicts} from './road-clearance.mjs';
-import {NATIVE_ROAD_RESERVE,roadLandFootprint,nativeOccupancyMask,landCellConflict,nativeBuildingRoadObstacles,nativeParcelRoadObstacles} from './construction-space.mjs';
+import {NATIVE_ROAD_RESERVE,roadLandFootprint,nativeOccupancyMask,landCellConflict,nativeBuildingRoadObstacles,nativeParcelRoadObstacles,convexFootprintsOverlap} from './construction-space.mjs';
 import {roadHalfWidth} from './road-geometry.mjs';
 import {roadTypes} from './traffic.mjs';
 import {cubicCrossings} from './road-intersections.mjs';
@@ -58,7 +58,9 @@ export function planNativeConnection(state,from,to,options=null){
  if(!validNativeDirection(options?.direction)||nativeOneWay(options)&&(options?.profile||nativeSection(options).median>0))return {error:'One-way roads require a surface street or avenue without median',cost:0};
  if(!validNativeSection(options?.section)||options?.profile&&options?.section&&options.section!=='street')return {error:'Choose a valid surface road section; vertical roads currently use Street',cost:0};
  if(options?.profile==='tunnel-approach'){
-  const p=planNativeTunnelApproach(state,from,to);if(p.error||p.requiresDrainage)return p;
+  // Below the water table the access becomes a sealed, drained concrete
+  // trough: buildable, at extra cost, and kept dry by the world surface.
+  const p=planNativeTunnelApproach(state,from,to);if(p.error)return p;const sealed=p.requiresDrainage===true;
   const fail=error=>({...p,error,cost:0});
   if(!state.worldTerrain)return fail('Initialize native terrain first');
   const shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),topology=(roadRuntime(state)?state:shadow).roadTopology,links=topology.nativeLinks||[],nodes=runtime.graph.serialize().nodes;
@@ -69,15 +71,15 @@ export function planNativeConnection(state,from,to,options=null){
    if(nodes.some(n=>Math.hypot(n.x-ground.x,n.y-ground.y,n.z-ground.z)<.025))return fail('Select the existing ground node');
    from='rn:'+nextId++;freeNodes.push({id:from,...ground});
   }
-  const id='re:'+nextId++,link={id,from,to,kind:'citystreet',points:p.points,profile:'tunnel-access',tunnelId:tunnel.id},cut=tunnelAccessCut(link,tunnel);
+  const id='re:'+nextId++,link={id,from,to,kind:'citystreet',points:p.points,profile:'tunnel-access',tunnelId:tunnel.id,...(sealed?{sealed:true}:{})},cut=tunnelAccessCut(link,tunnel);
   if(!cut)return fail('Invalid dry access geometry');
   const work=inspectTerrainEarthwork(state,cut);
-  if(work.error||work.minDelta< -1e-8||work.wetArea>1e-8||Math.min(...cut.polygon.map(v=>cut.level+cut.gradeX*v.x+cut.gradeY*v.y))<work.waterLevel-1e-8)return fail('Access requires a dry cut without fill');
+  if(work.error||work.minDelta< -1e-8||work.wetArea>1e-8||!sealed&&Math.min(...cut.polygon.map(v=>cut.level+cut.gradeX*v.x+cut.gradeY*v.y))<work.waterLevel-1e-8)return fail(sealed?'Access requires a cut without fill on dry land':'Access requires a dry cut without fill');
   if(links.length>=2048||(topology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
-  const cost=Math.ceil(makeMotionCurve(p.points).length*100+work.cut*30);
+  const length=makeMotionCurve(p.points).length,cost=Math.ceil(length*100+work.cut*30+(sealed?length*120+work.cut*40:0));
   if(state.money<cost)return fail('Not enough funds');
   const portal=cubicMotionPoint(p.points,cut.endT);
-  return {...p,error:null,previewOnly:false,cost,cut:work.cut,coveredVolume:0,openPolygon:cut.polygon,coveredPolygon:[],portal:{x:portal.x,y:portal.y,z:cut.level+cut.gradeX*portal.x+cut.gradeY*portal.y},id,from,to,freeNodes,nextId,nextLinks:[...links,link],junctions:[],newIds:[id],terrainChanged:true};
+  return {...p,error:null,previewOnly:false,cost,cut:work.cut,coveredVolume:0,openPolygon:cut.polygon,coveredPolygon:[],sealed,portal:{x:portal.x,y:portal.y,z:cut.level+cut.gradeX*portal.x+cut.gradeY*portal.y},id,from,to,freeNodes,nextId,nextLinks:[...links,link],junctions:[],newIds:[id],terrainChanged:true};
  }
  const fail=error=>({error,cost:0});
  const N=state.size||Math.sqrt(state.tiles.length),shadow={...state},runtime=roadRuntime(state)||reconcileRoadTopology(shadow),g=runtime.graph,data=g.serialize(),nodes=new Map(data.nodes.map(n=>[n.id,n]));
@@ -202,7 +204,11 @@ export function planNativeConnection(state,from,to,options=null){
   earthwork={cut:0,fill:0};
   for(const section of bed.sections){
    const work=inspectTerrainEarthwork(state,section);
-   if(work.error||work.wetArea>1e-8||work.minDelta< -SURFACE_MAX_EARTHWORK||work.maxDelta>SURFACE_MAX_EARTHWORK||section.polygon.some(p=>section.level+section.gradeX*p.x+section.gradeY*p.y<work.waterLevel-1e-8))return fail('Terrain exceeds road cut/fill limits; smooth it or use a bridge');
+   if(work.error||work.wetArea>1e-8||work.minDelta< -SURFACE_MAX_EARTHWORK||work.maxDelta>SURFACE_MAX_EARTHWORK||section.polygon.some(p=>section.level+section.gradeX*p.x+section.gradeY*p.y<work.waterLevel-1e-8)){
+    // Overlapping a tunnel access trough is the usual cause next to one.
+    const trough=roadAccessCuts(state).some(c=>convexFootprintsOverlap(c.polygon,section.polygon));
+    return fail(trough?'Too close to a tunnel access trough: continue straight from its top, or keep the street clear of the trough':'Terrain exceeds road cut/fill limits; smooth it or use a bridge');
+   }
    earthwork.cut+=work.cut;earthwork.fill+=work.fill;
   }
  }

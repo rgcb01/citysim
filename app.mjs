@@ -11,7 +11,7 @@ import {sampleNativeLane} from './road-native-lanes.mjs';
 import {splitQuadratic,quadLength} from './road-curve-split.mjs';
 import {nativeJunctionGeometry,nativeJunctionDisk,nativeJunctionOutline,nativeRoadEndCap,nativeTaperSection} from './road-native-junctions.mjs';
 import {nativeSection,laneSeparators,nativeOneWay,nativeRoadReserve} from './road-cross-section.mjs';
-import {tunnelAccessCut} from './road-tunnel-geometry.mjs';
+import {tunnelAccessCut,roadAccessCuts} from './road-tunnel-geometry.mjs';
 import {pierVolume} from './bridge-support-geometry.mjs';
 import {planWorldBrush,applyWorldBrush} from './world-terrain-edit.mjs';
 import {initializeWorldTerrain,createWorldSurface,pickWorldTriangle} from './world-space.mjs';
@@ -483,7 +483,7 @@ function previewNativeConnection(e){
  const hit=nativePointerTarget(e),options=hit?nativeConnectOptions(graphEnd?nativeTargetPoint(hit):null):null,assist=hit?assistHighwayAccess(state.roadTopology?.nativeLinks||[],graphStart,graphEnd??hit,options,nativeTargetPoint):null;
  if(assist?.error){graphPreview=null;say(assist.error);return;}
  const startNode=assist?.start??graphStart,target=assist?.target??(graphEnd??hit),landing=hit?planDeckLanding(startNode,target,options,e.altKey):null,long=hit&&!landing?planNativeLong(startNode,target,options):null;graphPreview=hit?{target,start:startNode,note:assist?.note??(landing&&!landing.error?'Bridge with automatic ramps · '+landing.pieces+' pieces · Alt: no ramps':null),plan:landing??long??planNativeConnection(state,startNode,target,options)}:null;
- if(graphPreview){const p=graphPreview.plan;say(p.error||(p.previewOnly?'Approach preview · $'+p.cost+' · cut '+p.cut.toFixed(2)+(p.requiresDrainage?' · drainage required':''):sandboxMode?(graphPreview.note?graphPreview.note+' · ':p.access?'Highway '+p.access+' · ':'')+(nativeMeasurement(p)||'Road preview')+' · click to build':(graphPreview.note?graphPreview.note+' · ':'')+'Free road · $'+p.cost));}
+ if(graphPreview){const p=graphPreview.plan;say(p.error||(p.sealed?'Tunnel access · sealed trough with drainage (below water table) · $'+p.cost:p.previewOnly?'Approach preview · $'+p.cost+' · cut '+p.cut.toFixed(2)+(p.requiresDrainage?' · drainage required':''):sandboxMode?(graphPreview.note?graphPreview.note+' · ':p.access?'Highway '+p.access+' · ':'')+(nativeMeasurement(p)||'Road preview')+' · click to build':(graphPreview.note?graphPreview.note+' · ':'')+'Free road · $'+p.cost));}
 }
 function drawNativePreview(){
  if(!graphConnectMode)return;
@@ -721,6 +721,30 @@ function drawNativeControls(){
   }
  }
  ctx.restore();pickCell=old;
+}
+// Tunnel access troughs, drawn after the ground roads: the earth (and
+// concrete coping) on the near rim hides the bottom of the trench as it
+// would in depth, and the far portal face shows the dark tunnel mouth.
+function drawAccessCutOverlays(){
+ const old=pickCell;pickCell=null;
+ for(const cut of roadAccessCuts(state)){
+  const poly=cut.polygon,n=poly.length,c={x:poly.reduce((s,p)=>s+p.x,0)/n,y:poly.reduce((s,p)=>s+p.y,0)/n},floor=p=>cut.level+cut.gradeX*p.x+cut.gradeY*p.y,top=cut.top;
+  const sy=(p,z)=>project(p.x,p.y,z*27)[1],ground=terrainColors[Math.min(12,Math.max(0,Math.round(top*3)))];
+  for(let i=0;i<n;i++){
+   const a=poly[i],b=poly[(i+1)%n],m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},near=sy(m,top)>sy(c,top)+.5;
+   if(Math.max(top-floor(a),top-floor(b))<.02)continue;
+   const P=(p,z)=>project(p.x,p.y,z*27+1.2);
+   if(near){
+    // Semi-transparent: the trench reads as deep, the road stays legible.
+    ctx.globalAlpha=.62;polygon([P(a,top),P(b,top),P(b,floor(b)),P(a,floor(a))],ground);ctx.globalAlpha=1;
+    ctx.beginPath();ctx.moveTo(...P(a,top));ctx.lineTo(...P(b,top));ctx.strokeStyle=cut.sealed?'#c9cac2':'#9e9380';ctx.lineWidth=Math.max(1,2.2*zoom);ctx.stroke();
+   }else if(i===cut.portalEdge){
+    const roof=p=>Math.max(floor(p),Math.min(top,cut.portalRoof));
+    polygon([P(a,floor(a)),P(b,floor(b)),P(b,roof(b)),P(a,roof(a))],'#2b302e');
+   }
+  }
+ }
+ pickCell=old;
 }
 function drawNativeConnections(pass,elevated=false){
  const old=pickCell;pickCell=null;
@@ -1348,7 +1372,7 @@ function landscapeTile(x,y,k,t,z,land,heat){
   const base=mesh.material==='water'?'#a49b79':mesh.material==='sand'?'#d6c6a0':mesh.material==='forest'?'#98b182':terrainColors[Math.min(12,Math.max(0,Math.round(sample.z*3)))];
   polygon(points,heat||tintTerrain(base,light),undefined);groundFaces.push({...pickFaces[pickFaces.length-1],world});
  }
- for(const wall of mesh.walls||[]){const old=pickCell;pickCell=null;polygon(wall.map(v=>project(v.x,v.y,v.z*27)),'#9e9380','#817865');pickCell=old;}
+ for(const wall of mesh.walls||[]){const old=pickCell;pickCell=null;polygon(wall.map(v=>project(v.x,v.y,v.z*27)),wall.sealed?'#b8b9b1':'#9e9380',wall.sealed?'#8f918a':'#817865');pickCell=old;}
  // Draw clipped horizontal water separately from the terrain. The picker
  // uses the visible water polygon, but returns the bed height for editing.
  for(const water of mesh.water){
@@ -1608,6 +1632,7 @@ function render(){
  // Terrain first, then all ground road material layers, then buildings.
  // This prevents a neighboring ground tile or curb from painting over asphalt.
  for(const pass of ['base','asphalt','markings']){if(labShow('roads'))drawNativeConnections(pass);for(const {x,y,k,road} of surfaceRoads){pickCell={x,y};drawRoad(x,y,k,road,overlayCells.get(k)?.level.color,pass);}}
+ if(labShow('roads'))drawAccessCutOverlays();
  for(const {x,y,k,t,z} of visible){pickCell={x,y};const level=t.elevation||0;
   const root=urbanRoot(state,k),bounds=root!==null?urbanBounds(state,root):null;
   if(!labShow('buildings')&&(root!==null||t.kind&&t.kind!=='road'&&t.kind!=='footpath'))continue;

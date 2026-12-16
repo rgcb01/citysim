@@ -141,15 +141,17 @@ export function createWorldSurface(state,{includeRoadbeds=true}={}){
   const cut=cuts.slice().reverse().find(c=>cutContains(c,x,y));
   if(cut){height=cutHeight(cut,x,y);dx=cut.gradeX;dy=cut.gradeY;}
   const length=Math.hypot(dx,dy,1);
-  const material=snapshot.materials[j*n+i],waterDepth=Math.max(0,snapshot.waterLevel-height);
-  return {x,y,z:height,material,waterLevel:snapshot.waterLevel,waterDepth,submerged:height<snapshot.waterLevel-1e-9||material==='water'&&height<=snapshot.waterLevel+1e-9,normal:{x:-dx/length,y:-dy/length,z:1/length},slope:Math.hypot(dx,dy)};
+  // A sealed, drained trough keeps groundwater out below the water level.
+  const material=snapshot.materials[j*n+i],sealed=cut?.sealed===true,waterDepth=sealed?0:Math.max(0,snapshot.waterLevel-height);
+  return {x,y,z:height,material,waterLevel:snapshot.waterLevel,waterDepth,...(sealed?{sealed:true}:{}),submerged:!sealed&&(height<snapshot.waterLevel-1e-9||material==='water'&&height<=snapshot.waterLevel+1e-9),normal:{x:-dx/length,y:-dy/length,z:1/length},slope:Math.hypot(dx,dy)};
  }
  function cellTriangles(x,y){
   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=n||y>=n)return null;
   const a={x,y,z:z(x,y)},b={x:x+1,y,z:z(x+1,y)},c={x,y:y+1,z:z(x,y+1)},d={x:x+1,y:y+1,z:z(x+1,y+1)};
   const raw=[[a,b,c],[b,d,c]],material=snapshot.materials[y*n+x],cuts=cutCells.get(y*n+x)||[];
-  const triangles=cuts.length?cutTerrainTriangles(raw,cuts):raw,walls=cuts.flatMap(c=>raw.flatMap(t=>cutWallFaces(t,c)));
-  return {triangles,material,walls,water:triangles.map(t=>clipWorldWater(t,snapshot.waterLevel,material==='water')).filter(p=>p.length)};
+  const triangles=cuts.length?cutTerrainTriangles(raw,cuts):raw,walls=cuts.flatMap(c=>raw.flatMap(t=>cutWallFaces(t,c).map(w=>c.sealed?Object.assign(w,{sealed:true}):w)));
+  const sealed=cuts.filter(c=>c.sealed),dry=t=>sealed.length&&sealed.some(c=>cutContains(c,(t[0].x+t[1].x+t[2].x)/3,(t[0].y+t[1].y+t[2].y)/3));
+  return {triangles,material,walls,water:triangles.map(t=>dry(t)?[]:clipWorldWater(t,snapshot.waterLevel,material==='water')).filter(p=>p.length)};
  }
  function chunk(cx,cy){
   if(!Number.isSafeInteger(cx)||!Number.isSafeInteger(cy)||cx<0||cy<0)return null;

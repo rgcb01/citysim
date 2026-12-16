@@ -29,7 +29,7 @@ export function tunnelAccessCut(access,tunnel){
  if(Math.hypot(b.x-node.x,b.y-node.y,b.z-node.z)>EPS||(other.x-b.x)*ux+(other.y-b.y)*uy<Math.hypot(other.x-b.x,other.y-b.y)-EPS)return null;
  const gradeX=-drop/L*ux,gradeY=-drop/L*uy;
  const polygon=[[0,-r],[end,-r],[end,r],[0,r]].map(([u,v])=>({x:a.x+u*ux-v*uy,y:a.y+u*uy+v*ux}));
- return {id:access.id+':cut',polygon,level:a.z-gradeX*a.x-gradeY*a.y,gradeX,gradeY,top:a.z,portalEdge:1,portalRoof:b.z+.45,endT:end/L};
+ return {id:access.id+':cut',polygon,level:a.z-gradeX*a.x-gradeY*a.y,gradeX,gradeY,top:a.z,portalEdge:1,portalRoof:b.z+.45,endT:end/L,...(access.sealed===true?{sealed:true}:{})};
 }
 export function roadAccessCuts(state){
  const links=state.roadTopology?.nativeLinks||[],byId=new Map(links.map(e=>[e.id,e]));
