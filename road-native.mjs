@@ -282,7 +282,12 @@ export function planNativeConnection(state,from,to,options=null){
   const preexisting={edges:snapshot.edges.filter(e=>!created.has(e.id))};
   for(const edgeId of newIds){
    const e=nextLinks.find(v=>v.id===edgeId);
-   if(roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?nativeRoadReserve(nextLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Road footprints overlap outside a junction');
+   const clash=roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?nativeRoadReserve(nextLinks.find(e=>e.id===v.id)):v.width/2+.08});
+   if(clash.length){
+    // Neighbours at the same node only overlap when the angle is too shallow.
+    const sharing=clash.some(c=>{const o=nextLinks.find(v=>v.id===c.id);return o&&[o.from,o.to].some(n=>n===e.from||n===e.to);});
+    return fail(sharing?'Junction angle too shallow: the roads would overlap past the corner; meet at about 25° or more':'Road footprints overlap outside a junction');
+   }
   }
  }catch(err){return fail('Cannot validate connection: '+err.message);}
  const cells=[];

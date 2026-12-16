@@ -12,7 +12,32 @@ function arm(e,atStart){
  const dx=p[3].x-p[0].x,dy=p[3].y-p[0].y,length=Math.hypot(dx,dy),ux=dx/(length||1),uy=dy/(length||1);
  const straight=length>EPS&&p.every(v=>Math.abs((v.x-p[0].x)*uy-(v.y-p[0].y)*ux)<EPS&&Math.abs(v.z-p[0].z)<EPS)&&p.slice(1).every((v,i)=>(v.x-p[i].x)*ux+(v.y-p[i].y)*uy>=-EPS);
  const section=nativeSection(e);
- return {id:e.id,atStart,point:p[0],x:d.x/len,y:d.y/len,width:section.halfWidth,median:section.median,section:section.id,oneWay:nativeOneWay(e),straight,length};
+ return {id:e.id,atStart,point:p[0],x:d.x/len,y:d.y/len,width:section.halfWidth,median:section.median,section:section.id,oneWay:nativeOneWay(e),straight,length,points:p};
+}
+// Curved arms: the hub outline is laid out on the arm's tangent line, then
+// each point is carried onto the real curve (same arc length along, same
+// offset across), so curb returns meet the ribbon curb without a notch.
+const curveFrames=new WeakMap();
+function bez(p,t){const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;return {x:a*p[0].x+b*p[1].x+c*p[2].x+d*p[3].x,y:a*p[0].y+b*p[1].y+c*p[2].y+d*p[3].y};}
+function frames(a){
+ if(curveFrames.has(a))return curveFrames.get(a);
+ const list=[];let s=0,prev=bez(a.points,0);
+ for(let i=0;i<=64;i++){const t=i/64,q=bez(a.points,t);if(i)s+=Math.hypot(q.x-prev.x,q.y-prev.y);prev=q;const q1=bez(a.points,Math.max(0,t-1e-4)),q2=bez(a.points,Math.min(1,t+1e-4)),l=Math.hypot(q2.x-q1.x,q2.y-q1.y)||1;list.push({s,x:q.x,y:q.y,tx:(q2.x-q1.x)/l,ty:(q2.y-q1.y)/l});}
+ curveFrames.set(a,list);return list;
+}
+function bend(a,c,q){
+ if(a.straight)return q;
+ const vx=q.x-c.x,vy=q.y-c.y,along=vx*a.x+vy*a.y,side=-vx*a.y+vy*a.x;
+ if(along<=0)return q;
+ const f=frames(a);let i=1;while(i<f.length-1&&f[i].s<along)i++;
+ const p=f[i-1],n=f[i],k=Math.min(1,(along-p.s)/((n.s-p.s)||1)),x=p.x+(n.x-p.x)*k,y=p.y+(n.y-p.y)*k,tx=p.tx+(n.tx-p.tx)*k,ty=p.ty+(n.ty-p.ty)*k,l=Math.hypot(tx,ty)||1;
+ const over=Math.max(0,along-f[f.length-1].s);
+ return {x:x+tx/l*over-ty/l*side,y:y+ty/l*over+tx/l*side,z:q.z};
+}
+function bendBetween(A,B,c,q,u){
+ if(A.straight&&B.straight)return q;
+ const a=bend(A,c,q),b=bend(B,c,q);
+ return {x:q.x+(a.x-q.x)*(1-u)+(b.x-q.x)*u,y:q.y+(a.y-q.y)*(1-u)+(b.y-q.y)*u,z:q.z};
 }
 // Arc-length lookup keeps a marking setback consistent on curved links.
 function arcTable(e){
@@ -133,24 +158,29 @@ function cornerPlan(hub){
 }
 export function nativeJunctionOutline(hub,extra=0,steps=7){
  const plan=cornerPlan(hub);if(!plan)return nativeJunctionDisk(hub,extra);
- const c=hub.center,out=[],at=(a,along,side)=>{const w=(a.width+extra)*side;return {x:c.x+a.x*along-a.y*w,y:c.y+a.y*along+a.x*w,z:c.z};};
+ const c=hub.center,out=[],at=(a,along,side)=>{const w=(a.width+extra)*side;return bend(a,c,{x:c.x+a.x*along-a.y*w,y:c.y+a.y*along+a.x*w,z:c.z});};
  for(const k of plan.corners){
   const {A,B}=k,mA=plan.mouth.get(A),mB=plan.mouth.get(B);
   out.push(at(A,mA,-1),at(A,mA,1));
+  // Along a curved arm the curb between the mouth and the corner is a
+  // curve too: add bent intermediate points on both arms.
+  const startA=k.round?0:k.r-extra<=.02?(k.X.x-c.x)*A.x+(k.X.y-c.y)*A.y:k.alongA,startB=k.round?0:k.r-extra<=.02?(k.X.x-c.x)*B.x+(k.X.y-c.y)*B.y:k.alongB;
+  if(!A.straight)for(let j=1;j<4;j++)out.push(at(A,mA+(startA-mA)*j/4,1));
   if(k.round){
    const a0=Math.atan2(A.x,-A.y),sweep=k.phi-Math.PI;
-   for(let s=0;s<=steps;s++){const u=s/steps,ang=a0+sweep*u,rad=(A.width+(B.width-A.width)*u)+extra;out.push({x:c.x+Math.cos(ang)*rad,y:c.y+Math.sin(ang)*rad,z:c.z});}
+   for(let s=0;s<=steps;s++){const u=s/steps,ang=a0+sweep*u,rad=(A.width+(B.width-A.width)*u)+extra;out.push(bendBetween(A,B,c,{x:c.x+Math.cos(ang)*rad,y:c.y+Math.sin(ang)*rad,z:c.z},u));}
   }else{
    const r=k.r-extra;
    if(r<=.02){
-    const s=Math.sin(k.phi);out.push({x:k.X.x+(A.x+B.x)*extra/s,y:k.X.y+(A.y+B.y)*extra/s,z:c.z});
+    const s=Math.sin(k.phi);out.push(bendBetween(A,B,c,{x:k.X.x+(A.x+B.x)*extra/s,y:k.X.y+(A.y+B.y)*extra/s,z:c.z},.5));
    }else{
     const tA={x:k.X.x+A.x*k.tau,y:k.X.y+A.y*k.tau},tB={x:k.X.x+B.x*k.tau,y:k.X.y+B.y*k.tau};
     let a0=Math.atan2(tA.y-k.center.y,tA.x-k.center.x),a1=Math.atan2(tB.y-k.center.y,tB.x-k.center.x),d=a1-a0;
     while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;
-    for(let s=0;s<=steps;s++){const ang=a0+d*s/steps;out.push({x:k.center.x+Math.cos(ang)*r,y:k.center.y+Math.sin(ang)*r,z:c.z});}
+    for(let s=0;s<=steps;s++){const ang=a0+d*s/steps;out.push(bendBetween(A,B,c,{x:k.center.x+Math.cos(ang)*r,y:k.center.y+Math.sin(ang)*r,z:c.z},s/steps));}
    }
   }
+  if(!B.straight)for(let j=1;j<4;j++)out.push(at(B,startB+(mB-startB)*j/4,-1));
   out.push(at(B,mB,-1));
  }
  return out;
