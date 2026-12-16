@@ -14,15 +14,19 @@ function overlap(a,b){
  }
  return true;
 }
+export const validBedPlane=v=>!!v&&typeof v==='object'&&Number.isFinite(v.gradeX)&&Number.isFinite(v.gradeY)&&Math.hypot(v.gradeX,v.gradeY)<=.25;
 export function nativeSurfaceRoadbed(link){
  const p=link?.points;if(link?.profile||!Array.isArray(p)||p.length!==4||p.some(v=>!v||![v.x,v.y,v.z].every(Number.isFinite)))return null;
  const a=p[0],b=p[3],dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);
  if(L<.25||L>12)return null;
  const ux=dx/L,uy=dy/L,g=(b.z-a.z)/L,limit=link.section==='highway'?.12:SURFACE_MAX_GRADE;
- const variable=p.some(v=>Math.abs(v.z-a.z-g*((v.x-a.x)*ux+(v.y-a.y)*uy))>1e-7);
+ // A piece split from a curved graded road keeps its parent's grade plane
+ // (bedPlane), so a junction never tilts the existing road surface.
+ const kept=validBedPlane(link.bedPlane)?link.bedPlane:null,gradeX=kept?kept.gradeX:g*ux,gradeY=kept?kept.gradeY:g*uy;
+ const variable=p.some(v=>Math.abs(v.z-a.z-gradeX*(v.x-a.x)-gradeY*(v.y-a.y))>1e-7);
  const straight=p.every(v=>Math.abs((v.x-a.x)*uy-(v.y-a.y)*ux)<1e-7);
- if(Math.abs(g)>limit+EPS||variable&&!straight)return null;
- const r=nativeRoadReserve(link),gradeX=g*ux,gradeY=g*uy,plane={gradeX,gradeY,level:a.z-gradeX*a.x-gradeY*a.y,roadbed:true};
+ if(Math.hypot(gradeX,gradeY)>limit+EPS||variable&&(!straight||kept))return null;
+ const r=nativeRoadReserve(link),plane={gradeX,gradeY,level:a.z-gradeX*a.x-gradeY*a.y,roadbed:true};
  if(variable){
   // Bound the actual vertical derivative by subdividing its quadratic
   // control hull. Positive forward derivatives make the ratio bounded.

@@ -124,11 +124,10 @@ export function planNativeConnection(state,from,to,options=null){
  const dx=b.x-a.x,dy=b.y-a.y,span=Math.hypot(dx,dy),ux=dx/span,uy=dy/span;
  const straight=span>0&&(!options?.control||Math.abs((options.control.x-a.x)*uy-(options.control.y-a.y)*ux)<1e-7);
  function continuationGrade(n,atStart){
-  const arms=existing.filter(e=>!e.profile&&(e.from===n.id||e.to===n.id));
-  if(arms.length!==1)return null;
-  const e=arms[0],p=e.from===n.id?e.points:e.points.slice().reverse(),vx=p[1].x-p[0].x,vy=p[1].y-p[0].y,l=Math.hypot(vx,vy);
-  if(l<1e-8||(vx*ux+vy*uy)/l*(atStart?-1:1)<.99999)return null;
-  return (p[1].z-p[0].z)/l*(atStart?-1:1);
+  // The one arm exactly opposite the new road (a straight continuation,
+  // also through a junction) fixes the grade; anything else is ambiguous.
+  const arms=existing.filter(e=>!e.profile&&(e.from===n.id||e.to===n.id)).map(e=>{const p=e.from===n.id?e.points:e.points.slice().reverse(),vx=p[1].x-p[0].x,vy=p[1].y-p[0].y,l=Math.hypot(vx,vy);return {l,along:l<1e-8?0:(vx*ux+vy*uy)/l*(atStart?-1:1),grade:l<1e-8?0:(p[1].z-p[0].z)/l*(atStart?-1:1)};}).filter(v=>v.l>=1e-8&&v.along>=.99999);
+  return arms.length===1?arms[0].grade:null;
  }
  const startGrade=!vertical&&surface&&straight?continuationGrade(a,true):null,endGrade=!vertical&&surface&&straight?continuationGrade(b,false):null;
  const profile=makeNativeVerticalProfile(a,b,{control:options?.control??null,startGrade,endGrade,maxGrade:!vertical&&options?.section!=='highway'?SURFACE_MAX_GRADE:.12});
@@ -206,7 +205,7 @@ export function planNativeConnection(state,from,to,options=null){
    earthwork.cut+=work.cut;earthwork.fill+=work.fill;
   }
  }
- const cuts=new Map(),incoming=[];
+ const cuts=new Map(),incoming=[],splitBeds=[];
  const interior=t=>t>1e-6&&t<1-1e-6;
  const endpoint=(t,a,b)=>interior(t)?null:t<.5?a:b;
  function cut(list,t,node){if(interior(t)&&!list.some(v=>Math.abs(v.t-t)<1e-6))list.push({t,node});}
@@ -217,11 +216,17 @@ export function planNativeConnection(state,from,to,options=null){
  }
  function splitLink(link,list,created){
   let lo=0,from=link.from,remaining=link.points,edgeId=link.id;
+  // Curved graded roads keep one grade plane across all their pieces.
+  const parent=link.earthwork?nativeSurfaceRoadbed(link):null,a0=link.points[0],b0=link.points[3];
+  const curved=link.points.some(v=>Math.abs((v.x-a0.x)*(b0.y-a0.y)-(v.y-a0.y)*(b0.x-a0.x))>1e-7*Math.hypot(b0.x-a0.x,b0.y-a0.y));
+  const bedPlane=parent&&!parent.variable&&curved?{gradeX:parent.gradeX,gradeY:parent.gradeY}:null;
   for(const stop of [...list.sort((a,b)=>a.t-b.t),{t:1,node:link.to}]){
    const part=stop.t===1?{left:remaining}:splitCubic(remaining,(stop.t-lo)/(1-lo));
    const p=part.left,a=p[0],b=p[3],c={x:(3*p[1].x-a.x)/2,y:(3*p[1].y-a.y)/2,z:a.z};
-   if(Math.hypot(a.x-b.x,a.y-b.y)<.5||!(link.earthwork?nativeSurfaceRoadbed({...link,points:p}):nativeAlignment(a,b,c)))throw Error('Junctions need more spacing or a compatible grade');
-   nextLinks.push({...link,id:edgeId,from,to:stop.node,points:p});if(created)newIds.push(edgeId);
+   const piece={...link,id:edgeId,from,to:stop.node,points:p,...(bedPlane?{bedPlane}:{})};
+   if(Math.hypot(a.x-b.x,a.y-b.y)<.5||!(link.earthwork?nativeSurfaceRoadbed(piece):nativeAlignment(a,b,c)))throw Error('Junctions need more spacing or a compatible grade');
+   if(link.earthwork&&!created)splitBeds.push(piece);
+   nextLinks.push(piece);if(created)newIds.push(edgeId);
    if(stop.t<1){remaining=part.right;edgeId='re:'+nextId++;from=stop.node;lo=stop.t;}
   }
  }
@@ -231,11 +236,6 @@ export function planNativeConnection(state,from,to,options=null){
    const first=endpoint(h.t,from,to),second=endpoint(h.u,edge.from,edge.to);
    if(first&&first===second)continue;
    const old=oldLinks.find(v=>v.id===edge.id);
-   if(needsBed||old?.earthwork){
-    // Splitting curved graded links would change their saved grade plane.
-    const straight=p=>{const a=p[0],b=p[3],dx=b.x-a.x,dy=b.y-a.y;return p.every(v=>Math.abs((v.x-a.x)*dy-(v.y-a.y)*dx)<1e-7);};
-    if((needsBed&&!first&&(!straight(points)||nativeSurfaceRoadbed({points,section:options?.section})?.variable))||(old?.earthwork&&!second&&(!straight(old.points)||nativeSurfaceRoadbed(old)?.variable)))return fail('Graded curves and smooth vertical transitions require an existing endpoint');
-   }
    const motorway=oldLinks.find(v=>v.id===edge.id&&v.section==='highway');
    if(motorway&&(!first||options?.section==='highway'))return fail('Highway crossings require grade separation; attach access at an endpoint');
    if(options?.section==='highway'&&!second)return fail('Highway crossings require grade separation');
@@ -265,6 +265,12 @@ export function planNativeConnection(state,from,to,options=null){
   const changed=new Set([...cuts].filter(([,list])=>list.length).map(([key])=>key).concat(newIds)),existing=new Set(data.edges.map(e=>e.id));
   for(const e of nextLinks)if(changed.has(e.id)||!existing.has(e.id))
    candidate.addEdge(e.from,e.to,{id:e.id,kind:e.kind,width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:e.points.slice(1,3)});
+  // Split pieces of existing graded roads re-derive their roadbeds; they
+  // must still respect the terrain limits the original road satisfied.
+  for(const piece of splitBeds)for(const section of nativeSurfaceRoadbed(piece).sections){
+   const work=inspectTerrainEarthwork(state,section);
+   if(work.error||work.wetArea>1e-8||work.minDelta< -SURFACE_MAX_EARTHWORK||work.maxDelta>SURFACE_MAX_EARTHWORK)return fail('Junction would push the existing roadbed past cut/fill limits');
+  }
   const newNodes=new Set([from,to,...junctions.map(j=>j.id)]);
   for(const [node,bed] of nativeGradedJunctions(nextLinks))if(newNodes.has(node)){
    if(bed.error)return fail(bed.error);

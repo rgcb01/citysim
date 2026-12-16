@@ -365,6 +365,36 @@ let nativeLongMemo=null;
 // Returns null when an ordinary single link applies. Long drags, and
 // short drags rejected only for terrain, retry with progressively shorter
 // automatic pieces so the road follows the ground instead of failing.
+// Points where a straight drag crosses existing surface roads, at the
+// existing road's own height. A crossing on a slope is then built as two
+// pieces meeting exactly on that road, instead of failing on clearance.
+function surfaceCrossingStops(a,b){
+ const out=[],dx=b.x-a.x,dy=b.y-a.y,span=Math.hypot(dx,dy);if(span<1e-6)return out;
+ const cubic=(q,t)=>{const u=1-t,w=[u*u*u,3*u*u*t,3*u*t*t,t*t*t];return {x:q.reduce((n,v,i)=>n+v.x*w[i],0),y:q.reduce((n,v,i)=>n+v.y*w[i],0),z:q.reduce((n,v,i)=>n+v.z*w[i],0)};};
+ for(const e of state.roadTopology?.nativeLinks||[]){
+  if(e.profile)continue;
+  const side=t=>{const p=cubic(e.points,t);return dx*(p.y-a.y)-dy*(p.x-a.x);};
+  for(let i=0;i<48;i++){
+   let lo=i/48,hi=(i+1)/48,f0=side(lo),f1=side(hi);if(f0*f1>0||f0===f1)continue;
+   for(let k=0;k<40;k++){const m=(lo+hi)/2,fm=side(m);if((fm<=0)===(f0<=0)){lo=m;f0=fm;}else hi=m;}
+   const p=cubic(e.points,(lo+hi)/2),s=((p.x-a.x)*dx+(p.y-a.y)*dy)/span;
+   if(s>.6&&s<span-.6&&!out.some(v=>Math.hypot(v.x-p.x,v.y-p.y)<.05))out.push({...p,s});
+  }
+ }
+ return out.sort((u,v)=>u.s-v.s).map(({s,...p})=>p);
+}
+function crossingWaypoints(start,target,options,piece){
+ if(options.control)return null;
+ const a=nativeTargetPoint(start),b=nativeTargetPoint(target);if(!a||!b)return null;
+ const stops=surfaceCrossingStops(a,b);if(!stops.length)return null;
+ const out=[];let from=start;
+ for(const leg of [...stops,target]){
+  const part=nativeLongWaypoints(from,leg,options,piece);
+  if(part?.error)return part;
+  out.push(...(part||[leg]));from=leg;
+ }
+ return out;
+}
 function planNativeLong(start,target,options){
  if(!options||options.profile||$('native-deck-height').value!=='0')return null;
  const a=nativeTargetPoint(start),b=nativeTargetPoint(target);if(!a||!b)return null;
@@ -375,16 +405,24 @@ function planNativeLong(start,target,options){
  if(options.control&&span<=NATIVE_MAX_PIECE)plan=null;
  else if(span<=12&&!options.control){
   const single=planNativeConnection(state,start,target,options);
-  if(!single.error||!/cut\/fill|grade/i.test(single.error)||span<2.4)plan=null;
-  else plan=planNativeLongUncached(start,target,options,[6,4,2.4],single);
- }else plan=planNativeLongUncached(start,target,options,[NATIVE_MAX_PIECE,6,4,2.4],null);
+  if(single.error){
+   // Retry through the crossing points first, then with shorter pieces
+   // that follow the terrain; otherwise the single plan reports its error.
+   const crossed=surfaceCrossingStops(a,b).length?planNativeLongUncached(start,target,options,[NATIVE_MAX_PIECE,6,4],single,true):null;
+   if(crossed&&!crossed.error)plan=crossed;
+   else if(/cut\/fill|grade/i.test(single.error)&&span>=2.4)plan=planNativeLongUncached(start,target,options,[6,4,2.4],single);
+  }
+ }else{
+  plan=planNativeLongUncached(start,target,options,[NATIVE_MAX_PIECE,6,4,2.4],null);
+  if(plan.error&&!options.control&&surfaceCrossingStops(a,b).length){const crossed=planNativeLongUncached(start,target,options,[NATIVE_MAX_PIECE,6,4],plan,true);if(!crossed.error)plan=crossed;}
+ }
  nativeLongMemo={key,links:state.roadTopology?.nativeLinks,state,plan};return plan;
 }
-function planNativeLongUncached(start,target,options,pieces,fallback){
+function planNativeLongUncached(start,target,options,pieces,fallback,crossings=false){
  const a=nativeTargetPoint(start),b=nativeTargetPoint(target),mix=u=>({x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,z:a.z+(b.z-a.z)*u});
  let first=fallback;
  for(const piece of pieces){
-  const waypoints=nativeLongWaypoints(start,target,options,piece);if(!waypoints)continue;
+  const waypoints=crossings?crossingWaypoints(start,target,options,piece):nativeLongWaypoints(start,target,options,piece);if(!waypoints)continue;
   if(waypoints.error){first??={...waypoints,cost:0};continue;}
   const clone=JSON.parse(JSON.stringify(state));
   const r=runNativeChain(clone,start,waypoints,options,(s,f,t,o)=>{const p=commitNativeConnectionDirect(s,f,t,o);if(!p.error)s.money-=p.cost;return p;});

@@ -1,5 +1,5 @@
 import {createWorldSurface} from './world-space.mjs';
-import {nativeSurfaceRoadbed,SURFACE_MAX_GRADE,SURFACE_MAX_EARTHWORK} from './road-surface-bed.mjs';
+import {nativeSurfaceRoadbed,validBedPlane,SURFACE_MAX_GRADE,SURFACE_MAX_EARTHWORK} from './road-surface-bed.mjs';
 import {nativeLaneNetwork} from './road-native-lanes.mjs';
 import {nativeSection,validNativeSection,validNativeDirection,nativeOneWay,nativeDirectionAllowed} from './road-cross-section.mjs';
 import {tunnelVolume,tunnelAccessCut} from './road-tunnel-geometry.mjs';
@@ -308,14 +308,15 @@ export function reconcileRoadTopology(state,legacy=graphFromLegacy(state)){
    const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy),grade=(b.z-a.z)/L;
    const horizontal=nativeAlignment({...a,z:0},{...b,z:0},{...c,z:0});
    if(Math.abs(grade)>(e.earthwork&&e.section!=='highway'?SURFACE_MAX_GRADE:.12)+EPS||!horizontal)continue;
-   validated=e.earthwork===true&&nativeSurfaceRoadbed(e)?.variable?horizontal.map((p,i)=>({...p,z:e.points[i].z})):horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
+   const plane=e.earthwork===true&&validBedPlane(e.bedPlane)?e.bedPlane:null;
+   validated=e.earthwork===true&&nativeSurfaceRoadbed(e)?.variable?horizontal.map((p,i)=>({...p,z:e.points[i].z})):plane?horizontal.map(p=>({...p,z:a.z+plane.gradeX*(p.x-a.x)+plane.gradeY*(p.y-a.y)})):horizontal.map(p=>({...p,z:a.z+grade*((p.x-a.x)*dx+(p.y-a.y)*dy)/L}));
   }
   if(!validated||validated.some((p,i)=>!equalPoint(p,e.points[i])))continue;
   if(e.section==='highway'&&!nativeOneWay(e)||!validNativeDirection(e.direction)||nativeOneWay(e)&&(e.profile||nativeSection(e).median>0)||!validNativeSection(e.section)||e.profile&&e.section!==undefined&&e.section!=='street')continue;
   const points=e.points.map(copy);
   if(e.piers!==undefined&&(e.profile!=='elevated'||!validRoadPiers(points,e.piers)))continue;
   graph.addEdge(e.from,e.to,{id:e.id,kind:'citystreet',width:2*nativeSection(e).halfWidth,backward:!nativeOneWay(e),controls:points.slice(1,3)});
-  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(nativeOneWay(e)?{direction:'forward'}:{}),...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.earthwork===true?{earthwork:true}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
+  used.add(e.id);nativeLinks.push({id:e.id,from:e.from,to:e.to,kind:'citystreet',points,...(nativeOneWay(e)?{direction:'forward'}:{}),...(e.section&&e.section!=='street'?{section:e.section}:{}),...(elevated?{profile:e.profile}:{}),...(e.earthwork===true?{earthwork:true}:{}),...(e.earthwork===true&&validBedPlane(e.bedPlane)?{bedPlane:{gradeX:e.bedPlane.gradeX,gradeY:e.bedPlane.gradeY}}:{}),...(e.profile==='tunnel-access'?{tunnelId:e.tunnelId}:{}),...(e.piers?{piers:e.piers.map(p=>({t:p.t,zMin:p.zMin}))}:{})});
  }
  const attached=new Set(nativeLinks.flatMap(e=>[e.from,e.to])),retainedFreeNodes=freeNodes.filter(n=>attached.has(n.id));
  for(const n of freeNodes)if(!attached.has(n.id))graph.removeNode(n.id);
