@@ -93,8 +93,9 @@ export function planNativeConnection(state,from,to,options=null){
   // attach to the interior of sloped roads.
   const onRoad=()=>{const hit=g.nearest(value,{maxDistance:.02,maxHeightDifference:.02});return !!hit&&((roadRuntime(state)?state:shadow).roadTopology.nativeLinks||[]).some(e=>e.id===hit.edge&&!e.profile);};
   if(!t||Math.abs(value.z)>32||!vertical&&(t.terrain==='water'||(ground?ground.submerged||Math.abs(ground.z-value.z)>1e-6&&!onRoad():(t.elevation||0)/3!==value.z&&!onRoad())))return null;
-  // Coincident nodes should be selected explicitly instead of duplicating them.
-  if([...nodes.values()].some(n=>Math.hypot(n.x-value.x,n.y-value.y,n.z-value.z)<.025))return null;
+  // A point on an existing node reuses that node instead of duplicating it.
+  const same=[...nodes.values()].find(n=>Math.hypot(n.x-value.x,n.y-value.y,n.z-value.z)<.025);
+  if(same)return same;
   const p={id:'rn:'+nextId++,x:value.x,y:value.y,z:value.z};nodes.set(p.id,p);freeNodes.push(p);return p;
  }
  const a=resolve(from),b=resolve(to);

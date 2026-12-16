@@ -1,4 +1,6 @@
 import './native-block-lots-test.mjs';
+import './road-native-snap-test.mjs';
+import './road-curve-split-test.mjs';
 import './native-building-shape-test.mjs';
 import './road-surface-bed-test.mjs';
 import './road-native-highway-pair-test.mjs';

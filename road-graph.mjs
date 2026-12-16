@@ -16,6 +16,21 @@ const copy=p=>({x:p.x,y:p.y,z:p.z});
 const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 // Native curves are quadratic alignments stored as exact cubic controls.
+/** Why a horizontal alignment is rejected, in player terms (null if valid). */
+export function nativeAlignmentProblem(a,b,control=null){
+ if(!finitePoint(a)||!finitePoint(b))return 'Invalid road endpoints';
+ const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);
+ if(L<.25)return 'Road too short: endpoints must be at least 0.25 apart';
+ if(L>12)return 'Road segment longer than 12: draw it in two parts';
+ const c=control??mix(a,b,.5);
+ const along=((c.x-a.x)*dx+(c.y-a.y)*dy)/(L*L),across=Math.abs((c.x-a.x)*dy-(c.y-a.y)*dx)/L;
+ if(along<.15||along>.85)return 'Curve control too close to one end: move it toward the middle';
+ if(across>L*.65)return 'Curve too sharp: bring the control closer to the line';
+ if(makeMotionCurve([copy(a),mix(a,c,2/3),mix(b,c,2/3),copy(b)]).length>12+EPS)return 'Curve longer than 12: split it or flatten it';
+ const minSpeed=2*L*Math.min(along,1-along),accel=4*L*across;
+ if(accel>0&&minSpeed**3/accel<.65)return 'Curve radius too tight for vehicles';
+ return null;
+}
 export function nativeAlignment(a,b,control=null){
  if(!finitePoint(a)||!finitePoint(b))return null;
  const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);

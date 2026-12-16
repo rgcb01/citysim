@@ -2,7 +2,7 @@
  // Horizontal curvature retains the existing production restrictions.
  // Vertical grade bounds are conservative: each subdivided derivative
  // control hull bounds the numerator and forward projected speed.
-import {nativeAlignment,splitCubic} from './road-graph.mjs';
+import {nativeAlignment,nativeAlignmentProblem,splitCubic} from './road-graph.mjs';
 import {inspectWorldCorridor} from './world-corridors.mjs';
 import {NATIVE_ROAD_RESERVE} from './construction-space.mjs';
 const EPS=1e-9;
@@ -22,7 +22,7 @@ export function makeNativeVerticalProfile(from,to,{control=null,startGrade=null,
  if(!from||!to||![from.x,from.y,from.z,to.x,to.y,to.z,maxGrade].every(Number.isFinite)||Math.abs(from.z)>32||Math.abs(to.z)>32||maxGrade<=0||maxGrade>.35)return fail('Invalid vertical road profile');
  if(control&&![control.x,control.y].every(Number.isFinite))return fail('Invalid horizontal curve control');
  const horizontal=nativeAlignment({...from,z:0},{...to,z:0},control?{...control,z:0}:null);
- if(!horizontal)return fail('Invalid horizontal alignment');
+ if(!horizontal)return fail(nativeAlignmentProblem({...from,z:0},{...to,z:0},control?{...control,z:0}:null)||'Invalid horizontal alignment');
  const dx=to.x-from.x,dy=to.y-from.y,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L;
  const average=(to.z-from.z)/L,g0=startGrade??average,g1=endGrade??average;
  if(![g0,g1].every(Number.isFinite)||Math.abs(g0)>maxGrade+EPS||Math.abs(g1)>maxGrade+EPS)return fail('Road endpoint grade exceeds limit');
