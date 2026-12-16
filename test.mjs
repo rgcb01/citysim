@@ -3,6 +3,7 @@ import './road-graded-crossing-test.mjs';
 import './road-native-snap-test.mjs';
 import './road-highway-access-test.mjs';
 import './road-junction-curve-test.mjs';
+import './road-deck-landing-test.mjs';
 import './road-curve-split-test.mjs';
 import './native-building-shape-test.mjs';
 import './road-surface-bed-test.mjs';

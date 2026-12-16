@@ -132,6 +132,7 @@ export function planNativeConnection(state,from,to,options=null){
  const startGrade=!vertical&&surface&&straight?continuationGrade(a,true):null,endGrade=!vertical&&surface&&straight?continuationGrade(b,false):null;
  const profile=makeNativeVerticalProfile(a,b,{control:options?.control??null,startGrade,endGrade,maxGrade:!vertical&&options?.section!=='highway'?SURFACE_MAX_GRADE:.12});
  const points=profile.error?null:profile.points;
+ if(!points&&vertical&&/grade/.test(profile.error||'')){const rise=Math.abs(b.z-a.z),run=rise/.12;return fail((ramp?'Ramp':'Elevated road')+' too steep: a rise of '+rise.toFixed(2)+' needs at least '+run.toFixed(1)+' u (max 12%)'+(run>12?'; draw the bridge from the ground for automatic ramps':''));}
  if(!points)return fail(profile.error||'Use a road of 0.25–12 parcels with a gentle forward curve');
  const length=makeMotionCurve(points).length;
  if(data.edges.some(e=>e.from===from&&e.to===to||e.from===to&&e.to===from))return fail('Nodes are already connected');

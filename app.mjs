@@ -17,6 +17,7 @@ import {planWorldBrush,applyWorldBrush} from './world-terrain-edit.mjs';
 import {initializeWorldTerrain,createWorldSurface,pickWorldTriangle} from './world-space.mjs';
 import {rectangleFootprint} from './construction-space.mjs';
 import {assistHighwayAccess} from './road-highway-access.mjs?v=0.13.103';
+import {deckLandingSteps,runDeckLandingSteps} from './road-deck-landing.mjs?v=0.13.103';
 import {syncCityRoadGraph,cubicRoadPoint,storedRoadGeometry,splitCityRoad} from './road-graph.mjs?v=0.13.103';
 import {LAB_ID,LAB_CASES,ADVANCED_LAB_ID,ADVANCED_LAB_CASES,PROFILE_LAB_ID,PROFILE_LAB_CASES,DIRECTION_LAB_ID,DIRECTION_LAB_CASES,ASYMMETRIC_LAB_ID,ASYMMETRIC_LAB_CASES,URBAN_LAB_ID,URBAN_LAB_CASES,BUILDING_LAB_ID,BUILDING_LAB_CASES,STRESS_LAB_ID,STRESS_LAB_CASES,SPATIAL_LAB_ID,SPATIAL_LAB_CASES,makeSpatialStudy,SPATIAL_ROAD_HALF_WIDTH,makeRoadLab,makePlayableRoadLab,PLAYABLE_ROAD_LAB_ID,makeNativeConstructionLab,makeNativeSandbox,NATIVE_SANDBOX_CASE,NATIVE_STRESS_ID,NATIVE_STRESS_GROUP,CURRENT_LAB_GROUPS,HISTORICAL_LAB_GROUPS} from './visual-lab.mjs?v=0.13.103';
 import {roadHalfWidth,section,graphRoadSampler,ribbonHalf,junctionSurface,roadCorner,cornerSection,cornerRibbon,angleDelta,circleSection,sampledRibbon,roundaboutApproach,highwayAccessGeometry,accessTaper,zebraCrossing,approachStopLine,straightThrough,medianHalf,roadGrain,slopeSkirts,containsRoadPoint,cameraPoint,cameraCell,cameraDepth,cameraFrontSides,urbanFacadeFrame,roadGuideSpacing,snapRoadDirection,closestRoadNode} from './road-geometry.mjs?v=0.13.60';
@@ -433,6 +434,25 @@ function planNativeLongUncached(start,target,options,pieces,fallback,crossings=f
  }
  return {...(first||{error:'Cannot route this road',cost:0}),points:undefined};
 }
+// Bridges drawn from free ground points land automatically (ramp plus
+// rising approach); ends on an existing deck node stay as they are.
+let deckLandingMemo=null;
+function planDeckLanding(start,target,options,floating=false){
+ if(floating||options?.profile!=='elevated'||options.control)return null;
+ const landA=typeof start!=='string',landB=typeof target!=='string';if(!landA&&!landB)return null;
+ const h=Number($('native-deck-height').value),pa=nativeTargetPoint(start),pb=nativeTargetPoint(target);if(!pa||!pb||!(h>0))return null;
+ const key=JSON.stringify([start,target,h]);
+ if(deckLandingMemo?.key===key&&deckLandingMemo.links===state.roadTopology?.nativeLinks&&deckLandingMemo.state===state)return deckLandingMemo.plan;
+ const mix=u=>({x:pa.x+(pb.x-pa.x)*u,y:pa.y+(pb.y-pa.y)*u,z:pa.z+(pb.z-pa.z)*u}),points=[mix(0),mix(1/3),mix(2/3),mix(1)];
+ const steps=deckLandingSteps(start,target,pa,pb,h,{landA,landB});
+ let plan;
+ if(steps.error)plan={error:steps.error,cost:0,points};
+ else{
+  const clone=JSON.parse(JSON.stringify(state)),r=runDeckLandingSteps(clone,steps.steps,(s,f,t,o)=>{const p=commitNativeConnectionDirect(s,f,t,o);if(!p.error)s.money-=p.cost;return p;});
+  plan={...r,steps:steps.steps,points,landing:true};
+ }
+ deckLandingMemo={key,links:state.roadTopology?.nativeLinks,state,plan};return plan;
+}
 function connectGraphAtPointer(e){
  const hit=nativePointerTarget(e);if(!hit){say('Choose a road node or a point on the ground');return;}
  if(!graphStart){graphStart=hit;graphPreview=null;say($('native-deck-height').value==='approach'?'Choose the endpoint of an existing tunnel':'Choose the destination · Alt disables node snapping');render();return;}
@@ -440,7 +460,16 @@ function connectGraphAtPointer(e){
  const control=graphCurveMode?nativeTargetPoint(hit):null,blocksBefore=sandboxMode?detectNativeBlocks(state).length:0;
  const options=nativeConnectOptions(control),assist=assistHighwayAccess(state.roadTopology?.nativeLinks||[],graphStart,graphCurveMode?graphEnd:hit,options,nativeTargetPoint);
  if(assist?.error){say(assist.error);render();return;}
- const startNode=assist?.start??graphStart,target=assist?.target??(graphCurveMode?graphEnd:hit),check=planNativeLong(startNode,target,options),waypoints=check?.waypoints;
+ const startNode=assist?.start??graphStart,target=assist?.target??(graphCurveMode?graphEnd:hit),landing=planDeckLanding(startNode,target,options,e.altKey);
+ if(landing){
+  if(landing.error){say(landing.error);render();return;}
+  if(state.money<landing.cost){say('Not enough funds');render();return;}
+  const before=beforeSandboxEdit(),rollback=JSON.stringify(state),r=runDeckLandingSteps(state,landing.steps,buildNativeConnection);
+  if(r.error){state=JSON.parse(rollback);surfaceSnapshot=null;refresh();say(r.error);render();return;}
+  recordSandboxEdit(before);graphStart=null;graphPreview=null;graphEnd=null;nativeGuidePreview=null;
+  say('Bridge built with automatic ramps · $'+r.cost+(sandboxMode?' · choose a new start':''));refresh();return;
+ }
+ const check=planNativeLong(startNode,target,options),waypoints=check?.waypoints;
  if(check?.error){say(check.error);render();return;}
  if(waypoints&&state.money<check.cost){say('Not enough funds');render();return;}
  const before=beforeSandboxEdit(),rollback=waypoints?JSON.stringify(state):null;
@@ -453,8 +482,8 @@ function previewNativeConnection(e){
  if(!graphStart){nativePointerTarget(e);return;}
  const hit=nativePointerTarget(e),options=hit?nativeConnectOptions(graphEnd?nativeTargetPoint(hit):null):null,assist=hit?assistHighwayAccess(state.roadTopology?.nativeLinks||[],graphStart,graphEnd??hit,options,nativeTargetPoint):null;
  if(assist?.error){graphPreview=null;say(assist.error);return;}
- const startNode=assist?.start??graphStart,target=assist?.target??(graphEnd??hit),long=hit?planNativeLong(startNode,target,options):null;graphPreview=hit?{target,start:startNode,note:assist?.note,plan:long??planNativeConnection(state,startNode,target,options)}:null;
- if(graphPreview){const p=graphPreview.plan;say(p.error||(p.previewOnly?'Approach preview · $'+p.cost+' · cut '+p.cut.toFixed(2)+(p.requiresDrainage?' · drainage required':''):sandboxMode?(graphPreview.note?graphPreview.note+' · ':p.access?'Highway '+p.access+' · ':'')+(nativeMeasurement(p)||'Road preview')+' · click to build':'Free road · $'+p.cost));}
+ const startNode=assist?.start??graphStart,target=assist?.target??(graphEnd??hit),landing=hit?planDeckLanding(startNode,target,options,e.altKey):null,long=hit&&!landing?planNativeLong(startNode,target,options):null;graphPreview=hit?{target,start:startNode,note:assist?.note??(landing&&!landing.error?'Bridge with automatic ramps · '+landing.pieces+' pieces · Alt: no ramps':null),plan:landing??long??planNativeConnection(state,startNode,target,options)}:null;
+ if(graphPreview){const p=graphPreview.plan;say(p.error||(p.previewOnly?'Approach preview · $'+p.cost+' · cut '+p.cut.toFixed(2)+(p.requiresDrainage?' · drainage required':''):sandboxMode?(graphPreview.note?graphPreview.note+' · ':p.access?'Highway '+p.access+' · ':'')+(nativeMeasurement(p)||'Road preview')+' · click to build':(graphPreview.note?graphPreview.note+' · ':'')+'Free road · $'+p.cost));}
 }
 function drawNativePreview(){
  if(!graphConnectMode)return;
