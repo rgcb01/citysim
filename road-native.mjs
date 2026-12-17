@@ -47,15 +47,15 @@ export const RAMP_GROUND_TOLERANCE=.45,RAMP_MAX_WALL=3;
 export function nativeLinkMask(state,x,y){
  return nativeOccupancyMask(state,x,y);
 }
-function nearbyPathDistances(graph,data,starts){
+function nearbyPathDistances(graph,data,starts,cap=1.5){
  const adj=new Map();
  for(const e of data.edges){
-  const p=graph.edgePoints(e.id),length=p.slice(1).reduce((n,v,i)=>n+Math.hypot(v.x-p[i].x,v.y-p[i].y,v.z-p[i].z),0);
+  const p=e.points||graph.edgePoints(e.id),length=p.slice(1).reduce((n,v,i)=>n+Math.hypot(v.x-p[i].x,v.y-p[i].y,v.z-p[i].z),0);
   for(const [a,b] of [[e.from,e.to],[e.to,e.from]]){if(!adj.has(a))adj.set(a,[]);adj.get(a).push({b,length});}
  }
  return new Map(starts.map(start=>{
   const best=new Map([[start,0]]),queue=[start];
-  for(let i=0;i<queue.length;i++){const a=queue[i],d=best.get(a);for(const {b,length} of adj.get(a)||[]){const next=d+length;if(next<=1.5&&next<(best.get(b)??Infinity)-1e-9){best.set(b,next);queue.push(b);}}}
+  for(let i=0;i<queue.length;i++){const a=queue[i],d=best.get(a);for(const {b,length} of adj.get(a)||[]){const next=d+length;if(next<=cap&&next<(best.get(b)??Infinity)-1e-9){best.set(b,next);queue.push(b);}}}
   return [start,best];
  }));
 }
@@ -254,17 +254,24 @@ export function planNativeConnection(state,from,to,options=null){
    if(Math.hypot(part.left[0].x-part.left[3].x,part.left[0].y-part.left[3].y)<.5||Math.hypot(part.right[0].x-part.right[3].x,part.right[0].y-part.right[3].y)<.5)return fail('Highway connector too close to the end of the deck');
    const piers=(e.piers||[]).filter(v=>Math.abs(v.t-t)>.02),second='re:'+nextId++;
    deckPieces=[{...e,to:node,points:part.left,piers:piers.filter(v=>v.t<t).map(v=>({...v,t:v.t/t}))},{...e,id:second,from:node,points:part.right,piers:piers.filter(v=>v.t>t).map(v=>({...v,t:(v.t-t)/(1-t)}))}];
-   for(const piece of deckPieces)if(!piece.piers.length){const sup=planBridgePiers(state,piece.points);if(sup.error)return fail('Highway connector: '+sup.error);piece.piers=sup.piers;}
+   const carried=[e.id,...oldLinks.filter(v=>v.profile==='elevated'&&v.id!==e.id&&[v.from,v.to].some(n=>n===e.from||n===e.to)).map(v=>v.id)];
+   for(const piece of deckPieces)if(!piece.piers.length){const sup=planBridgePiers(state,piece.points,{ignore:carried});if(sup.error)return fail('Highway connector: '+sup.error);piece.piers=sup.piers;}
   }
   try{
    const candidate=createRoadGraph(data);
    for(const p of freeNodes)candidate.addNode(p,p.id);
    if(deckPieces)candidate.removeEdge(deckAccess.e.id);
    candidate.addEdge(from,to,{id,kind:'citystreet',width:2*deckReserve-.16,controls:points.slice(1,3)});
-   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,deckPieces?{edges:candidate.serialize().edges.filter(e=>e.id!==id)}:data,[from,to]),radiusForEdge:v=>v.id===id?deckReserve:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
-   // Against the deck it splits, the connector tapers out of the carriageway
-   // through a gore: overlap is allowed only within CONNECTOR_GORE of the node.
-   if(deckPieces&&connectorGoreProblem(points,deckAccess.node,deckPieces,deckReserve))return fail('Highway connector must diverge from the deck: draw it at 20–60 degrees away from the carriageway');
+   const paths={edges:[...candidate.serialize().edges.filter(e=>e.id!==id),...(deckPieces||[])]};
+   let clash=roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,deckPieces?paths:data,[from,to]),radiusForEdge:v=>v.id===id?deckReserve:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08});
+   // Against the deck it leaves, the connector tapers out of the carriageway
+   // through a gore: overlap is allowed only within CONNECTOR_GORE of the
+   // node, also across a joint between deck pieces.
+   const gore=deckAccess?[...(deckPieces||[]),...oldLinks.filter(v=>v.id!==deckAccess.e.id&&v.section==='highway'&&v.profile==='elevated'&&(near=>near.has(v.from)||near.has(v.to))(nearbyPathDistances(candidate,paths,[deckAccess.node.id],CONNECTOR_GORE).get(deckAccess.node.id)))]:[];
+   if(!deckPieces&&deckAccess)gore.push(deckAccess.e);
+   const goreIds=new Set(gore.map(v=>v.id));clash=clash.filter(c=>!goreIds.has(c.id));
+   if(clash.length)return fail('Elevated road needs clearance from other roads');
+   if(gore.length&&connectorGoreProblem(points,deckAccess.node,gore,deckReserve))return fail('Highway connector must diverge from the deck: draw it at 20–60 degrees away from the carriageway');
   }catch(err){return fail('Cannot validate elevated connection: '+err.message);}
   if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
   const supports=ramp?{piers:[],cost:0}:planBridgePiers(state,points);
@@ -366,7 +373,17 @@ export function planNativeConnection(state,from,to,options=null){
   const preexisting={edges:snapshot.edges.filter(e=>!created.has(e.id))};
   for(const edgeId of newIds){
    const e=nextLinks.find(v=>v.id===edgeId);
-   const clash=roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?nativeRoadReserve(nextLinks.find(e=>e.id===v.id)):v.width/2+.08});
+   let clash=roadConflicts(candidate,edgeId,{junctionDistances:nearbyPathDistances(candidate,preexisting,[e.from,e.to]),radiusForEdge:v=>allNative.has(v.id)?nativeRoadReserve(nextLinks.find(e=>e.id===v.id)):v.width/2+.08});
+   // A highway access tapers out of (or into) its carriageway through a
+   // gore, also across a joint of the carriageway's segments: near the
+   // contact node the carriageway is checked by the gore rule instead.
+   if(access&&clash.length){
+    const node=startHighway?from:to,near=nearbyPathDistances(candidate,preexisting,[node],CONNECTOR_GORE).get(node);
+    const carriageway=nextLinks.filter(v=>v.section==='highway'&&!v.profile&&(near.has(v.from)||near.has(v.to)));
+    const ids=new Set(carriageway.map(v=>v.id)),rest=clash.filter(c=>!ids.has(c.id));
+    if(rest.length<clash.length&&connectorGoreProblem(points,nodes.get(node)??freeNodes.find(v=>v.id===node),carriageway,nativeRoadReserve(options)))return fail('Highway access must diverge from the carriageway: draw it at 20–60 degrees away from it');
+    clash=rest;
+   }
    if(clash.length){
     // Neighbours at the same node only overlap when the angle is too shallow.
     const sharing=clash.some(c=>{const o=nextLinks.find(v=>v.id===c.id);return o&&[o.from,o.to].some(n=>n===e.from||n===e.to);});

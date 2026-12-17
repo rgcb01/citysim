@@ -5,6 +5,7 @@
 // same validation as the mouse.
 import {deckLandingSteps,runDeckLandingSteps} from './road-deck-landing.mjs';
 import {commitNativeHighwayPair} from './road-native.mjs';
+import {planCloverLoop} from './road-clover-loop.mjs';
 const P=(x,y,z=0)=>({x,y,z});
 export const INTERCHANGE={highwayY:64,spacing:1.6,crossX:52,deckHeight:1.5};
 const DEG=Math.PI/180,dir=a=>({x:-Math.cos(a*DEG),y:-Math.sin(a*DEG)}); // heading a° north of west
@@ -71,34 +72,41 @@ export function buildInterchangeScenario(engine,state,{city=true}={}){
  return log;
 }
 // Highway-to-highway test: a surface 2+2 highway (west–east, y=64) and a
-// 2+2 viaduct (north–south, x=64/65.6) crossing over it, with a directional
-// connector for each right turn. A connector leaves one deck (or
-// carriageway) at 30°, descends (or climbs) through an elevated piece and a
-// ramp, and merges into the other highway. The south-east pair is the
-// north-west pair turned 180° about the crossing.
+// 2+2 viaduct (north–south, x=64/65.6) crossing over it, joined as a full
+// cloverleaf: in each quadrant an outer directional connector for the
+// right turn and an inner 270° loop for the left turn. Connectors leave a
+// deck (or carriageway) at 20–60°, change level through elevated pieces
+// and a ramp, and merge into the other highway. The north-west quadrant
+// is the template: reflected about the surface highway and driven the
+// other way it gives the south-west quadrant, and both turned 180° about
+// the crossing give the south-east and north-east ones.
 export const HIGHWAY_CROSS={y:64,spacing:1.6,x:64,deckHeight:2};
-export function buildHighwayInterchangeScenario(engine,state){
+export function cloverTemplate(){
+ const {y:Y,spacing,x:X,deckHeight:h}=HIGHWAY_CROSS,north=Y-spacing/2;
+ // Right turn (southbound → westbound): leave the deck, descend, merge.
+ return [[P(X,26,h),P(X-5,34.66,1),{profile:'elevated'}],[P(X-5,34.66,1),P(X-10,43.3,0),{profile:'ramp'}],
+  [P(X-10,43.3),P(X-17,52.5),{control:P(X-12.5,47.63)}],[P(X-17,52.5),P(X-22,57.5),{}],[P(X-22,57.5),P(X-29,north),{}]];
+}
+export function buildHighwayInterchangeScenario(engine,state,{connectors=true}={}){
  const log=[],step=(what,r)=>{if(r.error)throw new Error(what+': '+r.error);log.push(what);return r;};
- const B=(what,a,b,o={})=>step(what,engine.buildNativeConnection(state,a,b,{section:'street',...o}));
- const {y:Y,spacing,x:X,deckHeight:h}=HIGHWAY_CROSS,cx=X+spacing/2,nx=X+spacing,turn=p=>p&&(typeof p==='string'?p:P(2*cx-p.x,2*Y-p.y,p.z));
+ const {y:Y,spacing,x:X,deckHeight:h}=HIGHWAY_CROSS,cx=X+spacing/2,north=Y-spacing/2,south=Y+spacing/2;
  for(let x=2;x<122;x+=12)step('highway '+x,commitNativeHighwayPair(state,P(x,Y),P(x+12,Y),spacing,2));
  for(const [name,a,b] of [['southbound viaduct',P(X,4),P(X,124)],['northbound viaduct',P(X+spacing,124),P(X+spacing,4)]]){
   const pa={...a,z:h},pb={...b,z:h},plan=deckLandingSteps(pa,pb,pa,pb,h);if(plan.error)throw new Error(name+': '+plan.error);
   step(name,runDeckLandingSteps(state,plan.steps,engine.buildNativeConnection,{section:'highway',lanes:2}));
  }
- const north=Y-spacing/2;
- for(const [label,f] of [['north-west',p=>p],['south-east',turn]]){
-  // Viaduct → surface: leave the deck, descend, merge.
-  const e1=B(label+' connector exit',f(P(X,26,h)),f(P(X-5,34.66,1)),{profile:'elevated'});
-  const e2=B(label+' connector ramp down',e1.to,f(P(X-10,43.3,0)),{profile:'ramp',direction:'forward'});
-  const e3=B(label+' connector 1',e2.to,f(P(X-17,52.5,0)),{direction:'forward',control:f(P(X-12.5,47.63,0))});
-  const e4=B(label+' connector 2',e3.to,f(P(X-22,57.5,0)),{direction:'forward'});
-  B(label+' connector merge',e4.to,f(P(X-29,north,0)));
-  // Surface → viaduct: diverge, climb, join the deck.
-  const n1=B(label+' connector join',f(P(nx+5,44.66,1)),f(P(nx,36,h)),{profile:'elevated'});
-  const n2=B(label+' connector ramp up',f(P(nx+10,53.3,0)),n1.from,{profile:'ramp',direction:'forward'});
-  const n3=B(label+' connector diverge',f(P(X+24,north,0)),f(P(X+18,58.5,0)));
-  B(label+' connector 3',n3.to,n2.from,{direction:'forward',control:f(P(nx+12.5,57.63,0))});
+ if(!connectors)return log;
+ const map=(chain,f,reverse)=>{const m=chain.map(([a,b,o])=>[f(a),f(b),{...o,...(o.control?{control:f(o.control)}:{})}]);return reverse?m.reverse().map(([a,b,o])=>[b,a,o]):m;};
+ const reflect=p=>P(p.x,2*Y-p.y,p.z),turn=p=>P(2*cx-p.x,2*Y-p.y,p.z),same=p=>p,outer=cloverTemplate();
+ // Each quadrant: its right-turn connector, then its left-turn loop
+ // (picked as the player would: the carriageway left, the one joined).
+ const quadrants=[['north-west',same,false,P(40,north),P(X,40,h)],['south-west',reflect,true,P(X,90,h),P(40,south)],
+  ['south-east',turn,false,P(90,south),P(X+spacing,90,h)],['north-east',p=>turn(reflect(p)),true,P(X+spacing,40,h),P(90,north)]];
+ for(const [label,f,reverse,from,to] of quadrants){
+  const pieces=map(outer,f,reverse),order=pieces[0][0].z===h?pieces:pieces.slice().reverse();
+  for(const [a,b,o] of order)step(label+' right turn '+pieces.indexOf(order.find(v=>v[0]===a)),engine.buildNativeConnection(state,a,b,{section:'street',direction:'forward',...o}));
+  const loop=planCloverLoop(state.roadTopology.nativeLinks,from,to);if(loop.error)throw new Error(label+' left loop: '+loop.error);
+  for(const s of loop.steps)step(label+' left loop '+s.kind,engine.buildNativeConnection(state,s.from,s.to,s.options));
  }
  return log;
 }

@@ -5,7 +5,9 @@ import {convexFootprintsOverlap,parcelPolygon} from './construction-space.mjs';
 import {worldPolygonBounds} from './world-space.mjs';
 // Conservative maximum span from control polygon speed, not a physical
 // stress simulation. Stable candidates shift around obstacles.
-export function planBridgePiers(state,points){
+// ignore: road volumes a pier may touch (the deck it carries, when a
+// connector re-plans piers under an existing deck).
+export function planBridgePiers(state,points,{ignore=[]}={}){
  const lengthBound=3*Math.max(...points.slice(1).map((p,i)=>Math.hypot(p.x-points[i].x,p.y-points[i].y,p.z-points[i].z)));
  const count=Math.max(1,Math.ceil(lengthBound/3)),piers=[],index=nativeWorldVolumes(state);
  if(count>16)return {error:'Bridge requires too many supports'};
@@ -15,7 +17,7 @@ export function planBridgePiers(state,points){
    const t=(i+.5+offset)/count,v=pierVolume(points,{t,zMin:0}),earth=inspectTerrainEarthwork(state,{polygon:v.polygon,level:0});
    if(earth.error)continue;
    const pier={t,zMin:earth.minHeight-.15},volume=pierVolume(points,pier);
-   if(volume.zMax-volume.zMin<.1||volume.zMax-volume.zMin>8||index.queryPrism({...volume,clearance:.04}).length)continue;
+   if(volume.zMax-volume.zMin<.1||volume.zMax-volume.zMin>8||index.queryPrism({...volume,clearance:.04,ignore}).length)continue;
    const b=worldPolygonBounds(volume.polygon),N=state.size;let blocked=false;
    for(let y=Math.floor(b.yMin);y<Math.ceil(b.yMax);y++)for(let x=Math.floor(b.xMin);x<Math.ceil(b.xMax);x++){
     const tile=state.tiles[y*N+x];
