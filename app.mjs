@@ -752,6 +752,21 @@ function drawAccessCutOverlays(){
  }
  pickCell=old;
 }
+// Ramps on sloped ground ride an embankment: concrete retaining walls from
+// each edge down to the terrain wherever the ground falls away below.
+function drawRampWalls(sample){
+ const surface=activeWorldSurface();if(!surface)return;
+ const steps=24,old=pickCell;pickCell=null;
+ for(const [side,color] of [['left','#b3b1a5'],['right','#c4c2b6']]){
+  for(let i=0;i<steps;i++){
+   const p=sample(i/steps,.13),q=sample((i+1)/steps,.13),a=p[side],b=q[side];
+   const ga=(surface.sample(a[0],a[1])?.z??0)*27,gb=(surface.sample(b[0],b[1])?.z??0)*27;
+   if(a[2]-ga<1.5&&b[2]-gb<1.5)continue;
+   polygon([project(a[0],a[1],a[2]),project(b[0],b[1],b[2]),project(b[0],b[1],Math.min(gb,b[2])),project(a[0],a[1],Math.min(ga,a[2]))],color,'#9c9a8f');
+  }
+ }
+ pickCell=old;
+}
 function drawNativeConnections(pass,elevated=false){
  const old=pickCell;pickCell=null;
  const links=state.roadTopology?.nativeLinks||[],junctions=nativeJunctionGeometry(links),graded=nativeGradedJunctions(links),m=roadMaterials.citystreet;
@@ -772,6 +787,7 @@ function drawNativeConnections(pass,elevated=false){
     for(const bed of beds){const d=Math.hypot(x-bed.center.x,y-bed.center.y);if(d<=bed.radius)h=height(bed,x,y)*27+1;}
     return [x,y,h];
    };return {...p,w,z,left:vertex(w),right:vertex(-w)};};
+  if(pass==='base'&&e.profile==='ramp')drawRampWalls(sample);
   if(pass==='base'){paintRibbon(sample,0,end,.13,'#c6c8bc');paintRibbon(sample,0,end,.035,m.edge);}
   else if(pass==='asphalt')paintRibbon(sample,0,end,0,m.surface);
   else if(pass==='markings'){

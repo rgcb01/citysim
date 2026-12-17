@@ -9,6 +9,7 @@ import './road-sealed-access-test.mjs';
 import './road-graded-edit-test.mjs';
 import './road-interchange-scenario-test.mjs';
 import './road-wide-deck-test.mjs';
+import './road-slope-ramp-test.mjs';
 import './road-curve-split-test.mjs';
 import './native-building-shape-test.mjs';
 import './road-surface-bed-test.mjs';

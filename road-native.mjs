@@ -23,6 +23,11 @@ import {roadHalfWidth} from './road-geometry.mjs';
 import {roadTypes} from './traffic.mjs';
 import {cubicCrossings} from './road-intersections.mjs';
 const WIDTH=roadHalfWidth.citystreet,RESERVE=NATIVE_ROAD_RESERVE;
+// Sloped ramps: ground may sit this far above the ramp edge (cross slope),
+// and fall this far below it (retaining walls).
+// Ramps on slopes: a shallow cut (same limit as graded surface roads) or
+// an embankment between retaining walls up to RAMP_MAX_WALL.
+export const RAMP_GROUND_TOLERANCE=.45,RAMP_MAX_WALL=3;
 export function nativeLinkMask(state,x,y){
  return nativeOccupancyMask(state,x,y);
 }
@@ -171,7 +176,8 @@ export function planNativeConnection(state,from,to,options=null){
   // First ramp implementation: a dry, level approach strip, with one
   // surface endpoint and one existing elevated deck endpoint. No cuts,
   // tunnels, or unsupported floating endpoints are authorized.
-  const isGround=n=>worldCellIsLevel(state,Math.floor(n.x),Math.floor(n.y),n.z)&&state.tiles[Math.floor(n.y)*N+Math.floor(n.x)]?.terrain!=='water'&&(state.tiles[Math.floor(n.y)*N+Math.floor(n.x)]?.elevation||0)/3===n.z;
+  // The low end sits on the ground surface, level or sloped (not water).
+  const isGround=n=>{const t=state.tiles[Math.floor(n.y)*N+Math.floor(n.x)];if(!t||t.terrain==='water')return false;if(!surface)return worldCellIsLevel(state,Math.floor(n.x),Math.floor(n.y),n.z)&&(t.elevation||0)/3===n.z;const g=surface.sample(n.x,n.y);return !!g&&!g.submerged&&Math.abs(g.z-n.z)<1e-6;};
   const low=a.z<b.z?a:b,high=low===a?b:a;
   if(ramp&&(!isGround(low)||high.z-low.z<.73||!oldLinks.some(e=>e.profile==='elevated'&&(e.from===high.id||e.to===high.id))))return fail('Ramp needs a ground endpoint and an existing elevated deck node');
   // Decks and ramps keep their chosen cross section (Street to Highway).
@@ -179,11 +185,21 @@ export function planNativeConnection(state,from,to,options=null){
   const corridor=inspectWorldCorridor(state,{points,radius:deckReserve,ignore:[],clearance:.1});
   if(corridor.error)return fail(corridor.error);
   if(!ramp&&(corridor.minGroundClearance<.65||corridor.sections.some(s=>s.terrain.waterVolume>1e-8)))return fail('Elevated deck requires .65 clearance above terrain and dry deck');
-  if(ramp&&corridor.sections.some(s=>s.terrain.maxHeight>low.z+1e-8||s.terrain.minHeight<low.z-1e-8||s.terrain.waterVolume>1e-8))return fail('Ramp requires a dry level approach strip');
+  // On slopes the ramp rides an embankment between retaining walls: the
+  // ground may fall away below it (up to RAMP_MAX_WALL) and rise into it
+  // only as a shallow cut; at the low end it meets the surface.
+  if(ramp){
+   for(const sec of corridor.sections){
+    const top=Math.max(sec.from.z,sec.to.z),bottom=Math.min(sec.from.z,sec.to.z);
+    if(sec.terrain.waterVolume>1e-8)return fail('Ramp requires a dry approach strip');
+    if(sec.terrain.maxHeight>top+RAMP_GROUND_TOLERANCE)return fail('Ramp would cut into the slope: land it where the ground falls away or is level');
+    if(sec.terrain.minHeight<bottom-RAMP_MAX_WALL)return fail('Ramp embankment too tall: land it on higher ground');
+   }
+  }
   const footprint=roadLandFootprint(points,deckReserve);
   for(const {x,y} of footprint.cells){
    if(x<0||y<0||x>=N||y>=N)return fail('Connection leaves the map');
-   const t=state.tiles[y*N+x];if(t.kind&&t.kind!=='road'||t.urbanOwner!==undefined||ramp&&(t.zone||t.terrain==='water'||!worldCellIsLevel(state,x,y,low.z)))return fail('Vertical road intersects protected land');
+   const t=state.tiles[y*N+x];if(t.kind&&t.kind!=='road'||t.urbanOwner!==undefined||ramp&&(t.zone||t.terrain==='water'))return fail('Vertical road intersects protected land');
   }
   if(corridor.blockers.some(v=>v.kind!=='road'))return fail('Elevated deck intersects occupied volume');
   try{
