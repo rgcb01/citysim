@@ -27,6 +27,22 @@ const WIDTH=roadHalfWidth.citystreet,RESERVE=NATIVE_ROAD_RESERVE;
 // and fall this far below it (retaining walls).
 // Ramps on slopes: a shallow cut (same limit as graded surface roads) or
 // an embankment between retaining walls up to RAMP_MAX_WALL.
+export const CONNECTOR_GORE=3;
+// Samples of a connector farther than CONNECTOR_GORE (along the curve)
+// from the shared node must clear the deck pavement plus its own reserve.
+function connectorGoreProblem(points,node,pieces,reserve){
+ const sample=(p,n)=>Array.from({length:n+1},(_,i)=>cubicMotionPoint(p,i/n));
+ const deck=pieces.map(e=>({line:sample(e.points,48),r:nativeSection(e).halfWidth}));
+ const seg=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l)):0;return Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t);};
+ const curve=sample(points,64),atStart=Math.hypot(curve[0].x-node.x,curve[0].y-node.y)<1e-6,ordered=atStart?curve:curve.slice().reverse();
+ let along=0;
+ for(let i=1;i<ordered.length;i++){
+  along+=Math.hypot(ordered[i].x-ordered[i-1].x,ordered[i].y-ordered[i-1].y);
+  if(along<=CONNECTOR_GORE)continue;
+  for(const {line,r} of deck)for(let k=1;k<line.length;k++)if(Math.abs(line[k].z-ordered[i].z)<.65&&seg(ordered[i],line[k-1],line[k])<r+reserve-1e-9)return true;
+ }
+ return false;
+}
 export const RAMP_GROUND_TOLERANCE=.45,RAMP_MAX_WALL=3;
 export function nativeLinkMask(state,x,y){
  return nativeOccupancyMask(state,x,y);
@@ -126,6 +142,31 @@ export function planNativeConnection(state,from,to,options=null){
   const control=options?.control??{x:origin.x+sign*vx*length*.5,y:origin.y+sign*vy*length*.5,z:a.z};
   options={...options,direction:'forward',control};access=startHighway?'exit':'entrance';
  }
+ // Highway interchanges: a one-way connector may leave or join an elevated
+ // highway deck, at a deck node or at an interior point that splits the
+ // deck (with its piers), like a city builder's motorway connector.
+ const deckContact=p=>{
+  for(const e of existing){
+   if(e.section!=='highway'||e.profile!=='elevated')continue;
+   if(e.from===p.id||e.to===p.id){const t=e.from===p.id?0:1;return {e,t,tangent:cubicMotionPoint(e.points,t)};}
+   const hit=g.nearest(p,{maxDistance:.025,maxHeightDifference:1e-6,edgeFilter:id=>id===e.id});
+   if(hit&&hit.t>1e-6&&hit.t<1-1e-6)return {e,t:hit.t,tangent:cubicMotionPoint(e.points,hit.t)};
+  }
+  return null;
+ };
+ const connector=(elevated||ramp)&&options?.section!=='highway',startDeck=connector?deckContact(a):null,endDeck=connector?deckContact(b):null;
+ let deckAccess=null;
+ if(startDeck||endDeck){
+  if(startDeck&&endDeck)return fail('Connect highway accesses one at a time');
+  if(nativeSection(options).median>0)return fail('Use a street or avenue for a highway connector');
+  const h=startDeck||endDeck,dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy),t=h.tangent,tl=Math.hypot(t.dx,t.dy);
+  const angle=Math.atan2(Math.abs(t.dx*dy-t.dy*dx),t.dx*dx+t.dy*dy);
+  if(length<1.5||!tl||angle<Math.PI/9||angle>Math.PI/3)return fail('Highway connector needs a downstream approach at 20–60 degrees');
+  const sign=startDeck?1:-1,origin=startDeck?a:b,ux=dx/length,uy=dy/length,hx=t.dx/tl,hy=t.dy/tl;
+  const vx=ux*.8+hx*.2,vy=uy*.8+hy*.2;
+  const control=options?.control??{x:origin.x+sign*vx*length*.5,y:origin.y+sign*vy*length*.5,z:a.z};
+  options={...options,direction:'forward',control};access=startDeck?'exit':'entrance';deckAccess={...h,node:startDeck?a:b};
+ }
  // On a straight continuation match the tangent of the existing road
  // automatically. Never modify an existing alignment or guess a grade
  // at a junction with ambiguous directions.
@@ -179,10 +220,13 @@ export function planNativeConnection(state,from,to,options=null){
   // The low end sits on the ground surface, level or sloped (not water).
   const isGround=n=>{const t=state.tiles[Math.floor(n.y)*N+Math.floor(n.x)];if(!t||t.terrain==='water')return false;if(!surface)return worldCellIsLevel(state,Math.floor(n.x),Math.floor(n.y),n.z)&&(t.elevation||0)/3===n.z;const g=surface.sample(n.x,n.y);return !!g&&!g.submerged&&Math.abs(g.z-n.z)<1e-6;};
   const low=a.z<b.z?a:b,high=low===a?b:a;
-  if(ramp&&(!isGround(low)||high.z-low.z<.73||!oldLinks.some(e=>e.profile==='elevated'&&(e.from===high.id||e.to===high.id))))return fail('Ramp needs a ground endpoint and an existing elevated deck node');
+  if(ramp&&(!isGround(low)||high.z-low.z<.73||!(deckAccess?.node===high)&&!oldLinks.some(e=>e.profile==='elevated'&&(e.from===high.id||e.to===high.id))))return fail('Ramp needs a ground endpoint and an existing elevated deck node');
   // Decks and ramps keep their chosen cross section (Street to Highway).
   const deckReserve=nativeRoadReserve(options),deckSection=nativeSection(options);
-  const corridor=inspectWorldCorridor(state,{points,radius:deckReserve,ignore:[],clearance:.1});
+  // Piers of the deck a connector leaves (or joins) right at the split
+  // carry both roadways; they are not obstacles to the connector.
+  const sharedPiers=deckAccess?(deckAccess.e.piers||[]).map((v,i)=>({v,i})).filter(({v})=>{const q=pierVolume(deckAccess.e.points,v);return Math.hypot(q.x-deckAccess.node.x,q.y-deckAccess.node.y)<3;}).map(({i})=>deckAccess.e.id+':pier:'+i):[];
+  const corridor=inspectWorldCorridor(state,{points,radius:deckReserve,ignore:sharedPiers,clearance:.1});
   if(corridor.error)return fail(corridor.error);
   if(!ramp&&(corridor.minGroundClearance<.65||corridor.sections.some(s=>s.terrain.waterVolume>1e-8)))return fail('Elevated deck requires .65 clearance above terrain and dry deck');
   // On slopes the ramp rides an embankment between retaining walls: the
@@ -202,18 +246,32 @@ export function planNativeConnection(state,from,to,options=null){
    const t=state.tiles[y*N+x];if(t.kind&&t.kind!=='road'||t.urbanOwner!==undefined||ramp&&(t.zone||t.terrain==='water'))return fail('Vertical road intersects protected land');
   }
   if(corridor.blockers.some(v=>v.kind!=='road'))return fail('Elevated deck intersects occupied volume');
+  // A connector at an interior deck point splits that deck in two; each
+  // half keeps its own piers (re-planned if a half was left without one).
+  let deckPieces=null;
+  if(deckAccess&&deckAccess.t>0&&deckAccess.t<1){
+   const e=deckAccess.e,t=deckAccess.t,part=splitCubic(e.points,t),node=deckAccess.node.id;
+   if(Math.hypot(part.left[0].x-part.left[3].x,part.left[0].y-part.left[3].y)<.5||Math.hypot(part.right[0].x-part.right[3].x,part.right[0].y-part.right[3].y)<.5)return fail('Highway connector too close to the end of the deck');
+   const piers=(e.piers||[]).filter(v=>Math.abs(v.t-t)>.02),second='re:'+nextId++;
+   deckPieces=[{...e,to:node,points:part.left,piers:piers.filter(v=>v.t<t).map(v=>({...v,t:v.t/t}))},{...e,id:second,from:node,points:part.right,piers:piers.filter(v=>v.t>t).map(v=>({...v,t:(v.t-t)/(1-t)}))}];
+   for(const piece of deckPieces)if(!piece.piers.length){const sup=planBridgePiers(state,piece.points);if(sup.error)return fail('Highway connector: '+sup.error);piece.piers=sup.piers;}
+  }
   try{
    const candidate=createRoadGraph(data);
    for(const p of freeNodes)candidate.addNode(p,p.id);
+   if(deckPieces)candidate.removeEdge(deckAccess.e.id);
    candidate.addEdge(from,to,{id,kind:'citystreet',width:2*deckReserve-.16,controls:points.slice(1,3)});
-   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,data,[from,to]),radiusForEdge:v=>v.id===id?deckReserve:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
+   if(roadConflicts(candidate,id,{junctionDistances:nearbyPathDistances(candidate,deckPieces?{edges:candidate.serialize().edges.filter(e=>e.id!==id)}:data,[from,to]),radiusForEdge:v=>v.id===id?deckReserve:nativeIds.has(v.id)?nativeRoadReserve(oldLinks.find(e=>e.id===v.id)):v.width/2+.08}).length)return fail('Elevated road needs clearance from other roads');
+   // Against the deck it splits, the connector tapers out of the carriageway
+   // through a gore: overlap is allowed only within CONNECTOR_GORE of the node.
+   if(deckPieces&&connectorGoreProblem(points,deckAccess.node,deckPieces,deckReserve))return fail('Highway connector must diverge from the deck: draw it at 20–60 degrees away from the carriageway');
   }catch(err){return fail('Cannot validate elevated connection: '+err.message);}
   if(oldLinks.length>=2048||((roadRuntime(state)?state:shadow).roadTopology.freeNodes?.length||0)+freeNodes.length>4096)return fail('Native network capacity reached');
   const supports=ramp?{piers:[],cost:0}:planBridgePiers(state,points);
   if(supports.error)return fail(supports.error);
   const cost=Math.ceil(length*roadTypes.citystreet.cost*(ramp?2:3)*deckSection.costFactor)+supports.cost;
   if(state.money<cost)return fail('Not enough funds');
-  return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...oldLinks,{id,from,to,kind:'citystreet',points,profile:ramp?'ramp':'elevated',...(nativeOneWay(options)?{direction:'forward'}:{}),...(options?.section&&options.section!=='street'?{section:options.section}:{}),...(options?.section==='highway'&&options?.lanes===2?{lanes:2}:{}),...(ramp?{}:{piers:supports.piers})}],junctions:[],newIds:[id],corridor};
+  return {error:null,id,from,to,points,cost,cells:footprint.cells.map(({x,y,mask})=>({k:y*N+x,mask})),freeNodes,nextId,nextLinks:[...(deckPieces?oldLinks.flatMap(e=>e.id===deckAccess.e.id?deckPieces:[e]):oldLinks),{id,from,to,kind:'citystreet',points,profile:ramp?'ramp':'elevated',...(nativeOneWay(options)?{direction:'forward'}:{}),...(options?.section&&options.section!=='street'?{section:options.section}:{}),...(options?.section==='highway'&&options?.lanes===2?{lanes:2}:{}),...(ramp?{}:{piers:supports.piers})}],junctions:deckPieces?[deckAccess.node]:[],newIds:[id],corridor,...(access?{access}:{})};
  }
  const footprint=roadLandFootprint(points,nativeRoadReserve(options)),needsBed=!!surface&&(points.some(p=>Math.abs(p.z-a.z)>1e-8)||footprint.cells.some(({x,y})=>!worldCellIsLevel(state,x,y,a.z)));
  let earthwork=null;

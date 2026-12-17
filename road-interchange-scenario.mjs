@@ -70,6 +70,38 @@ export function buildInterchangeScenario(engine,state,{city=true}={}){
  log.push('blocks '+blocks.length+' · parcels '+parcels+' · buildings '+buildings);
  return log;
 }
+// Highway-to-highway test: a surface 2+2 highway (west–east, y=64) and a
+// 2+2 viaduct (north–south, x=64/65.6) crossing over it, with a directional
+// connector for each right turn. A connector leaves one deck (or
+// carriageway) at 30°, descends (or climbs) through an elevated piece and a
+// ramp, and merges into the other highway. The south-east pair is the
+// north-west pair turned 180° about the crossing.
+export const HIGHWAY_CROSS={y:64,spacing:1.6,x:64,deckHeight:2};
+export function buildHighwayInterchangeScenario(engine,state){
+ const log=[],step=(what,r)=>{if(r.error)throw new Error(what+': '+r.error);log.push(what);return r;};
+ const B=(what,a,b,o={})=>step(what,engine.buildNativeConnection(state,a,b,{section:'street',...o}));
+ const {y:Y,spacing,x:X,deckHeight:h}=HIGHWAY_CROSS,cx=X+spacing/2,nx=X+spacing,turn=p=>p&&(typeof p==='string'?p:P(2*cx-p.x,2*Y-p.y,p.z));
+ for(let x=2;x<122;x+=12)step('highway '+x,commitNativeHighwayPair(state,P(x,Y),P(x+12,Y),spacing,2));
+ for(const [name,a,b] of [['southbound viaduct',P(X,4),P(X,124)],['northbound viaduct',P(X+spacing,124),P(X+spacing,4)]]){
+  const pa={...a,z:h},pb={...b,z:h},plan=deckLandingSteps(pa,pb,pa,pb,h);if(plan.error)throw new Error(name+': '+plan.error);
+  step(name,runDeckLandingSteps(state,plan.steps,engine.buildNativeConnection,{section:'highway',lanes:2}));
+ }
+ const north=Y-spacing/2;
+ for(const [label,f] of [['north-west',p=>p],['south-east',turn]]){
+  // Viaduct → surface: leave the deck, descend, merge.
+  const e1=B(label+' connector exit',f(P(X,26,h)),f(P(X-5,34.66,1)),{profile:'elevated'});
+  const e2=B(label+' connector ramp down',e1.to,f(P(X-10,43.3,0)),{profile:'ramp',direction:'forward'});
+  const e3=B(label+' connector 1',e2.to,f(P(X-17,52.5,0)),{direction:'forward',control:f(P(X-12.5,47.63,0))});
+  const e4=B(label+' connector 2',e3.to,f(P(X-22,57.5,0)),{direction:'forward'});
+  B(label+' connector merge',e4.to,f(P(X-29,north,0)));
+  // Surface → viaduct: diverge, climb, join the deck.
+  const n1=B(label+' connector join',f(P(nx+5,44.66,1)),f(P(nx,36,h)),{profile:'elevated'});
+  const n2=B(label+' connector ramp up',f(P(nx+10,53.3,0)),n1.from,{profile:'ramp',direction:'forward'});
+  const n3=B(label+' connector diverge',f(P(X+24,north,0)),f(P(X+18,58.5,0)));
+  B(label+' connector 3',n3.to,n2.from,{direction:'forward',control:f(P(nx+12.5,57.63,0))});
+ }
+ return log;
+}
 // Directed link-level router: a move from one link to the next at a node
 // is legal when the derived lane network connects them (surface links),
 // or, where a bridge piece is involved, when it does not reverse.
